@@ -116,8 +116,16 @@ export const GLOBE_ICON = (
  * 🌐 with the writing language in its middle (decisions.md 100): a small, faint b (বাংলা) or e (English). The letter's
  * outline is drawn in the key's own colour first, so the globe's lines do not run through it.
  */
-/** A marks-layer key's other sign, with Shift (decisions.md 100): ☑︎ gives 🗹 (a ballot box with a bold check). */
-const TXT_SHIFT: Record<string, string> = { '\u2611\uFE0E': '\u{1F5F9}' };
+/**
+ * A marks-layer key's other sign, with Shift (decisions.md 100, 102): the pair's opposite, and in the old gaps the
+ * signs a legal draft needs (§ ¶ — – № • ° ≈ ∓).
+ */
+const TXT_SHIFT: Record<string, string> = {
+  '✓': '✗', '×': '÷', '☐': '☒', '\u2611\uFE0E': '\u{1F5F9}', '→': '←', '⇄': '⇆', '⇥': '⇤', '›': '‹', '⌄': '⌃',
+  '~': '≈', '\\': '§', '|': '¶', '±': '∓', '≠': '°', '৳': '№', '…': '•',
+};
+/** The marks layer's two Alt keys (৸ ১৲ in Bangla) gave _ + again with Shift: now the dashes. */
+const SYM_ALT_SHIFT: Record<string, string> = { 'Alt+Minus': '—', 'Alt+Equal': '–' };
 export const globeIcon = (bangla: boolean) => (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
     <circle cx="12" cy="12" r="9.25" /><ellipse cx="12" cy="12" rx="4.1" ry="9.25" /><path d="M12 2.75v18.5M2.75 12h18.5M4.4 7.1c2.1 1 4.7 1.5 7.6 1.5s5.5-.5 7.6-1.5M4.4 16.9c2.1-1 4.7-1.5 7.6-1.5s5.5.5 7.6 1.5" />
@@ -262,12 +270,13 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
     if (code.startsWith('Np')) return pad === 'numEn' ? code[2] : String.fromCharCode(0x09e6 + Number(code[2]));
     if (code.startsWith('Anna:')) return ANNA_SIGNS[Number(code.slice(5))];
     if (code.startsWith('Txt:')) { const x = code.slice(4); return (shiftOn && TXT_SHIFT[x]) || x; }
+    if (sym && shiftOn && SYM_ALT_SHIFT[code]) return SYM_ALT_SHIFT[code];
     const c = baseOf(code);
     const a = code.startsWith('Alt+') || al;
     return charFor(map, c, shiftOn, a, bangla) || (a ? charFor(map, c, shiftOn, false, bangla) : '');
   };
   const typeKey = (code: string, shiftOn = sh) => {
-    if (code.startsWith('Np') || code.startsWith('Txt:') || code.startsWith('Anna:')) { type(charOf(code)); return; }
+    if (code.startsWith('Np') || code.startsWith('Txt:') || code.startsWith('Anna:') || (sym && shiftOn && SYM_ALT_SHIFT[code])) { type(charOf(code, shiftOn)); return; }
     if (rulesOn() && !target) rulesKey({ code: baseOf(code), shift: shiftOn, alt: code.startsWith('Alt+') || al });
     else {
       const out = charOf(code, shiftOn);

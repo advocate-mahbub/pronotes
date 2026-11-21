@@ -60,9 +60,10 @@ export const PHONE_ROWS: string[][] = [
 export const BALLOT_CHECK = '\u2611\uFE0E';
 export const PHONE_SYMBOL_ROWS: string[][] = [
   NUMBERS.map((c) => 'Alt+' + c),
-  ['Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Alt+Minus', 'Alt+Equal', 'Txt:✓', 'Txt:✗', 'Txt:×', 'Txt:÷'],
+  // decisions.md 102: pairs share a key, Shift giving the other one (✓/✗, ×/÷, ☐/☒, ☑︎/🗹, →/←, ⇄/⇆, ⇥/⇤, ›/‹, ⌄/⌃)
+  ['Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Alt+Minus', 'Alt+Equal', 'Txt:✓', 'Txt:⇥', 'Txt:×', 'Txt:›'],
   ['Semicolon', 'Quote', 'Txt:~', 'Txt:\\', 'Txt:|', 'Txt:±', 'Txt:≠', 'Txt:→', 'Txt:⇄', 'Txt:৳', 'Txt:…'],
-  ['#Shift', 'Comma', 'Period', 'Slash', 'Txt:☐', `Txt:${BALLOT_CHECK}`, 'Txt:☒', '#Back'],
+  ['#Shift', 'Comma', 'Period', 'Slash', 'Txt:☐', `Txt:${BALLOT_CHECK}`, 'Txt:⌄', '#Back'],
   BOTTOM,
 ];
 /** The keypads, chosen from a long-press of #+= (or the iPad's #Pad key). */

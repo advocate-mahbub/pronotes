@@ -72,12 +72,23 @@ test.describe('iPhone', () => {
     await expect(page.getByTestId('osk')).toBeVisible();
   });
 
-  test('১২৩: ✓ ✗ × ÷ ± → ৳ … ☐ ☑︎ ☒ are on the marks layer', async ({ page }) => {
+  test('১২৩: the marks layer, pairs on one key', async ({ page }) => {
     await open(page);
     await tap(page, '#Sym');
-    for (const c of ['✓', '✗', '×', '÷', '±', '≠', '→', '⇄', '৳', '…', '☐', '☑︎', '☒']) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${c}"]`)).toHaveCount(1);
+    for (const c of ['✓', '⇥', '×', '›', '±', '≠', '→', '⇄', '৳', '…', '☐', '\u2611\uFE0E', '⌄']) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${c}"]`)).toHaveCount(1);
     await tap(page, 'Txt:☑︎');
     await expect(page.getByTestId('editor')).toContainText('☑︎');
+  });
+
+  test('Shift on the marks layer gives each pair\'s other sign and fills the old gaps (decisions.md 102)', async ({ page }) => {
+    await open(page);
+    await tap(page, '#Sym');
+    await tap(page, '#Shift');
+    const want: [string, string][] = [['✓', '✗'], ['×', '÷'], ['☐', '☒'], ['→', '←'], ['⇄', '⇆'], ['⇥', '⇤'], ['›', '‹'], ['⌄', '⌃'], ['~', '≈'], ['\\', '§'], ['|', '¶'], ['±', '∓'], ['≠', '°'], ['৳', '№'], ['…', '•']];
+    for (const [k, v] of want) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${k.replace(/\\/g, '\\\\')}"]`)).toHaveAttribute('aria-label', v);
+    await expect(page.locator('[data-testid=osk] [data-code="Alt+Minus"]')).toHaveAttribute('aria-label', '—');
+    await tap(page, 'Txt:\\\\');
+    await expect(page.getByTestId('editor')).toContainText('§');
   });
 
   test('a selection shows in its own colours; ↶ ↷ are small round buttons', async ({ page }) => {
