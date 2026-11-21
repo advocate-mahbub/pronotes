@@ -27,8 +27,9 @@ export async function section(page: Page, name: string): Promise<void> {
   await unfoldGroups(page);
 }
 
-/** Groups that start folded (decisions.md 98): the keyboard tab's four, the draft font, the app colours. */
-export const FOLDED = ['kb-layouts', 'kb-osk', 'kb-shortcuts', 'kb-typing', 'draft-font', 'app-colours'];
+/** Groups that start folded (decisions.md 98, 103): the keyboard tab's four, the draft font, the app colours, and the
+ * app fonts, word bank, AI, voice typing, hidden words and Bijoy groups. */
+export const FOLDED = ['kb-layouts', 'kb-osk', 'kb-shortcuts', 'kb-typing', 'draft-font', 'app-colours', 'app-fonts', 'word-bank', 'ai', 'voice-typing', 'hidden-words', 'bijoy'];
 /** Unfolds every one of them that is on the open tab. */
 export async function unfoldGroups(page: Page): Promise<void> {
   for (const id of FOLDED) {

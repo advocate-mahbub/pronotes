@@ -7,6 +7,7 @@ import { layoutAccept } from './layout-files';
 import { load, save } from './prefs';
 import { formatDateTime, num, useT, type UiLang } from '../i18n';
 import { AUTO_MODEL, FREE_MODELS, readAuto, type AutoOrder } from '../ai/gemini';
+import { PROVIDERS, PROVIDER_NAME, OLLAMA_URL, DEEPSEEK_MODEL, type TextProvider } from '../ai/providers';
 import { LIVE_MODEL as LIVE_DEFAULT } from '../ai/live';
 import { KEEP_CHOICES, type DriveBackup } from '../storage/gdrive';
 import type { BackupLast } from './backup-status';
@@ -82,7 +83,13 @@ interface Props {
   ansiKey: AnsiKey;
   setAnsiKey: (k: AnsiKey) => void;
   ai: AiSettings;
+  textAi: TextAiSettings;
   dict: { on: boolean; setOn: (v: boolean) => void; count: number };
+  wordLists: {
+    order: { id: string; on: boolean }[];
+    lists: { id: string; name: string; count: number }[];
+    add: (f: File) => void; remove: (id: string) => void; move: (id: string, by: -1 | 1) => void; toggle: (id: string, on: boolean) => void;
+  };
   voiceEngine: 'auto' | 'ai' | 'device';
   voiceModes: VoiceModes;
   setVoiceModes: (m: VoiceModes) => void;
@@ -127,6 +134,127 @@ export interface AiSettings {
   setModel: (m: string) => void;
   privateWords: string[];
   setPrivateWords: (w: string[]) => void;
+}
+
+/** The other text services (decisions.md 103); voice stays on Gemini. */
+export interface TextAiSettings {
+  provider: TextProvider;
+  setProvider: (p: TextProvider) => void;
+  claude: { key: string; setKey: (k: string) => void; model: string; setModel: (m: string) => void };
+  deepseek: { key: string; setKey: (k: string) => void; model: string; setModel: (m: string) => void };
+  ollama: { url: string; setUrl: (u: string) => void; model: string; setModel: (m: string) => void };
+}
+
+/** A key (hidden) for Claude or DeepSeek, a check that lists the models, and the model to use. */
+function ProviderKeyBox({ id, box }: { id: 'claude' | 'deepseek'; box: TextAiSettings['claude'] }) {
+  const { t } = useT();
+  const [k, setK] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+  const [status, setStatus] = useState<{ kind: 'ok' | 'warn' | 'busy'; text: string } | null>(null);
+  const check = async () => {
+    setStatus({ kind: 'busy', text: t('দেখা হচ্ছে…') });
+    try {
+      const pr = await import('../ai/providers');
+      const list = id === 'claude' ? await pr.claudeModels(box.key) : await pr.deepseekModels(box.key);
+      setModels(list);
+      if (!box.model && list.length) box.setModel(id === 'claude' ? pr.pickClaude(list) : list.includes(DEEPSEEK_MODEL) ? DEEPSEEK_MODEL : list[0]);
+      setStatus({ kind: 'ok', text: t('key কাজ করছে · {n}টা মডেল', { n: list.length }) });
+    } catch (e) {
+      const c = (e as { code?: string }).code;
+      setStatus({ kind: 'warn', text: c === 'key' ? t('key ঠিক নেই') : c === 'network' ? t('সাড়া পাওয়া গেল না (ইন্টারনেট নেই, নাকি এই সেবা ব্রাউজার থেকে ডাকতে দেয় না)') : t('যাচাই করা গেল না') });
+    }
+  };
+  const name = PROVIDER_NAME[id];
+  if (!box.key || editing) {
+    return (
+      <>
+        <Line info={id === 'claude'
+          ? 'console.anthropic.com → API Keys থেকে key নিন। এটা Claude অ্যাপের সাবস্ক্রিপশন থেকে আলাদা: API-র খরচ আলাদা, আগে টাকা ভরে (credit) রাখতে হয়। key শুধু এই ডিভাইসে থাকে, ব্যাকআপে বা GitHub-এ যায় না।'
+          : 'platform.deepseek.com → API keys থেকে key নিন; আগে টাকা ভরে রাখতে হয়। DeepSeek ব্রাউজার থেকে সরাসরি ডাকতে দেয় কি না নিশ্চিত নয়: “যাচাই”-এ সাড়া না এলে এই ডিভাইস থেকে চলবে না। key শুধু এই ডিভাইসে থাকে।'}>
+          <input className="text" type="password" autoComplete="off" data-testid={'ai-' + id + '-key-in'} value={k} onChange={(e) => setK(e.target.value)} placeholder={id === 'claude' ? 'sk-ant-…' : 'sk-…'} />
+          <button type="button" className="btn small primary" data-testid={'ai-' + id + '-key-save'} disabled={!k.trim()} onClick={() => { box.setKey(k); setK(''); setEditing(false); setModels([]); }}>{t('রাখুন')}</button>
+        </Line>
+        {editing && <button type="button" className="btn small" onClick={() => setEditing(false)}>{t('বাতিল')}</button>}
+      </>
+    );
+  }
+  const choices = [...new Set([box.model, ...models].filter(Boolean))];
+  return (
+    <>
+      <div className="srow">
+        <span data-testid={'ai-' + id + '-key-set'}>{name} key <span className={'state ' + (status?.kind ?? '')}>…{box.key.slice(-4)}</span></span>
+        <span className="srow-actions">
+          <button type="button" className="btn small" data-testid={'ai-' + id + '-key-test'} onClick={() => void check()}>{t('যাচাই')}</button>
+          <button type="button" className="btn small" onClick={() => setEditing(true)}>{t('বদলান')}</button>
+          <ArmedButton label={t('মুছুন')} armedLabel={t('নিশ্চিত?')} testid={'ai-' + id + '-key-del'} onConfirm={() => { box.setKey(''); setStatus(null); setModels([]); }} />
+        </span>
+      </div>
+      {status && <p className={'state-line ' + status.kind} data-testid={'ai-' + id + '-status'} role="status">{status.text}</p>}
+      {choices.length > 0 && (
+        <label className="srow"><span>{t('মডেল')}</span>
+          <select data-testid={'ai-' + id + '-model'} value={box.model} onChange={(e) => box.setModel(e.target.value)}>
+            {choices.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </label>
+      )}
+    </>
+  );
+}
+
+/** Ollama on this computer: find it, list its models, pick one, download another. */
+function OllamaBox({ box }: { box: TextAiSettings['ollama'] }) {
+  const { t } = useT();
+  const [models, setModels] = useState<string[] | null>(null);
+  const [status, setStatus] = useState<{ kind: 'ok' | 'warn' | 'busy'; text: string } | null>(null);
+  const [pull, setPull] = useState('');
+  const find = async () => {
+    setStatus({ kind: 'busy', text: t('দেখা হচ্ছে…') });
+    try {
+      const list = await (await import('../ai/providers')).ollamaModels(box.url);
+      setModels(list);
+      if (!box.model && list.length) box.setModel(list[0]);
+      setStatus({ kind: 'ok', text: list.length ? t('Ollama পাওয়া গেছে · {n}টা মডেল', { n: list.length }) : t('Ollama পাওয়া গেছে, কিন্তু কোনো মডেল নেই — নিচে একটা নামান') });
+    } catch {
+      setModels(null);
+      setStatus({ kind: 'warn', text: t('Ollama পাওয়া যায়নি') });
+    }
+  };
+  const download = async () => {
+    const m = pull.trim();
+    if (!m) return;
+    setStatus({ kind: 'busy', text: t('{m} নামানো হচ্ছে… (বড় মডেলে কয়েক মিনিট লাগে)', { m }) });
+    try {
+      await (await import('../ai/providers')).ollamaPull(box.url, m);
+      setPull('');
+      box.setModel(m);
+      await find();
+    } catch {
+      setStatus({ kind: 'warn', text: t('নামানো গেল না') });
+    }
+  };
+  return (
+    <>
+      <Line info="Ollama আপনার নিজের কম্পিউটারে AI মডেল চালায়; লেখা ইন্টারনেটে কোথাও যায় না, খরচও নেই। ollama.com থেকে বসান। শুধু যে কম্পিউটারে Ollama চলছে, সেই কম্পিউটারের ব্রাউজারেই কাজ করে — iPad বা ফোন থেকে নয়। ব্রাউজার আটকালে Ollama চালানোর আগে OLLAMA_ORIGINS-এ এই সাইটের ঠিকানা দিতে হয়।">
+        <input className="text" data-testid="ai-ollama-url" value={box.url} onChange={(e) => box.setUrl(e.target.value)} placeholder={OLLAMA_URL} />
+        <button type="button" className="btn small" data-testid="ai-ollama-find" onClick={() => void find()}>{t('খুঁজে দেখুন')}</button>
+      </Line>
+      {status && <p className={'state-line ' + status.kind} data-testid="ai-ollama-status" role="status">{status.text}</p>}
+      {(models?.length || box.model) ? (
+        <label className="srow"><span>{t('মডেল')}</span>
+          <select data-testid="ai-ollama-model" value={box.model} onChange={(e) => box.setModel(e.target.value)}>
+            {[...new Set([box.model, ...(models ?? [])].filter(Boolean))].map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {models && (
+        <div className="row">
+          <input className="text" data-testid="ai-ollama-pull-in" value={pull} onChange={(e) => setPull(e.target.value)} placeholder="qwen2.5:7b" />
+          <button type="button" className="btn small" data-testid="ai-ollama-pull" disabled={!pull.trim() || status?.kind === 'busy'} onClick={() => void download()}>{t('মডেল নামান')}</button>
+        </div>
+      )}
+    </>
+  );
 }
 
 /** Gemini key (hidden), the model list and a short voice test. */
@@ -578,10 +706,19 @@ export function Settings(p: Props) {
 
       {tab === 'voice' && (
         <>
-          <Group title="Gemini" info="দুইভাবে চলে: (১) আপনার Claude সাবস্ক্রিপশন — ProNotes লেখা কপি করে দেয়, আপনি Claude অ্যাপে পেস্ট করে উত্তর এনে দেন; ProNotes নিজে কিছু পাঠায় না। (২) Gemini-র ফ্রি API key দিলে এখান থেকেই চলে, প্রতিবার জিজ্ঞেস করে। দুই ক্ষেত্রেই নাম, দাগ, দলিল নম্বর, ফোন আগে লুকানো হয় আর উত্তরে ফিরে আসে।">
+          <Group title={t('কৃত্রিম বুদ্ধিমত্তা (AI)')} fold={{ id: 'ai', summary: PROVIDER_NAME[p.textAi.provider] }} info="AI সহকারী (✦) কয়েকভাবে চলে। key ছাড়া: লেখা কপি করে আপনার Claude অ্যাপে পেস্ট করুন, উত্তর এনে দিন; ProNotes নিজে কিছু পাঠায় না। key দিলে এখান থেকেই চলে, প্রতিবার জিজ্ঞেস করে: Gemini (ফ্রি key), Claude (Anthropic API, খরচ আলাদা), DeepSeek (খরচ আলাদা), বা Ollama (নিজের কম্পিউটারে, ফ্রি)। সব ক্ষেত্রেই নাম, দাগ, দলিল নম্বর, ফোন আগে লুকানো হয় আর উত্তরে ফিরে আসে। ভয়েস টাইপিং সবসময় Gemini-তে চলে।">
+            <label className="srow"><span>{t('লেখার কাজে')}</span>
+              <select data-testid="ai-provider" value={p.textAi.provider} onChange={(e) => p.textAi.setProvider(e.target.value as TextProvider)}>
+                {PROVIDERS.map((x) => <option key={x} value={x}>{PROVIDER_NAME[x]}</option>)}
+              </select>
+            </label>
+            {p.textAi.provider === 'claude' && <ProviderKeyBox id="claude" box={p.textAi.claude} />}
+            {p.textAi.provider === 'deepseek' && <ProviderKeyBox id="deepseek" box={p.textAi.deepseek} />}
+            {p.textAi.provider === 'ollama' && <OllamaBox box={p.textAi.ollama} />}
+            <h4 className="sub-h">{t('Gemini (ভয়েসও এতে চলে)')}</h4>
             <AiKeyBox ai={p.ai} voice={{ corrections: p.corrections, banglaDigits: p.voice.banglaDigits }} />
           </Group>
-          <Group title={t('ভয়েস টাইপিং')} info="key ছাড়া বিকল্প (পরখ করে দেখুন): Google-এর ফ্রি Gboard কিবোর্ড অ্যাপ বসিয়ে বাংলা যোগ করুন, ProNotes-এ লেখার সময় সেই কিবোর্ডের মাইক চাপুন। ফোনের নিজের কিবোর্ডে যা আসে, ProNotes-এ সরাসরি বসে। Apple-এর নিজের ডিকটেশনে বাংলা আছে বলে নিশ্চিত হওয়া যায়নি।">
+          <Group title={t('ভয়েস টাইপিং')} fold={{ id: 'voice-typing' }} info="key ছাড়া বিকল্প (পরখ করে দেখুন): Google-এর ফ্রি Gboard কিবোর্ড অ্যাপ বসিয়ে বাংলা যোগ করুন, ProNotes-এ লেখার সময় সেই কিবোর্ডের মাইক চাপুন। ফোনের নিজের কিবোর্ডে যা আসে, ProNotes-এ সরাসরি বসে। Apple-এর নিজের ডিকটেশনে বাংলা আছে বলে নিশ্চিত হওয়া যায়নি।">
             <VoiceCards ai={p.ai} voice={{ corrections: p.corrections, banglaDigits: p.voice.banglaDigits }} modes={p.voiceModes} setModes={p.setVoiceModes}
               engine={<label className="srow"><span>{t('মাইক চলবে')}</span>
                 <select data-testid="voice-engine" value={p.voiceEngine} onChange={(e) => p.setVoiceEngine(e.target.value as 'auto' | 'ai' | 'device')}>
@@ -616,8 +753,9 @@ export function Settings(p: Props) {
             </details>
             {p.voiceNote && <Line info={p.voiceNote}><span className="muted">{t('এই ডিভাইসের ভয়েস')}</span></Line>}
           </Group>
-          <Group title={t('সবসময় লুকানো শব্দ')} info="যে নাম/শব্দগুলো AI-তে পাঠানোর আগে সবসময় লুকানো হবে (এই ডিভাইসে থাকে)।">
+          <Group title={t('সবসময় লুকানো শব্দ')} fold={{ id: 'hidden-words' }} info="AI-তে লেখা পাঠানোর আগে ProNotes নিজেই নাম, দাগ, দলিল নম্বর আর ফোন নম্বর খুঁজে একটা চিহ্ন দিয়ে ঢেকে দেয়, আর উত্তর এলে আসলটা ফিরিয়ে বসায়। নিজে থেকে সব নাম ধরা যায় না; যে নাম বা শব্দ সবসময় ঢাকতে চান (মক্কেলের নাম, মৌজা, প্রতিষ্ঠান), এখানে যোগ করুন। তালিকা শুধু এই ডিভাইসে থাকে। ভয়েস টাইপিং-এ এই নিয়ম লাগে না।">
             {p.ai.privateWords.length === 0 && <p className="muted">{t('কোনো শব্দ নেই')}</p>}
+            <HiddenWordAdd words={p.ai.privateWords} setWords={p.ai.setPrivateWords} />
             <ul className="itemlist" data-testid="ai-words">
               {p.ai.privateWords.map((w) => (
                 <li key={w}><span>{w}</span><button type="button" className="btn small" onClick={() => p.ai.setPrivateWords(p.ai.privateWords.filter((x) => x !== w))}>{t('বাদ দিন')}</button></li>
@@ -658,7 +796,7 @@ export function Settings(p: Props) {
           <Group title={t('ফন্টের নমুনা লেখা')} fold={{ id: 'font-quotes' }} info="ফন্টের তালিকায় প্রতিটা ফন্ট একটা ছোট আয়াত বা হাদিস দিয়ে দেখায়: বাংলা ফন্টে বাংলা, বিজয় ফন্টে বিজয়ে, English ফন্টে English। একই ফন্ট সবসময় একই উদ্ধৃতি। এখানে উদ্ধৃতি বদলানো, যোগ করা বা মোছা যায়; চেপে ধরলে পুরো লেখা আর উৎস দেখায়। সেটিংসের সাথে ব্যাকআপে যায়।">
             <QuoteEditor />
           </Group>
-          <Group title={t('বিজয় (ANSI)')} info="Word থেকে কপি করলে শুধু SutonnyMJ-জাতীয় ফন্টের অংশ বদলায়, ইংরেজি অংশ যেমন আছে থাকে। টুলস ট্যাবের Converter-এ দুই দিকের রূপান্তর আছে।">
+          <Group title={t('বিজয় (ANSI)')} fold={{ id: 'bijoy' }} info="Word থেকে কপি করলে শুধু SutonnyMJ-জাতীয় ফন্টের অংশ বদলায়, ইংরেজি অংশ যেমন আছে থাকে। টুলস ট্যাবের Converter-এ দুই দিকের রূপান্তর আছে।">
             <label className="srow"><span>{t('বিজয় লেখা দেখার ফন্ট')}</span>
               <select data-testid="ansi-font" value={p.ansiFont} onChange={(e) => p.setAnsiFont(e.target.value)}>
                 <option value="">{t('ফন্ট ছাড়া (ইংরেজি অক্ষরে দেখাবে)')}</option>
@@ -704,11 +842,34 @@ export function Settings(p: Props) {
 
       {tab === 'words' && (
         <>
-          <Group title={t('শব্দভান্ডার')}>
-            <Check testid="dict-on" checked={p.dict.on} onChange={p.dict.setOn} label={t('বাংলা অভিধানের শব্দও পরামর্শে দেখাও')}
-              info={p.dict.on ? (p.dict.count ? 'অভিধান: {n}টা শব্দ (উৎস: bangla-spellcheck-dict)। আপনার নিজের শব্দ সবসময় আগে আসে; দুই অক্ষর লেখার পর অভিধানের শব্দ আসে।' : 'অভিধান লোড হচ্ছে…') : 'অভিধান বন্ধ: শুধু আপনার শেখা শব্দ ও আইনি শব্দ।'}
-              infoVars={{ n: num(p.dict.count, p.uiLang) }} />
+          <Group title={t('শব্দভান্ডার')} fold={{ id: 'word-bank' }} info="পরামর্শে আগে আসে আপনার নিজের শেখা শব্দ, তারপর আইনি শব্দ, তারপর এই তালিকার ডিকশনারিগুলো — উপর থেকে নিচে, যে ক্রমে সাজাবেন। ↑ ↓ দিয়ে ক্রম বদলান, টিক তুলে দিলে সেই ডিকশনারির শব্দ আর আসে না। নিজের ডিকশনারি: একটা .txt ফাইল, প্রতি লাইনে বা ফাঁকা জায়গা/কমা দিয়ে আলাদা করা শব্দ (বাংলা বা English)। ফাইলটা শুধু এই ডিভাইসে থাকে, ব্যাকআপে যায় না; দুই অক্ষর লেখার পর তার শব্দ আসে।">
+            <ul className="itemlist dict-list" data-testid="dict-list">
+              {p.wordLists.order.map((src, i) => {
+                const bn = src.id === 'bn';
+                const l = p.wordLists.lists.find((x) => x.id === src.id);
+                if (!bn && !l) return null;
+                const name = bn ? t('বাংলা অভিধান') : l!.name;
+                const count = bn ? (p.dict.on ? p.dict.count : 0) : l!.count;
+                return (
+                  <li key={src.id} data-testid={'dict-src-' + i}>
+                    <label className="dict-name">
+                      <input type="checkbox" data-testid={bn ? 'dict-on' : 'dict-src-on-' + i} checked={src.on} onChange={(e) => (bn ? p.dict.setOn(e.target.checked) : p.wordLists.toggle(src.id, e.target.checked))} />
+                      <span>{name}</span>
+                      {count > 0 && <small className="muted">{' · ' + t('{n}টা শব্দ', { n: num(count, p.uiLang) })}</small>}
+                    </label>
+                    <span className="srow-actions">
+                      <button type="button" className="btn small" aria-label={t('উপরে')} data-testid={'dict-up-' + i} disabled={i === 0} onClick={() => p.wordLists.move(src.id, -1)}>↑</button>
+                      <button type="button" className="btn small" aria-label={t('নিচে')} data-testid={'dict-down-' + i} disabled={i === p.wordLists.order.length - 1} onClick={() => p.wordLists.move(src.id, 1)}>↓</button>
+                      {!bn && <ArmedButton label={t('মুছুন')} armedLabel={t('নিশ্চিত?')} testid={'dict-del-' + i} onConfirm={() => p.wordLists.remove(src.id)} />}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
             <p className="muted" data-testid="dict-status">{p.dict.on ? (p.dict.count ? t('অভিধান: {n}টা শব্দ', { n: p.dict.count }) : t('অভিধান লোড হচ্ছে…')) : t('অভিধান বন্ধ')}</p>
+            <div className="row">
+              <FileButton label={t('ডিকশনারি ফাইল যোগ করুন')} accept=".txt,text/plain" testid="dict-add" onFile={p.wordLists.add} />
+            </div>
           </Group>
           <Group title={t('শেখা শব্দ')} info="মোছার আগে এক্সপোর্ট করে রাখুন; মুছলে ফেরত আনা যায় না।">
             <p className="muted" data-testid="word-count">{t('শেখা শব্দ: {n}টা', { n: p.wordCount })}</p>
@@ -733,7 +894,7 @@ export function Settings(p: Props) {
           <Group title={t('অ্যাপের রং')} fold={{ id: 'app-colours' }} info="সাদা, নীল, রঙিন বা কালো — অ্যাপের পুরো রং। উপরের ◐ বোতাম আগের মতোই আলো না অন্ধকার বাছে; এখানে বাছা রং দুটোতেই নিজের মতো হালকা বা গাঢ় হয়। ব্যাকআপে যায়।">
             <PaletteField />
           </Group>
-          <Group title={t('অ্যাপের ফন্ট')} info="মেনু, বাটন আর কিবোর্ডের কী-এর লেখার ফন্ট — বাংলা আর English আলাদা। ডকুমেন্টের লেখার ফন্ট আলাদা (হোম → ফন্টের ঘর)। বিজয় (ANSI) ফন্ট এখানে আসে না: মেনুর লেখা ইউনিকোডে, বিজয় ফন্টে ভেঙে যেত। Kalpurush অ্যাপের সাথেই আসে (খোলা লাইসেন্স, SIL OFL)।">
+          <Group title={t('অ্যাপের ফন্ট')} fold={{ id: 'app-fonts' }} info="মেনু, বাটন আর কিবোর্ডের কী-এর লেখার ফন্ট — বাংলা আর English আলাদা। ডকুমেন্টের লেখার ফন্ট আলাদা (হোম → ফন্টের ঘর)। বিজয় (ANSI) ফন্ট এখানে আসে না: মেনুর লেখা ইউনিকোডে, বিজয় ফন্টে ভেঙে যেত। Kalpurush অ্যাপের সাথেই আসে (খোলা লাইসেন্স, SIL OFL)।">
             <label className="srow"><span>{t('বাংলা')}</span>
               <select data-testid="app-font-bn" value={p.appFonts.bn} onChange={(e) => p.setAppFonts({ ...p.appFonts, bn: e.target.value })}>
                 {appBn.map((n) => <option key={n} value={n}>{n === DEFAULT_APP_BN ? n + ' (' + t('ডিফল্ট') + ')' : n}</option>)}
@@ -925,6 +1086,19 @@ function Group({ title, info, children, fold }: { title: string; info?: string; 
       {open && info && (!fold || unfolded) && <InfoText text={info} />}
       {unfolded && children}
     </section>
+  );
+}
+
+/** A box to add a word to the always-hidden list (the same list the AI panel's "লুকান" adds to). */
+function HiddenWordAdd({ words, setWords }: { words: string[]; setWords: (w: string[]) => void }) {
+  const { t } = useT();
+  const [w, setW] = useState('');
+  const add = () => { const x = w.trim(); if (x && !words.includes(x)) setWords([...words, x]); setW(''); };
+  return (
+    <div className="row">
+      <input className="text" data-testid="hidden-word-in" value={w} onChange={(e) => setW(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder={t('নাম বা শব্দ')} />
+      <button type="button" className="btn small" data-testid="hidden-word-add" disabled={!w.trim()} onClick={add}>{t('যোগ করুন')}</button>
+    </div>
   );
 }
 
