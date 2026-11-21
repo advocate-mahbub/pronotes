@@ -44,6 +44,55 @@ export function dictionaryWords(prefix: string, limit = 24, scan = 20000): strin
   return out.sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).slice(0, limit);
 }
 
+// ---------- the owner's own word lists (decisions.md 103) ----------
+/** Word lists the owner imported (a .txt file: words separated by lines, spaces or commas), by id. */
+const LISTS = new Map<string, string[]>();
+/** The lists that are on, in the order their words are offered; 'bn' is the shipped list above. */
+let ORDER: string[] = ['bn'];
+const keyOf = (w: string) => w.toLowerCase();
+/** য়, ড়, ঢ় as one character each, as ProNotes writes them. */
+const precompose = (w: string) => w.replace(/\u09af\u09bc/g, '\u09df').replace(/\u09a1\u09bc/g, '\u09dc').replace(/\u09a2\u09bc/g, '\u09dd');
+const WORD = /^(?:[\u0980-\u09ff\u200c\u200d]{2,}|[A-Za-z][A-Za-z'-]+)$/;
+
+/** The words of an imported file: Bangla or English words of two letters or more, each once, sorted for lookup. */
+export function parseWordList(text: string): string[] {
+  const seen = new Set<string>();
+  for (const raw of text.split(/[\s,;।|]+/)) {
+    const w = precompose(raw.trim().replace(/^["'“‘(]+|["'”’).]+$/g, ''));
+    if (WORD.test(w)) seen.add(w);
+  }
+  return [...seen].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
+}
+export function setWordList(id: string, text: string): number {
+  const words = parseWordList(text);
+  LISTS.set(id, words);
+  return words.length;
+}
+export const removeWordList = (id: string) => { LISTS.delete(id); };
+/** Which lists are on, first first. */
+export const setListOrder = (ids: string[]) => { ORDER = [...ids]; };
+
+function fromList(words: string[], prefix: string, limit: number, scan = 20000): string[] {
+  const key = keyOf(prefix);
+  let lo = 0, hi = words.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (keyOf(words[mid]) < key) lo = mid + 1; else hi = mid; }
+  const out: string[] = [];
+  for (let i = lo, n = 0; i < words.length && n < scan && keyOf(words[i]).startsWith(key); i++, n++) if (keyOf(words[i]) !== key) out.push(words[i]);
+  return out.sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).slice(0, limit);
+}
+
+/** Words from every list that is on, each once, with the place of its list (0 = first). */
+export function listWords(prefix: string, limit = 24): [string, number][] {
+  if (!prefix) return [];
+  const seen = new Set<string>();
+  const out: [string, number][] = [];
+  ORDER.forEach((id, place) => {
+    const ws = id === 'bn' ? dictionaryWords(prefix, limit) : fromList(LISTS.get(id) ?? [], prefix, limit);
+    for (const w of ws) if (!seen.has(w)) { seen.add(w); out.push([w, place]); }
+  });
+  return out;
+}
+
 /** Loads the list once (the service worker keeps it for offline use). The preview build carries it inline. */
 let loading: Promise<number> | null = null;
 export function loadDictionary(fetchImpl: typeof fetch = fetch): Promise<number> {

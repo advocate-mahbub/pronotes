@@ -191,6 +191,12 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--gold); out
 .itemlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .itemlist li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 4px 4px 10px; }
 .itemlist li span { flex: 1; font-size: 15px; overflow-wrap: anywhere; }
+.dict-list .dict-name { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; min-width: 0; }
+.dict-list .dict-name input { align-self: center; }
+.dict-list .dict-name span { flex: 0 1 auto; white-space: nowrap; }
+.dict-list .dict-name small { white-space: nowrap; }
+.dict-list .srow-actions { flex: 0 0 auto; display: flex; gap: 4px; }
+.sgroup .sub-h { margin: 12px 0 4px; font: 600 12px var(--f-display); color: var(--muted); }
 .itemlist li small { color: var(--muted); font-size: 12px; }
 .btn.warn { border-color: #c62828; color: #c62828; }
 .btn.ghost { border-color: transparent; background: none; color: var(--muted); padding-inline: 4px; }

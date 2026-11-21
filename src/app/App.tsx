@@ -2,17 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { availableLayouts, PRONOTES_LAYOUT_ID, findLayout, fixNukta, type Layout } from '../bornona-engine';
 import { readLayoutFile, LAYOUT_MSG, type NewLayout } from './layout-files';
-import { emptyBank, learnText, mergeBankFile, pruneBank, type WordBank, type WordBankFile, loadDictionary, clearDictionary, resetDictionaryLoad } from '../suggest';
+import { emptyBank, learnText, mergeBankFile, pruneBank, type WordBank, type WordBankFile, loadDictionary, clearDictionary, resetDictionaryLoad, setWordList, removeWordList, setListOrder } from '../suggest';
 import {
   listDocs, getDoc, createDoc, saveContent, renameDoc, duplicateDoc, trashDoc, restoreDoc, deleteForever, purgeExpired,
   loadBank, saveBank, requestPersistence, exportAll, restoreAll, parseBackup, backupFileName, mergeCorrections,
-  listFonts, putFont, removeFont, loadLayouts, saveLayouts, loadCorrections, saveCorrections, loadAiKey, saveAiKey, loadPrivateWords, savePrivateWords, setDocKind,
+  listFonts, putFont, removeFont, loadLayouts, saveLayouts, loadCorrections, saveCorrections, loadAiKey, saveAiKey, loadPrivateWords, savePrivateWords, loadWordLists, saveWordLists, type WordListFile, loadProviderKey, saveProviderKey, setDocKind,
   setPinned, moveToFolder, loadFolders, createFolder, renameFolder, deleteFolder, snapshotNow, restoreVersion, type Folder, setDocPage, kindOf, type Doc, type DocKind,
 } from '../storage';
 import { setAnsiFamilies } from '../bijoy';
 import { MAX_FONT_BYTES, familyFor, registerFont, unregisterFont, LOCAL_ANSI, readFontStyle, prepareFontFile, fontHash, duplicateFonts, keeperOf } from '../fonts';
 import { decideVoice, detectVoiceEnv } from '../voice';
 import { AUTO_MODEL } from '../ai/gemini';
+import { OLLAMA_URL, type TextAiConfig, type TextProvider } from '../ai/providers';
 import { DEFAULT_VOICE_MODES, type VoiceModes } from './voice-modes';
 import { agoKey, agoN, type BackupLast, type ToastAction } from './backup-status';
 import { Settings, type FontInfo } from './Settings';
@@ -193,10 +194,50 @@ export function App() {
   const [persisted, setPersisted] = useState<boolean | null>(null);
   /** One microphone key: AI voice (Gemini) or the device's voice. 'auto' = AI when a key is set. */
   /** The large Bangla word list in suggestions (decision 56). */
-  const [dictOn, setDictOn] = useState(() => load('dictOn', true));
+  // the word lists in suggestions, in order, each on or off: 'bn' the shipped list, 'u:…' imported ones (decisions.md 103)
+  const [dictSources, setDictSources] = useState<{ id: string; on: boolean }[]>(() => load('dictSources', [{ id: 'bn', on: load('dictOn', true) }]));
+  const [wordLists, setWordLists] = useState<Omit<WordListFile, 'text'>[]>([]);
+  const dictOn = dictSources.find((x) => x.id === 'bn')?.on ?? true;
+  const setDictOn = (on: boolean) => setDictSources((l) => l.map((x) => (x.id === 'bn' ? { ...x, on } : x)));
+  useEffect(() => { save('dictSources', dictSources); setListOrder(dictSources.filter((x) => x.on).map((x) => x.id)); }, [dictSources]);
+  useEffect(() => {
+    let gone = false;
+    void loadWordLists().then((all) => {
+      if (gone) return;
+      for (const l of all) setWordList(l.id, l.text);
+      setWordLists(all.map(({ id, name, count }) => ({ id, name, count })));
+      // a list in the order that is no longer kept goes; a kept one missing from the order joins at the end, on
+      setDictSources((src) => [...src.filter((x) => x.id === 'bn' || all.some((l) => l.id === x.id)), ...all.filter((l) => !src.some((x) => x.id === l.id)).map((l) => ({ id: l.id, on: true }))]);
+    });
+    return () => { gone = true; };
+  }, []);
+  const addWordList = async (file: File) => {
+    const text = await file.text();
+    const id = 'u:' + Date.now().toString(36);
+    const count = setWordList(id, text);
+    if (!count) { removeWordList(id); return say('ফাইলে কোনো শব্দ পাওয়া গেল না'); }
+    const name = file.name.replace(/\.[^.]+$/, '');
+    const all = [...(await loadWordLists()), { id, name, text, count }];
+    await saveWordLists(all).catch(() => say('ডিকশনারি সেভ করা যায়নি'));
+    setWordLists(all.map(({ id: i, name: n, count: c }) => ({ id: i, name: n, count: c })));
+    setDictSources((src) => [...src, { id, on: true }]);
+    say('{name}: {n}টা শব্দ যোগ হলো', { name, n: count });
+  };
+  const removeList = async (id: string) => {
+    removeWordList(id);
+    const all = (await loadWordLists()).filter((l) => l.id !== id);
+    await saveWordLists(all).catch(() => {});
+    setWordLists(all.map(({ id: i, name, count }) => ({ id: i, name, count })));
+    setDictSources((src) => src.filter((x) => x.id !== id));
+  };
+  const moveList = (id: string, by: -1 | 1) => setDictSources((src) => {
+    const i = src.findIndex((x) => x.id === id), j = i + by;
+    if (i < 0 || j < 0 || j >= src.length) return src;
+    const n = [...src]; [n[i], n[j]] = [n[j], n[i]]; return n;
+  });
+  const toggleList = (id: string, on: boolean) => setDictSources((src) => src.map((x) => (x.id === id ? { ...x, on } : x)));
   const [dictCount, setDictCount] = useState(0);
   useEffect(() => {
-    save('dictOn', dictOn);
     if (!dictOn) { clearDictionary(); resetDictionaryLoad(); setDictCount(0); return; }
     // after the first paint, so opening the app stays quick
     const id = window.setTimeout(() => { loadDictionary().then(setDictCount); }, 1200);
@@ -231,6 +272,25 @@ export function App() {
   const [geminiKey, setGeminiKeyState] = useState('');
   const [geminiModel, setGeminiModel] = useState(() => load('geminiModel', AUTO_MODEL));
   useEffect(() => save('geminiModel', geminiModel), [geminiModel]);
+  // the AI assistant's text tasks: which service, and the others' keys and models (decisions.md 103); voice stays Gemini
+  const [aiProvider, setAiProvider] = useState<TextProvider>(() => load('ai.provider', 'gemini'));
+  const [claudeKey, setClaudeKeyState] = useState('');
+  const [deepseekKey, setDeepseekKeyState] = useState('');
+  const [claudeModel, setClaudeModel] = useState(() => load('ai.claudeModel', ''));
+  const [deepseekModel, setDeepseekModel] = useState(() => load('ai.deepseekModel', ''));
+  const [ollamaUrl, setOllamaUrl] = useState(() => load('ai.ollamaUrl', OLLAMA_URL));
+  const [ollamaModel, setOllamaModel] = useState(() => load('ai.ollamaModel', ''));
+  useEffect(() => { save('ai.provider', aiProvider); save('ai.claudeModel', claudeModel); save('ai.deepseekModel', deepseekModel); save('ai.ollamaUrl', ollamaUrl); save('ai.ollamaModel', ollamaModel); }, [aiProvider, claudeModel, deepseekModel, ollamaUrl, ollamaModel]);
+  useEffect(() => { void loadProviderKey('claude').then(setClaudeKeyState); void loadProviderKey('deepseek').then(setDeepseekKeyState); }, []);
+  const setClaudeKey = (k: string) => { setClaudeKeyState(k.trim()); saveProviderKey('claude', k).catch(() => say('key সেভ করা যায়নি')); };
+  const setDeepseekKey = (k: string) => { setDeepseekKeyState(k.trim()); saveProviderKey('deepseek', k).catch(() => say('key সেভ করা যায়নি')); };
+  const textAi: TextAiConfig = {
+    provider: aiProvider,
+    gemini: { key: geminiKey, model: geminiModel, setModel: (m: string) => { setGeminiModel(m); say('Gemini মডেল বদলে {m} বাছা হলো', { m }); } },
+    claude: { key: claudeKey, model: claudeModel },
+    deepseek: { key: deepseekKey, model: deepseekModel },
+    ollama: { url: ollamaUrl, model: ollamaModel },
+  };
   const [privateWords, setPrivateWordsState] = useState<string[]>([]);
   // another open copy of ProNotes holds the database on an older version (decisions.md 93)
   useEffect(() => {
@@ -1132,8 +1192,8 @@ export function App() {
               page={normalizePage(current.page, pageDefault)} onPage={changePage}
               onMakeDefaultPage={(pg) => { setPageDefault(pg); say('নতুন লিগ্যাল ড্রাফট এখন থেকে এই পাতায় খুলবে'); }}
               view={viewPrefs} setView={setViewPrefs} fixChandra={fixChandra} toggleKey={toggleKey}
-              gemini={{ key: geminiKey, model: geminiModel, setModel: (m: string) => { setGeminiModel(m); say('Gemini মডেল বদলে {m} বাছা হলো', { m }); } }} privateWords={privateWords} setPrivateWords={setPrivateWords}
-              onOpenSettings={() => { save('settings.tab', 'voice'); setSettingsOpen(true); }} // the Gemini key lives under Voice and AI
+              gemini={{ key: geminiKey, model: geminiModel, setModel: (m: string) => { setGeminiModel(m); say('Gemini মডেল বদলে {m} বাছা হলো', { m }); } }} textAi={textAi} privateWords={privateWords} setPrivateWords={setPrivateWords}
+              onOpenSettings={() => { save('settings.tab', 'voice'); save('device.fold.ai', true); setSettingsOpen(true); }} // the keys live under Voice and AI, in its AI group (opened)
               ansiTyping={ansiTyping} ansiKey={ansiKey} onToggleAnsi={() => setAnsiTyping(!ansiTypingRef.current)}
               output={output} setOutput={setOutput}
               voice={voice} corrections={corrections} autoBijoy={autoBijoy} ansiFont={ansiFont} enFont={enFont}
@@ -1180,12 +1240,19 @@ export function App() {
           ansiFont={ansiFont} setAnsiFont={setAnsiFont} enFont={enFont} setEnFont={setEnFont}
           autoBijoy={autoBijoy} setAutoBijoy={setAutoBijoy}
           dict={{ on: dictOn, setOn: setDictOn, count: dictCount }}
+          wordLists={{ order: dictSources, lists: wordLists, add: addWordList, remove: removeList, move: moveList, toggle: toggleList }}
           wordCount={Object.keys(bank.current.w).length + 0 * bankVersion}
           onLearnDoc={learnDoc} onExportWords={exportWords} onImportWords={importWords} onResetWords={resetWords}
           onBackup={backup} onRestore={restore} uiLang={uiLang} setUiLang={setUiLangState} appFonts={appFonts} setAppFonts={setAppFonts}
           fixChandra={fixChandra} setFixChandra={setFixChandra} toggleKey={toggleKey} setToggleKey={setToggleKey}
           ansiTyping={ansiTyping} setAnsiTyping={setAnsiTyping} ansiKey={ansiKey} setAnsiKey={setAnsiKey}
           ai={{ key: geminiKey, setKey: setGeminiKey, model: geminiModel, setModel: setGeminiModel, privateWords, setPrivateWords }}
+          textAi={{
+            provider: aiProvider, setProvider: setAiProvider,
+            claude: { key: claudeKey, setKey: setClaudeKey, model: claudeModel, setModel: setClaudeModel },
+            deepseek: { key: deepseekKey, setKey: setDeepseekKey, model: deepseekModel, setModel: setDeepseekModel },
+            ollama: { url: ollamaUrl, setUrl: setOllamaUrl, model: ollamaModel, setModel: setOllamaModel },
+          }}
           app={{
             supported: pwaSupported(), offlineReady, standalone: isStandalone(), apple: isAppleDevice(), canInstall,
             onInstall: async () => { if (await promptInstall()) say('ProNotes ইনস্টল হয়েছে'); },

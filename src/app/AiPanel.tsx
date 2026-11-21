@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
  * AI assistant. Two ways to use it:
  *  1. Claude (your own subscription): the masked text and instruction are copied; paste them in the
  *     Claude app, copy its answer back here. Nothing is sent by ProNotes itself.
- *  2. Gemini (free API key, optional): sent from this device after a confirmation every time.
+ *  2. A service with the owner's key, chosen in Settings (decisions.md 103): Gemini, Claude (API),
+ *     DeepSeek, or Ollama on this computer; sent from this device after a confirmation every time.
  * Either way, private details are replaced by placeholders first and put back in the answer.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
-import { findPrivate, mask, unmask, buildPrompt, cleanAnswer, geminiGenerate, aiErrorMessage, KIND_LABEL, TASKS, type Finding, type Task } from '../ai';
+import { findPrivate, mask, unmask, buildPrompt, cleanAnswer, generateText, providerReady, PROVIDER_NAME, aiErrorMessage, KIND_LABEL, TASKS, type Finding, type Task } from '../ai';
 import { insertPlainText, selectedOrAll } from '../editor';
 import { useT } from '../i18n';
 import { PanelControls } from './ui';
@@ -16,8 +17,8 @@ import { PanelControls } from './ui';
 interface Props {
   editor: Editor;
   say: (m: string, vars?: Record<string, string | number>) => void;
-  /** Gemini key and model; key '' = not set up */
-  gemini: { key: string; model: string; setModel?: (m: string) => void };
+  /** the chosen text service and its keys and models */
+  textAi: import('../ai').TextAiConfig;
   privateWords: string[];
   setPrivateWords: (w: string[]) => void;
   onOpenSettings: () => void;
@@ -77,6 +78,8 @@ export function AiPanel(p: Props) {
   };
   const openClaude = () => window.open('https://claude.ai/new', '_blank', 'noopener');
 
+  const prov = p.textAi.provider;
+  const provName = PROVIDER_NAME[prov];
   const sendGemini = async () => {
     setConfirmSend(false);
     if (!source.text.trim()) return say('পাঠানোর মতো লেখা নেই');
@@ -84,11 +87,11 @@ export function AiPanel(p: Props) {
     setStep('answer');
     abort.current = new AbortController();
     try {
-      setAnswer(await geminiGenerate(prompt, { key: p.gemini.key, model: p.gemini.model, signal: abort.current.signal, onModelChange: p.gemini.setModel }));
+      setAnswer(await generateText(prompt, p.textAi, { signal: abort.current.signal }));
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
       const m = aiErrorMessage(e);
-      say(m.detail ? t(m.text) + ' (Google: ' + m.detail + ')' : m.text);
+      say(m.detail ? t(m.text) + ' (' + provName + ': ' + m.detail + ')' : m.text);
     } finally {
       setBusy(false);
     }
@@ -151,10 +154,13 @@ export function AiPanel(p: Props) {
             </div>
             <p className="note">{t('Claude-এ: Settings → Privacy → “Help improve Claude” বন্ধ রাখুন, যাতে চ্যাট ট্রেনিং-এ না যায়।')}</p>
             <div className="row">
-              {p.gemini.key ? (
-                <button type="button" className="btn" data-testid="ai-gemini" disabled={busy} onClick={() => setConfirmSend(true)}>{t('Gemini দিয়ে চালান')}</button>
-              ) : (
+              {providerReady(p.textAi) ? (
+                prov === 'gemini' ? <button type="button" className="btn" data-testid="ai-gemini" disabled={busy} onClick={() => setConfirmSend(true)}>{t('Gemini দিয়ে চালান')}</button>
+                  : <button type="button" className="btn" data-testid="ai-send" disabled={busy} onClick={() => setConfirmSend(true)}>{t('{name} দিয়ে চালান', { name: provName })}</button>
+              ) : prov === 'gemini' ? (
                 <button type="button" className="btn" data-testid="ai-gemini-setup" onClick={p.onOpenSettings}>{t('Gemini (ফ্রি) চালু করুন…')}</button>
+              ) : (
+                <button type="button" className="btn" data-testid="ai-gemini-setup" onClick={p.onOpenSettings}>{t('{name} চালু করুন…', { name: provName })}</button>
               )}
             </div>
           </div>
@@ -164,7 +170,7 @@ export function AiPanel(p: Props) {
       {!min && step === 'answer' && (
         <div className="conv-body two">
           <div>
-            <h3>{busy ? t('Gemini লিখছে…') : t('উত্তর এখানে পেস্ট করুন')}</h3>
+            <h3>{busy ? (prov === 'gemini' ? t('Gemini লিখছে…') : t('{name} লিখছে…', { name: provName })) : t('উত্তর এখানে পেস্ট করুন')}</h3>
             <textarea data-testid="ai-answer" value={answer} onChange={(e) => setAnswer(e.target.value)} disabled={busy}
               placeholder={t('Claude-এর উত্তর কপি করে এখানে পেস্ট করুন')} />
             {busy && <button type="button" className="btn small" onClick={() => { abort.current?.abort(); setBusy(false); }}>{t('থামান')}</button>}
@@ -187,8 +193,11 @@ export function AiPanel(p: Props) {
       {confirmSend && createPortal(
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="ai-c-title" data-testid="ai-confirm">
           <div className="box">
-            <h2 id="ai-c-title">{t('Gemini-তে পাঠাবেন?')}</h2>
-            <p>{t('ডানের লেখাটা (লুকানো নামসহ) Google-এর সার্ভারে যাবে। ফ্রি key-তে Google এই লেখা তাদের সেবা উন্নত করতে ব্যবহার করতে পারে, আর মানুষ পর্যালোচনা করতে পারে।')}</p>
+            <h2 id="ai-c-title">{prov === 'gemini' ? t('Gemini-তে পাঠাবেন?') : t('{name}-এ পাঠাবেন?', { name: provName })}</h2>
+            <p>{prov === 'gemini' ? t('ডানের লেখাটা (লুকানো নামসহ) Google-এর সার্ভারে যাবে। ফ্রি key-তে Google এই লেখা তাদের সেবা উন্নত করতে ব্যবহার করতে পারে, আর মানুষ পর্যালোচনা করতে পারে।')
+              : prov === 'claude' ? t('ডানের লেখাটা (লুকানো নামসহ) আপনার API key দিয়ে Anthropic-এর সার্ভারে যাবে। API-র খরচ আপনার Anthropic অ্যাকাউন্ট থেকে কাটা হয়, Claude-এর সাবস্ক্রিপশন থেকে নয়।')
+              : prov === 'deepseek' ? t('ডানের লেখাটা (লুকানো নামসহ) DeepSeek-এর সার্ভারে যাবে। DeepSeek-এর নিজের নীতি অনুযায়ী এই সার্ভার চীনে।')
+              : t('লেখাটা এই কম্পিউটারের Ollama-তে যাবে; ইন্টারনেটে কোথাও যায় না।')}</p>
             <p>{t('গোপন তথ্য বাকি থাকলে বাতিল করে আগে লুকান।')}</p>
             <div className="row">
               <button type="button" className="btn primary" data-testid="ai-confirm-ok" onClick={sendGemini}>{t('পাঠান')}</button>

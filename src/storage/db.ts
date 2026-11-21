@@ -279,6 +279,18 @@ export const loadPrivateWords = async (): Promise<string[]> => {
   return Array.isArray(v) ? v : [];
 };
 export const savePrivateWords = (w: string[]) => setMeta('aiPrivateWords', w);
+/** Keys for the other AI services (decisions.md 103): device only, like the Gemini key. */
+export type AiKeyName = 'claude' | 'deepseek';
+export const loadProviderKey = async (p: AiKeyName): Promise<string> => (await getMeta<string>(p + 'Key')) ?? '';
+export const saveProviderKey = (p: AiKeyName, k: string) => setMeta(p + 'Key', k.trim());
+
+/** Word lists the owner imported for suggestions (decisions.md 103); on this device only. */
+export interface WordListFile { id: string; name: string; text: string; count: number }
+export const loadWordLists = async (): Promise<WordListFile[]> => {
+  const v = await getMeta<WordListFile[]>('wordLists');
+  return Array.isArray(v) ? v : [];
+};
+export const saveWordLists = (l: WordListFile[]) => setMeta('wordLists', l);
 
 /* ---------- pin and folders ---------- */
 

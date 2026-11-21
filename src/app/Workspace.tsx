@@ -90,6 +90,8 @@ interface Props {
   toggleKey: import('../bornona-engine').ToggleKey;
   /** AI assistant */
   gemini: { key: string; model: string; setModel?: (m: string) => void };
+  /** the AI assistant's text service (decisions.md 103) */
+  textAi: import('../ai/providers').TextAiConfig;
   /** Which voice modes are on and their models (Settings → voice, decisions.md 77). */
   voiceModes: VoiceModes;
   privateWords: string[];
@@ -816,7 +818,7 @@ export function Workspace(p: Props) {
           </div>
         </div>
       )}
-      {aiOpen && <AiPanel editor={editor} say={p.say} gemini={p.gemini} privateWords={p.privateWords} setPrivateWords={p.setPrivateWords} onOpenSettings={p.onOpenSettings} onClose={() => { setAiOpen(false); editor.commands.focus(); }} />}
+      {aiOpen && <AiPanel editor={editor} say={p.say} textAi={p.textAi} privateWords={p.privateWords} setPrivateWords={p.setPrivateWords} onOpenSettings={p.onOpenSettings} onClose={() => { setAiOpen(false); editor.commands.focus(); }} />}
       {convOpen && <BijoyPanel editor={editor} ansiFont={p.ansiFont} enFont={p.enFont} say={p.say} onClose={() => { setConvOpen(false); editor.commands.focus(); }} />}
       <footer className="dock">
         {listening ? (
