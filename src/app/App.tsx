@@ -416,6 +416,8 @@ export function App() {
   };
 
   // start-up
+  // the font loader is defined further down and changes every render; the start-up effect calls whichever is current
+  const loadFontsRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     (async () => {
       try {
@@ -432,7 +434,7 @@ export function App() {
       setCorrectionsState(await loadCorrections());
       setGeminiKeyState(await loadAiKey());
       setPrivateWordsState(await loadPrivateWords());
-      loadStoredFonts();
+      void loadFontsRef.current();
       let list = await listDocs();
       if (!list.length) list = [await createDoc(tr('নতুন ড্রাফট'))];
       const last = load<string | null>('current', null);
@@ -853,6 +855,7 @@ export function App() {
     }
     setFonts(list);
   };
+  loadFontsRef.current = loadStoredFonts;
   const addFont = async (file: File, role: 'uni' | 'ansi' | 'en') => {
     if (file.size > MAX_FONT_BYTES * 4) return say('ফন্ট ফাইলটা অনেক বড় (১৫ MB-এর বেশি)');
     // any font file: a collection (.ttc) is split, an .eot unwrapped; .fon/Type 1 get a clear no (decisions.md 80)
