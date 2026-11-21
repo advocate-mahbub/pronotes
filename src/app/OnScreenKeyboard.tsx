@@ -112,6 +112,19 @@ export const GLOBE_ICON = (
     <circle cx="12" cy="12" r="9.25" /><ellipse cx="12" cy="12" rx="4.1" ry="9.25" /><path d="M12 2.75v18.5M2.75 12h18.5M4.4 7.1c2.1 1 4.7 1.5 7.6 1.5s5.5-.5 7.6-1.5M4.4 16.9c2.1-1 4.7-1.5 7.6-1.5s5.5.5 7.6 1.5" />
   </svg>
 );
+/**
+ * 🌐 with the writing language in its middle (decisions.md 100): a small, faint b (বাংলা) or e (English). The letter's
+ * outline is drawn in the key's own colour first, so the globe's lines do not run through it.
+ */
+/** A marks-layer key's other sign, with Shift (decisions.md 100): ☑︎ gives 🗹 (a ballot box with a bold check). */
+const TXT_SHIFT: Record<string, string> = { '\u2611\uFE0E': '\u{1F5F9}' };
+export const globeIcon = (bangla: boolean) => (
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9.25" /><ellipse cx="12" cy="12" rx="4.1" ry="9.25" /><path d="M12 2.75v18.5M2.75 12h18.5M4.4 7.1c2.1 1 4.7 1.5 7.6 1.5s5.5-.5 7.6-1.5M4.4 16.9c2.1-1 4.7-1.5 7.6-1.5s5.5.5 7.6 1.5" />
+    <text className="globe-lang" data-testid="globe-lang" x="12" y="12.4" textAnchor="middle" dominantBaseline="central" fontSize="9" fontWeight="600" fontFamily="system-ui, sans-serif"
+      fill="currentColor" fillOpacity=".6" stroke="var(--ios-kb, var(--key-2))" strokeWidth="3.2" paintOrder="stroke" strokeLinejoin="round">{bangla ? 'b' : 'e'}</text>
+  </svg>
+);
 export const LINE_MIC = (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
     <rect x="9" y="2.5" width="6" height="11.5" rx="3" /><path d="M5.75 10.75a6.25 6.25 0 0 0 12.5 0M12 17v4.25M8.75 21.25h6.5" />
@@ -248,7 +261,7 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
   const charOf = (code: string, shiftOn = sh) => {
     if (code.startsWith('Np')) return pad === 'numEn' ? code[2] : String.fromCharCode(0x09e6 + Number(code[2]));
     if (code.startsWith('Anna:')) return ANNA_SIGNS[Number(code.slice(5))];
-    if (code.startsWith('Txt:')) return code.slice(4);
+    if (code.startsWith('Txt:')) { const x = code.slice(4); return (shiftOn && TXT_SHIFT[x]) || x; }
     const c = baseOf(code);
     const a = code.startsWith('Alt+') || al;
     return charFor(map, c, shiftOn, a, bangla) || (a ? charFor(map, c, shiftOn, false, bangla) : '');
@@ -617,7 +630,7 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
       <button key={code} type="button" tabIndex={-1} className={cls} data-code={code}
         aria-label={fn ? (label(code) || t('স্পেস')) : main}
         onPointerDown={(e) => down(e, code)}>
-        {code === '#Globe' ? GLOBE_ICON : code === '#Live' && compact && !live?.on ? LINE_MIC : fn ? (
+        {code === '#Globe' ? globeIcon(bangla) : code === '#Live' && compact && !live?.on ? LINE_MIC : fn ? (
           <>
             <span className="m">{label(code)}</span>
             {code === '#EnterL' && <span className="c">{sym ? LETTERS_KEY[bangla ? 'bn' : 'en'] : '#+='}</span>}

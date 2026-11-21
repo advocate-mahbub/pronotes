@@ -950,8 +950,8 @@ input.cf[data-testid$="-type"] { flex: 0 1 112px; width: 112px; }
 .kb-pop span.on { background: var(--accent); color: var(--accent-fg); }
 /* long-press 🌐 (decisions.md 99): just the keyboard's positions, two to a row, no bigger than they need */
 .kb-menu { position: absolute; z-index: 30; left: 6px; bottom: 50px; width: max-content; display: flex; flex-direction: column; gap: 2px; padding: 6px;
-  background: var(--glass-strong, var(--sheet)); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
-  border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 12px 36px rgba(0,0,0,.30); color: var(--fg); }
+  /* the keyboard's own colours (decisions.md 100): black on a black keyboard, white on a white one */
+  background: var(--ios-key, var(--key)); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 12px 36px rgba(0,0,0,.30); color: var(--fg); }
 .kb-menu-row { display: flex; align-items: center; gap: 2px; }
 .kb-menu-modes button { width: 52px; height: 42px; border: 0; border-radius: 14px; background: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
 .kb-menu-modes button.wide { width: auto; padding: 0 12px; font: 500 14px var(--f-sans); }
@@ -1144,6 +1144,9 @@ body:has([data-testid="osk"]) .sug.empty { display: flex; min-height: 46px; }
 @keyframes pn-blink { 50% { opacity: 0; } }
 .pn-drop { position: fixed; width: 28px; height: 28px; pointer-events: auto; touch-action: none; background: #2f7cf6; border-radius: 0 50% 50% 50%; transform: rotate(45deg); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
 .pn-drop::after { content: ''; position: absolute; inset: -10px; }
+.pn-drop { transition: opacity .35s; }
+.pn-drop.gone { opacity: 0; pointer-events: none; }
+.pn-drop.gone::after { display: none; }
 .pn-loupe { position: fixed; transform: translate(-50%, -100%); display: inline-flex; align-items: center; white-space: pre; padding: 6px 14px;
   background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); line-height: 1.25; max-width: 92vw; overflow: hidden; }
 .pn-loupe .c { display: inline-block; width: 2px; background: #2f7cf6; margin: 0 1px; }
@@ -1250,14 +1253,15 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .pop .menu.ol-menu .ol-start { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
 /* the zoom bar: stays at the bottom-left of the page area while it scrolls (decisions.md 79) */
 .zoom-bar-wrap { position: sticky; bottom: 0; height: 0; z-index: 4; pointer-events: none; }
-.zoom-bar { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 2px; padding: 3px; pointer-events: auto;
+.zoom-bar { position: absolute; right: 10px; bottom: 80px; display: inline-flex; align-items: center; gap: 0; padding: 2px; pointer-events: auto;
   background: var(--sheet); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); opacity: .8; transition: opacity .2s; }
 .zoom-bar:hover, .zoom-bar.live, .zoom-bar:focus-within { opacity: 1; }
 .zoom-bar.live { box-shadow: 0 0 0 2px var(--accent), 0 2px 10px rgba(0, 0, 0, .15); }
-.zoom-bar > button { min-width: 34px; height: 32px; border: 0; border-radius: 16px; background: transparent; color: var(--fg); font: 600 16px var(--f-sans); cursor: pointer; }
+.zoom-bar > button { min-width: 26px; height: 26px; padding: 0 4px; border: 0; border-radius: 13px; background: transparent; color: var(--fg); font: 600 15px var(--f-sans); cursor: pointer; }
 .zoom-bar > button:active { background: var(--accent-soft); }
-.zoom-bar .zb-pct { min-width: 64px; font-size: 14px; font-variant-numeric: tabular-nums; }
-.zb-menu { position: absolute; bottom: calc(100% + 6px); left: 0; display: flex; flex-direction: column; min-width: 170px; padding: 4px; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
+.zoom-bar .zb-pct { min-width: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .zoom-bar { bottom: 66px; right: 8px; } }
+.zb-menu { position: absolute; bottom: calc(100% + 6px); right: 0; display: flex; flex-direction: column; min-width: 170px; padding: 4px; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
 .zb-menu button { text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); font: 500 14px var(--f-sans); cursor: pointer; }
 .zb-menu button.on { background: var(--accent-soft); }
 @media print { .zoom-bar-wrap { display: none !important; } }
@@ -1375,3 +1379,11 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .quote-list li > b { grid-row: span 4; color: var(--muted); font: 600 14px var(--f-sans); padding-top: 6px; }
 .quote-list li input { grid-column: 2; width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: 15px var(--f-sans); padding: 0 8px; }
 .quote-list li .btn { grid-column: 3; grid-row: 1; }
+
+/* Settings → own font files (decisions.md 100): name, kind and delete on one line, the sample under them on one line —
+   no name broken a letter a line, nothing wider than the screen */
+[data-testid="font-list"] li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name kind del" "sample sample sample"; align-items: center; gap: 2px 8px; padding: 6px 6px 6px 10px; }
+[data-testid="font-list"] li .fl-name { grid-area: name; min-width: 0; overflow-wrap: break-word; word-break: normal; }
+[data-testid="font-list"] li > small { grid-area: kind; }
+[data-testid="font-list"] li > button { grid-area: del; }
+[data-testid="font-list"] li .fl-sample { grid-area: sample; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
