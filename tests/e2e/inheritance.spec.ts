@@ -1,0 +1,95 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// decisions.md 96: the inheritance calculator and the hissa split on the apps address, opened from ▦
+const APPS = 'http://localhost:4174';
+
+async function set(page: Page, key: string, n: number) {
+  const i = page.getByTestId('inh-' + key);
+  await i.fill(String(n));
+  await i.blur();
+}
+const row = (page: Page, key: string) => page.getByTestId('inh-row-' + key);
+
+test.beforeEach(async ({ page }) => {
+  await page.goto(APPS + '/inheritance/');
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+});
+
+test('Islamic tab: wife, mother, two sons and a daughter add up to 16 annas', async ({ page }) => {
+  await page.goto(APPS + '/inheritance/?tab=quran');
+  await expect(page.getByTestId('inh-empty')).toBeVisible();
+  await set(page, 'wife', 1);
+  await set(page, 'son', 2);
+  await set(page, 'daughter', 1);
+  await set(page, 'mother', 1);
+  await expect(row(page, 'wife')).toContainText('১/৮');
+  await expect(row(page, 'wife')).toContainText('২ আনা');
+  await expect(row(page, 'mother')).toContainText('১/৬');
+  await expect(row(page, 'son')).toContainText('১৭/৬০');
+  await expect(row(page, 'daughter')).toContainText('১৭/১২০');
+  await expect(page.getByTestId('inh-total')).toContainText('✓');
+});
+
+test('land column, then the shares go to the hissa calculator', async ({ page }) => {
+  await page.goto(APPS + '/inheritance/?tab=quran');
+  await set(page, 'son', 1);
+  await set(page, 'daughter', 2);
+  const land = page.getByTestId('inh-land');
+  await land.fill('40');
+  await land.blur();
+  // a son takes two shares, each daughter one: 20 and 10 of 40 shotok
+  await expect(row(page, 'son')).toContainText('২০');
+  await expect(row(page, 'daughter')).toContainText('১০');
+  await page.getByTestId('inh-to-hissa').click();
+  await expect(page).toHaveURL(/\/hissa\//);
+  await expect(page.getByTestId('law-tab-hissa')).toHaveAttribute('aria-current', 'page');
+  const names = await page.locator('input[placeholder="নাম লিখুন"]').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  expect(names.length).toBe(3);
+  expect(names[0]).toContain('পুত্র');
+});
+
+test('Bangladesh tab: a predeceased son\'s son takes his father\'s place (MFLO s. 4)', async ({ page }) => {
+  await page.goto(APPS + '/inheritance/?tab=bd');
+  await set(page, 'son', 1);
+  await page.getByTestId('inh-pre-add').click();
+  await expect(page.getByTestId('inh-total')).toContainText('✓');
+  const rows = page.locator('[data-testid^="inh-row-"]');
+  await expect(rows).toHaveCount(2);
+  for (const r of await rows.all()) await expect(r).toContainText('১/২');
+});
+
+test('Hindu tab: Dayabhaga widow takes a son\'s share; Mitakshara is marked as for comparison', async ({ page }) => {
+  await page.goto(APPS + '/inheritance/?tab=hindu');
+  await set(page, 'widows', 1);
+  await set(page, 'sons', 2);
+  for (const r of await page.locator('[data-testid^="inh-row-"]').all()) await expect(r).toContainText('১/৩');
+  await page.getByTestId('inh-school-mitakshara').click();
+  await expect(page.getByText('মিতাক্ষরা শুধু তুলনার জন্য', { exact: false })).toBeVisible();
+});
+
+test('Christian tab: widow a third, children the rest equally (Succession Act 1925)', async ({ page }) => {
+  await page.goto(APPS + '/inheritance/?tab=christian');
+  await set(page, 'spouse', 1);
+  await set(page, 'children', 2);
+  const rows = page.locator('[data-testid^="inh-row-"]');
+  await expect(rows).toHaveCount(2);
+  for (const r of await rows.all()) await expect(r).toContainText('১/৩');
+  await expect(page.getByTestId('inh-total')).toContainText('✓');
+});
+
+test('English: no Bangla letters on any tab', async ({ page }) => {
+  for (const tab of ['quran', 'bd', 'hindu', 'christian']) {
+    await page.goto(APPS + `/inheritance/?tab=${tab}&lang=en`);
+    await expect(page.getByTestId('inh-result')).toBeVisible();
+    const text = await page.locator('body').innerText();
+    expect(text.match(/[ঀ-৿]+/g), tab).toBeNull();
+  }
+});
+
+test('▦ → উত্তরাধিকার opens the calculator in a new tab', async ({ page }) => {
+  await page.goto('./');
+  await page.getByTestId('craft-toggle').click();
+  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('craft-inheritance').click()]);
+  await expect(tab).toHaveURL(/localhost:4174\/inheritance\/\?lang=bn/);
+  await expect(tab.getByTestId('law-tab-quran')).toBeVisible();
+});
