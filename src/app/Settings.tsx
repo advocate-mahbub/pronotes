@@ -15,7 +15,7 @@ import type { VoiceModes } from './voice-modes';
 import { NumberField } from './NumberField';
 import { FontSample } from './FontSample';
 import { loadQuotePrefs, saveQuotePrefs, quoteList, type Quote, type QuotePrefs } from './font-quotes';
-import { PALETTES, KB_THEMES, KB_H_MIN, KB_H_MAX, applyPalette, loadPalette, loadKbLook, saveKbLook, colorsOf, contrast, textOn, loadKbHeight, saveKbHeight, type Palette, type KbLook, type KbColors } from './look';
+import { PALETTES, KB_THEMES, KB_H_MIN, KB_H_MAX, KB_CLEAR_MAX, LOOK_STYLES, applyPalette, loadPalette, loadKbLook, saveKbLook, loadLook, saveLook, colorsOf, contrast, textOn, loadKbHeight, saveKbHeight, type Palette, type KbLook, type KbColors, type Look } from './look';
 import { WORD_SHORTCUTS, showKeys } from '../editor/word-shortcuts';
 
 export interface FontInfo {
@@ -84,6 +84,9 @@ interface Props {
   setAnsiKey: (k: AnsiKey) => void;
   ai: AiSettings;
   textAi: TextAiSettings;
+  /** ◐: light, dark, or the device's (decisions.md 104: also set from চেহারা) */
+  theme: 'auto' | 'light' | 'dark';
+  setTheme: (t: 'auto' | 'light' | 'dark') => void;
   dict: { on: boolean; setOn: (v: boolean) => void; count: number };
   wordLists: {
     order: { id: string; on: boolean }[];
@@ -891,8 +894,8 @@ export function Settings(p: Props) {
               <button type="button" aria-pressed={p.uiLang === 'en'} data-testid="ui-en" onClick={() => p.setUiLang('en')}>English</button>
             </div>
           </Group>
-          <Group title={t('অ্যাপের রং')} fold={{ id: 'app-colours' }} info="সাদা, নীল, রঙিন বা কালো — অ্যাপের পুরো রং। উপরের ◐ বোতাম আগের মতোই আলো না অন্ধকার বাছে; এখানে বাছা রং দুটোতেই নিজের মতো হালকা বা গাঢ় হয়। ব্যাকআপে যায়।">
-            <PaletteField />
+          <Group title={t('চেহারা')} fold={{ id: 'app-colours' }} info="iPhone-এর Customize-এর মতো চার রকম চেহারা। ডিফল্ট: নিচের রঙের সেট, আলো বা অন্ধকারে। গাঢ় (কালো): পুরো কালো, সবসময় অন্ধকার — OLED পর্দায় চোখে আরাম, ব্যাটারিও বাঁচে। স্বচ্ছ: মেনু, ফিতা আর প্যানেল কাচের মতো; কতটা স্বচ্ছ, স্লাইডারে ঠিক করুন। রঙিন আভা: সব রং একটা রঙের আভা থেকে; স্লাইডারে রং বাছুন। লেখার পাতা সবসময় শক্ত রঙে থাকে, যাতে লেখা পড়া সহজ থাকে। ডিভাইসে “Reduce Transparency” চালু থাকলে কাচ বন্ধ থাকে। কিবোর্ড “অ্যাপের রং অনুযায়ী” থাকলে চেহারার সাথে বদলায়। ব্যাকআপে যায়।">
+            <LookField theme={p.theme} setTheme={p.setTheme} />
           </Group>
           <Group title={t('অ্যাপের ফন্ট')} fold={{ id: 'app-fonts' }} info="মেনু, বাটন আর কিবোর্ডের কী-এর লেখার ফন্ট — বাংলা আর English আলাদা। ডকুমেন্টের লেখার ফন্ট আলাদা (হোম → ফন্টের ঘর)। বিজয় (ANSI) ফন্ট এখানে আসে না: মেনুর লেখা ইউনিকোডে, বিজয় ফন্টে ভেঙে যেত। Kalpurush অ্যাপের সাথেই আসে (খোলা লাইসেন্স, SIL OFL)।">
             <label className="srow"><span>{t('বাংলা')}</span>
@@ -1193,12 +1196,58 @@ function KbLookFields() {
           <span style={{ background: c.active, color: textOn(c.active) }}>⇧</span>
         </div>
       )}
+      <Line info="কিবোর্ডের পেছনটা কতটা স্বচ্ছ হবে — পেছনের লেখা আবছা দেখা যায়, বোতামগুলো শক্তই থাকে। ০% = আগের মতো। চেহারায় “স্বচ্ছ” বাছলে নিজে থেকে ৪০% হয়।">
+        <label className="srow"><span>{t('কিবোর্ডের স্বচ্ছতা')} (%)</span>
+          <NumberField min={0} max={KB_CLEAR_MAX} step={10} steppers testid="kb-clear" value={look.clear ?? 0} onChange={(n) => put({ ...look, clear: n })} />
+        </label>
+      </Line>
       {low && <p className="state-line warn" data-testid="kb-contrast-warn">{t('অক্ষর আর বোতামের রং খুব কাছাকাছি — পড়তে কষ্ট হতে পারে।')}</p>}
     </>
   );
 }
 
 /** Settings → অ্যাপ: the app's colour set; ◐ still chooses light or dark (decisions.md 88). */
+/** Settings → অ্যাপ → চেহারা: the style, light/dark (the same as ◐), and each style's own control (decisions.md 104). */
+function LookField({ theme, setTheme }: { theme: 'auto' | 'light' | 'dark'; setTheme: (t: 'auto' | 'light' | 'dark') => void }) {
+  const { t, lang } = useT();
+  const [look, setLook] = useState<Look>(loadLook);
+  const put = (l: Look) => { setLook(l); saveLook(l, theme); };
+  const pick = (style: Look['style']) => {
+    put({ ...look, style });
+    // Clear: the keyboard turns to glass too, unless it was given its own see-through already
+    if (style === 'clear') { const k = loadKbLook(); if (!k.clear) saveKbLook({ ...k, clear: 40 }); }
+  };
+  return (
+    <>
+      <div className="look-styles" role="radiogroup" aria-label={t('চেহারা')}>
+        {LOOK_STYLES.map((s) => (
+          <button key={s.id} type="button" role="radio" aria-checked={look.style === s.id} aria-pressed={look.style === s.id} data-testid={'look-style-' + s.id} onClick={() => pick(s.id)}>
+            <span className={'sw ' + s.id} aria-hidden="true" />{t(s.label)}
+          </button>
+        ))}
+      </div>
+      {look.style === 'dark' ? <p className="note" data-testid="look-dark-note">{t('গাঢ় (কালো) সবসময় অন্ধকারে থাকে।')}</p> : (
+        <div className="seg small" role="radiogroup" aria-label={t('আলো না অন্ধকার')}>
+          {([['light', '☀ ' + t('সবসময় আলো')], ['dark', '☾ ' + t('সবসময় অন্ধকার')], ['auto', t('অটো')]] as const).map(([v, label]) => (
+            <button key={v} type="button" role="radio" aria-checked={theme === v} aria-pressed={theme === v} data-testid={'look-mode-' + v} onClick={() => setTheme(v)}>{label}</button>
+          ))}
+        </div>
+      )}
+      {look.style === 'default' && <PaletteField />}
+      {look.style === 'clear' && (
+        <label className="srow"><span>{t('স্বচ্ছতা')} ({num(look.clear, lang)}%)</span>
+          <input className="look-range" type="range" min={0} max={90} step={5} data-testid="look-clear" value={look.clear} onChange={(e) => put({ ...look, clear: Number(e.target.value) })} />
+        </label>
+      )}
+      {look.style === 'tinted' && (
+        <label className="srow"><span>{t('আভার রং')}</span>
+          <input className="look-range hue" type="range" min={0} max={360} step={1} data-testid="look-tint" value={look.tint} onChange={(e) => put({ ...look, tint: Number(e.target.value) })} />
+        </label>
+      )}
+    </>
+  );
+}
+
 function PaletteField() {
   const { t } = useT();
   const [pal, setPal] = useState<Palette>(loadPalette);

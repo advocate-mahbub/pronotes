@@ -3,8 +3,9 @@
  * The running app stays alive while you go back to the drafts or to the app list (▦ hides it, it does
  * not close it), so coming back finds it as it was. While an app is shown, ProNotes' own header steps
  * aside and only a thin bar stays: ← অ্যাপস · name · state · ✎ ProNotes.
- * Each app is the official, unchanged web build served from this site (/apps/<id>/<version>/), framed
- * in a same-origin iframe. Files it saves land in ProNotes' "pronotes-craft" database on this
+ * Each app is the official, unchanged web build served from the apps address
+ * (apps.mahbuburrahman.bd/apps/<id>/<version>/, decisions.md 105), framed there by the Craft host page,
+ * which ProNotes frames and talks to with postMessage. Files it saves land in ProNotes' "pronotes-craft" database on this
  * device (store.ts) and can be downloaded from here. ProNotes' own editor and data are untouched.
  */
 import { UserApps, appsOrigin } from './UserApps';
@@ -13,7 +14,7 @@ import type { BornonaConfig } from '../editor';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { saveFile } from '../storage/download';
-import { callCommand, craftApp, craftAppUrl, enabledCraftApps, listedFamilies, manifestFonts, openMessage, readBridgeMessage, runCommand, type CraftApp } from './bridge';
+import { craftApp, craftHostUrl, enabledCraftApps, readBridgeMessage, readHostMessage, runCommand, type CraftApp, type CraftHostIn } from './bridge';
 import { deleteCraftFile, getCraftFile, listCraftFiles, saveCraftFile, type CraftFileInfo } from './store';
 import './craft.css';
 
@@ -25,29 +26,6 @@ const when = (t: number) => new Date(t).toLocaleString();
 
 /** A file to open as soon as the app is ready (e.g. the draft sent from ProNotes as .docx). */
 export interface CraftOpenFile { name: string; bytes: ArrayBuffer }
-
-/**
- * Fonts for apps that add fonts through their own command (WordCraft: font.add): the files listed in
- * the app folder's fonts/manifest.txt (craft-fonts/, e.g. Noto Sans Bengali) are added once; the app
- * keeps them on this device, so the next start skips them.
- */
-async function addBanglaFonts(frame: HTMLIFrameElement | null, app: CraftApp): Promise<void> {
-  if (!app.fonts || app.bridge !== 'parent') return;
-  const base = craftAppUrl({ ...app, bridge: 'none' }, document.baseURI).replace(/index\.html$/, '');
-  const res = await fetch(base + 'fonts/manifest.txt');
-  if (!res.ok) return;
-  const have = listedFamilies(await callCommand(frame, app.id, 'font.list', {}));
-  for (const f of manifestFonts(await res.text())) {
-    if (have.has(f.family)) continue;
-    const file = await fetch(base + f.file);
-    if (!file.ok) continue;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    await callCommand(frame, app.id, 'font.add', { data: btoa(bin), name: f.file.split('/').pop() });
-    have.add(f.family);
-  }
-}
 
 /** A draft handed over from ProNotes (Share → "WordCraft-এ খুলুন"); n changes with every hand-over. */
 export interface CraftHandoff { app: string; file: CraftOpenFile; n: number }
@@ -101,10 +79,8 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
     setError('');
     setStatus('checking');
     let gone = false;
-    const page = craftAppUrl({ ...app, bridge: 'none' }, document.baseURI);
-    fetch(page, { method: 'HEAD', cache: 'no-cache' })
-      .then((r) => { if (!gone) setStatus(r.ok ? 'loading' : 'missing'); })
-      .catch(() => { if (!gone) setStatus('loading'); }); // offline: let the iframe try (it may be cached)
+    // the host page on the apps address checks that the app is there (it says "missing" if not)
+    setStatus('loading');
     const slow = setTimeout(() => { if (!gone && !ready.current && app.bridge === 'parent') setStatus((s) => (s === 'loading' ? 'slow' : s)); }, SLOW_MS);
     if (app.bridge !== 'parent') say('{app}: এখানে Save বা Export করলে সাধারণ ডাউনলোড হবে', { app: app.name });
     return () => { gone = true; clearTimeout(slow); };
@@ -113,21 +89,24 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
   const send = useCallback((name: string, bytes: ArrayBuffer) => {
     const w = frame.current?.contentWindow;
     if (!app || !w) return;
-    w.postMessage(openMessage(app.id, name, bytes), location.origin, [bytes]);
+    w.postMessage({ pn: 'craft', op: 'open', name, bytes } satisfies CraftHostIn, appsOrigin(), [bytes]);
   }, [app]);
 
-  // messages from the app (only from our own iframe, on our own origin)
+  // messages from the host page (only our own frame, on the apps address), carrying the app's own
   useEffect(() => {
-    if (!app || app.bridge !== 'parent') return;
+    if (!app) return;
     const onMessage = async (e: MessageEvent) => {
-      if (e.origin !== location.origin || e.source !== frame.current?.contentWindow) return;
-      const ev = readBridgeMessage(app.id, e.data);
+      const m = readHostMessage(e, frame.current, appsOrigin());
+      if (!m) return;
+      if (m.op === 'missing') return setStatus('missing');
+      if (m.op === 'loaded') { if (app.bridge !== 'parent') setStatus('ready'); return; }
+      if (m.op !== 'event' || app.bridge !== 'parent') return;
+      const ev = readBridgeMessage(app.id, m.data);
       if (!ev) return;
       if (ev.kind === 'ready') {
         ready.current = true;
         setStatus('ready');
-        // Bangla font first (so the document is drawn with it), then the waiting file or a blank one
-        await addBanglaFonts(frame.current, app).catch(() => {});
+        // the host page has added the Bangla fonts already; now the waiting file or a blank one
         const p = pending.current;
         pending.current = null;
         if (p) send(p.name, p.bytes);
@@ -283,8 +262,7 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
             <div className="craft-stage">
               {status !== 'checking' && (
                 <iframe key={app.id + app.version + ':' + run} ref={frame} className="craft-frame" title={app.name} data-testid="craft-frame"
-                  src={craftAppUrl(app, document.baseURI)} allow="fullscreen; clipboard-read; clipboard-write" allowFullScreen
-                  onLoad={() => { if (app.bridge !== 'parent') setStatus('ready'); }} />
+                  src={craftHostUrl(app, appsOrigin(), location.origin)} allow="fullscreen; clipboard-read; clipboard-write" allowFullScreen />
               )}
               {busy && <div className="craft-loading" role="status"><span className="craft-spinner" aria-hidden="true" />{t(statusText[status])}</div>}
             </div>

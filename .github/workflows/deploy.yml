@@ -34,13 +34,7 @@ jobs:
       # the browser tests check the built page itself (CSP, home-screen tags, offline): no deploy if they fail
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --project=chromium
-      # Craft apps (src/craft/apps.json): official web zips, checked against their SHA-256, into dist/apps/
-      - uses: actions/cache@v5
-        with:
-          path: .craft-cache
-          key: craft-${{ hashFiles('src/craft/apps.json') }}
-          restore-keys: craft-
-      - run: npm run craft:dist
+      # the Craft apps are published with the apps site (apps.mahbuburrahman.bd/apps/, decisions.md 105)
       - uses: actions/configure-pages@v6
       # v5 (Node 24) leaves out files whose names start with a dot unless told; v3 took them, so the site stays the same
       - uses: actions/upload-pages-artifact@v5

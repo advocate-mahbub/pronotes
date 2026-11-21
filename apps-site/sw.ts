@@ -43,5 +43,7 @@ sw.addEventListener('fetch', (e: any) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith('/a/')) return e.respondWith(serveApp(url));
+  // the Craft apps (decisions.md 105) are large (≈60 MB of wasm each): left to the browser's own cache, as before
+  if (url.pathname.startsWith('/apps/')) return;
   if (e.request.method === 'GET') e.respondWith(shell(e.request));
 });

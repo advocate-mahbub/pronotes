@@ -2,8 +2,8 @@
 /**
  * Puts the official Craft web builds listed in src/craft/apps.json into <out>/apps/<id>/<version>/.
  *
- *   node tools/fetch-craft-apps.mjs dist     ← after `npm run build` (deploy does this)
- *   node tools/fetch-craft-apps.mjs public   ← for `npm run dev` (public/apps is git-ignored)
+ *   tools/build-apps.mjs calls fetchApps(dist-apps)          ← the apps site (decisions.md 105)
+ *   node tools/fetch-craft-apps.mjs apps-site/public         ← for local work (git-ignored)
  *
  * The zips are never committed. Each one is downloaded from the app's GitHub release, checked
  * against the SHA-256 in apps.json, kept in .craft-cache/ and unpacked unchanged (licence and
