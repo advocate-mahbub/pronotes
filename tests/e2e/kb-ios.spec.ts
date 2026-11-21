@@ -27,27 +27,24 @@ test.describe('iPhone', () => {
     await expect(page.getByTestId('osk')).toBeVisible();
   };
 
-  test('🌐 held: English / বাংলা, then left · full · right · floating as icons', async ({ page }) => {
+  test('🌐 held: only the four positions, two to a row (full · floating, left · right), small', async ({ page }) => {
     await open(page);
     await holdGlobe(page);
     const menu = page.getByTestId('kb-menu');
-    for (const id of ['kb-lang-en', 'kb-lang-bn', 'kb-hand-left', 'kb-hand-full', 'kb-hand-right', 'kb-float']) await expect(menu.getByTestId(id)).toBeVisible();
-    await expect(menu.getByTestId('kb-hand-full').locator('svg')).toHaveCount(1);
-    // decisions.md 98: three rows — English ⇄ BN; full · floating; left · right
+    await expect(menu.getByTestId('kb-lang-en')).toHaveCount(0);
+    // decisions.md 99: two rows, the menu no bigger than its buttons
     const rows = menu.locator('.kb-menu-row');
-    await expect(rows).toHaveCount(3);
-    await expect(rows.nth(0).locator('button')).toHaveText(['English', 'BN']);
-    await expect(rows.nth(1).locator('button')).toHaveCount(2);
-    await expect(rows.nth(1).getByTestId('kb-hand-full')).toBeVisible();
-    await expect(rows.nth(1).getByTestId('kb-float')).toBeVisible();
-    await expect(rows.nth(2).getByTestId('kb-hand-left')).toBeVisible();
-    await expect(rows.nth(2).getByTestId('kb-hand-right')).toBeVisible();
-    await expect(menu.getByTestId('kb-lang-bn')).toHaveAttribute('aria-checked', 'true');
-    await menu.getByTestId('kb-lang-en').tap();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).locator('button')).toHaveCount(2);
+    await expect(rows.nth(0).getByTestId('kb-hand-full')).toBeVisible();
+    await expect(rows.nth(0).getByTestId('kb-float')).toBeVisible();
+    await expect(rows.nth(1).getByTestId('kb-hand-left')).toBeVisible();
+    await expect(rows.nth(1).getByTestId('kb-hand-right')).toBeVisible();
+    await expect(menu.getByTestId('kb-hand-full').locator('svg')).toHaveCount(1);
+    expect((await menu.boundingBox())!.width).toBeLessThan(140);
+    await menu.getByTestId('kb-hand-left').tap();
     await expect(menu).toHaveCount(0);
-    await expect(page.locator('[data-testid=osk] [data-code="#Space"] .lang')).toHaveText('a');
-    await holdGlobe(page);
-    await expect(page.getByTestId('kb-lang-en')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('osk')).toHaveClass(/hand-left/);
   });
 
   test('floating on a phone: it floats, its corner sizes it within limits, ⤓ docks it again', async ({ page }) => {
@@ -76,7 +73,7 @@ test.describe('iPhone', () => {
   test('১২৩: ✓ ✗ × ÷ ± → ৳ … ☐ ☑︎ ☒ are on the marks layer', async ({ page }) => {
     await open(page);
     await tap(page, '#Sym');
-    for (const c of ['✓', '✗', '×', '÷', '±', '→', '৳', '…', '☐', '☑︎', '☒']) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${c}"]`)).toHaveCount(1);
+    for (const c of ['✓', '✗', '×', '÷', '±', '≠', '→', '⇄', '৳', '…', '☐', '☑︎', '☒']) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${c}"]`)).toHaveCount(1);
     await tap(page, 'Txt:☑︎');
     await expect(page.getByTestId('editor')).toContainText('☑︎');
   });

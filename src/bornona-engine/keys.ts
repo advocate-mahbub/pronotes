@@ -61,7 +61,7 @@ export const BALLOT_CHECK = '\u2611\uFE0E';
 export const PHONE_SYMBOL_ROWS: string[][] = [
   NUMBERS.map((c) => 'Alt+' + c),
   ['Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Alt+Minus', 'Alt+Equal', 'Txt:✓', 'Txt:✗', 'Txt:×', 'Txt:÷'],
-  ['Semicolon', 'Quote', 'Txt:~', 'Txt:\\', 'Txt:|', 'Txt:±', 'Txt:→', 'Txt:৳', 'Txt:…'],
+  ['Semicolon', 'Quote', 'Txt:~', 'Txt:\\', 'Txt:|', 'Txt:±', 'Txt:≠', 'Txt:→', 'Txt:⇄', 'Txt:৳', 'Txt:…'],
   ['#Shift', 'Comma', 'Period', 'Slash', 'Txt:☐', `Txt:${BALLOT_CHECK}`, 'Txt:☒', '#Back'],
   BOTTOM,
 ];

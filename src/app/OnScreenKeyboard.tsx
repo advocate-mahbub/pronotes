@@ -650,18 +650,24 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
   const [numSwap, setNumSwap0] = useState<boolean>(() => load('kb.numSwap', false));
   const setNumSwap = (v: boolean) => { setNumSwap0(v); save('kb.numSwap', v); };
   const splitNum = split && (pad === 'num' || pad === 'numEn');
+  // decisions.md 99: the right half's digits sit at the right edge and its signs come in toward the middle (⇄ or not);
+  // the anna-ganda signs fill the gap between the English and Bangla halves
+  const toRight = (half: string[]) => (half.length === 5 ? (half[4] === '#Back' ? [half[3], ...half.slice(0, 3), half[4]] : [...half.slice(3), ...half.slice(0, 3)]) : half);
   const numRowsEl = splitNum && SPLIT_NUM_ROWS.map(([en, bn], ri) => {
-    const [l, r] = numSwap ? [bn, en] : [en, bn];
+    const [l, r0] = numSwap ? [bn, en] : [en, bn];
+    const r = toRight(r0);
     const last = ri === SPLIT_NUM_ROWS.length - 1;
+    const anna = ANNA_GAP[ri];
     return (
       <div className="kb-row split" key={ri}>
         <div className="half">{l.map(keyEl)}</div>
         {last ? (
-          <div className="gap">
+          <div className="gap anna-gap" data-testid="kb-num-gap-last">
+            {anna?.map(keyEl)}
             <button type="button" className="num-swap" data-testid="kb-num-swap" aria-label={t('দুই পাশ বদলান')} title={t('দুই পাশ বদলান')}
               onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); }} onPointerUp={(e) => e.stopPropagation()} onClick={() => setNumSwap(!numSwap)}>⇄</button>
           </div>
-        ) : <div className="gap" aria-hidden="true" />}
+        ) : anna ? <div className="gap anna-gap" data-testid={'kb-num-anna-' + ri}>{anna.map(keyEl)}</div> : <div className="gap" aria-hidden="true" />}
         <div className="half">{r.map(keyEl)}{last && !compact && hideEl}</div>
       </div>
     );
@@ -716,17 +722,7 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
       {menu && (
         // like the iPhone's (decisions.md 97): the two languages, then the keyboard's positions as icons
         <div className="kb-menu" data-testid="kb-menu" role="menu" onPointerDown={(e) => e.preventDefault()}>
-          {/* row 1: English ⇄ BN; row 2: full and floating; row 3: left and right, or split (decisions.md 98) */}
-          <div className="kb-menu-row kb-menu-langs">
-            {(['en', 'bn'] as const).map((l, i) => (
-              <span key={l} className="kb-menu-pair">
-                {i === 1 && <span className="kb-menu-swap" aria-hidden="true">⇄</span>}
-                <button type="button" tabIndex={-1} role="menuitemradio" aria-checked={(l === 'bn') === bangla} data-menu={'lang-' + l} data-testid={'kb-lang-' + l}
-                  className={'kb-menu-lang' + ((l === 'bn') === bangla ? ' on' : '') + (menuHot === 'lang-' + l ? ' hot' : '')}
-                  onClick={() => { pickMenu('lang-' + l); setMenu(false); }}>{l === 'bn' ? 'BN' : 'English'}</button>
-              </span>
-            ))}
-          </div>
+          {/* only the keyboard's positions, two to a row: full · floating, then left · right or split (decisions.md 99) */}
           {([2, 3] as const).map((row) => {
             const list = (menuItems ?? []).filter((m) => (m.row ?? 2) === row);
             return list.length ? (

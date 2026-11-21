@@ -948,26 +948,20 @@ input.cf[data-testid$="-type"] { flex: 0 1 112px; width: 112px; }
 .kb-pop { position: absolute; z-index: 30; display: flex; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.22); overflow: hidden; }
 .kb-pop span { height: 48px; display: flex; align-items: center; justify-content: center; font: 600 22px "PN KB", var(--f-display); }
 .kb-pop span.on { background: var(--accent); color: var(--accent-fg); }
-/* long-press 🌐: the iPhone's menu (decisions.md 97) — the two languages as rows, the positions as icons under them */
-.kb-menu { position: absolute; z-index: 30; left: 6px; bottom: 50px; width: min(300px, calc(100% - 12px)); display: flex; flex-direction: column; gap: 2px; padding: 8px;
+/* long-press 🌐 (decisions.md 99): just the keyboard's positions, two to a row, no bigger than they need */
+.kb-menu { position: absolute; z-index: 30; left: 6px; bottom: 50px; width: max-content; display: flex; flex-direction: column; gap: 2px; padding: 6px;
   background: var(--glass-strong, var(--sheet)); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
-  border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 12px 36px rgba(0,0,0,.30); color: var(--fg); }
-.kb-menu-row { display: flex; align-items: center; justify-content: space-around; }
-.kb-menu-langs { justify-content: center; gap: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-.kb-menu-pair { display: inline-flex; align-items: center; gap: 4px; }
-.kb-menu-swap { color: var(--muted); font-size: 18px; padding: 0 4px; }
-.kb-menu .kb-menu-lang { height: 46px; padding: 0 18px; border: 0; border-radius: 23px; background: none; color: inherit; font: 500 18px "PN KB", var(--f-sans); }
-.kb-menu .kb-menu-lang.on { background: color-mix(in srgb, var(--fg) 12%, transparent); }
-.kb-menu .kb-menu-lang.hot { background: color-mix(in srgb, var(--fg) 20%, transparent); }
-.kb-menu-modes { padding-top: 4px; }
-.kb-menu-modes button { width: 58px; height: 46px; border: 0; border-radius: 23px; background: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
+  border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 12px 36px rgba(0,0,0,.30); color: var(--fg); }
+.kb-menu-row { display: flex; align-items: center; gap: 2px; }
+.kb-menu-modes button { width: 52px; height: 42px; border: 0; border-radius: 14px; background: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
 .kb-menu-modes button.wide { width: auto; padding: 0 12px; font: 500 14px var(--f-sans); }
 .kb-menu-modes button.on { background: color-mix(in srgb, var(--fg) 12%, transparent); }
 .kb-menu-modes button.hot { background: color-mix(in srgb, var(--fg) 22%, transparent); }
 /* the split keyboard's gap with the anna-ganda signs (Settings → কিবোর্ড) */
-.kb-row.split .gap.anna-gap { display: flex; gap: 2px; padding: 0 4px; }
-.kb-row.split .gap.anna-gap .k { flex: 1 1 0; min-width: 0; }
-.kb-row.split .gap.anna-gap .k .m { font-size: 15px; }
+.kb-row.split .gap.anna-gap { display: flex; justify-content: center; align-items: stretch; gap: 4px; padding: 0 6px; }
+.kb-row.split .gap.anna-gap .k { flex: 0 1 64px; min-width: 0; }
+.kb-row.split .gap.anna-gap .k .m { font-size: 20px; }
+.kb-row.split .gap.anna-gap .num-swap { position: static; flex: 0 0 auto; align-self: center; margin-left: 4px; }
 .kb-row.split .gap.anna-gap .k .v { display: none; }
 /* the floating keyboard (iPad, computers) */
 .kb-float { position: fixed; z-index: 60; max-width: calc(100vw - 8px); border-radius: 14px; background: var(--key-2); box-shadow: 0 10px 34px rgba(0,0,0,.28); border: 1px solid var(--line); overflow: visible; touch-action: none; }
