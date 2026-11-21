@@ -1387,3 +1387,13 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 [data-testid="font-list"] li > small { grid-area: kind; }
 [data-testid="font-list"] li > button { grid-area: del; }
 [data-testid="font-list"] li .fl-sample { grid-area: sample; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the paste key and its history (decisions.md 101) */
+.paste-key { position: relative; display: inline-flex; }
+.clip-list { position: fixed; z-index: 70; width: min(320px, 86vw); max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .28); }
+.clip-list button { text-align: left; padding: 9px 10px; border: 0; border-radius: 10px; background: none; color: var(--fg); font: 15px/1.4 var(--f-sans);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; flex: none; }
+.clip-list button:active, .clip-list button:hover { background: var(--accent-soft); }
+.clip-list .clip-clear { color: var(--muted); font-size: 13px; text-align: center; }
+.clip-list .muted { margin: 6px 8px; }

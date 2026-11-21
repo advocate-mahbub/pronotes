@@ -31,6 +31,7 @@ import { OnScreenKeyboard } from './OnScreenKeyboard';
 import { useLiveVoice } from './LiveVoice';
 import { FloatingKeyboard, LiftableKeyboard, useLandscape, useShortTouch, type KbMode } from './FloatingKeyboard';
 import { globeIcon, KB_ICONS, type KbMenuItem } from './OnScreenKeyboard';
+import { rememberClip } from './clip-history';
 import type { Hand } from './kb-gestures';
 import { AiVoiceKey, useAiVoice } from './AiVoiceKey';
 import { VoiceControls } from './VoiceControls';
@@ -657,6 +658,8 @@ export function Workspace(p: Props) {
     if (!editor) return;
     const dom = editor.view.dom as HTMLElement;
     const onCopy = (e: ClipboardEvent, cut: boolean) => {
+      // every copy and cut goes into the paste key's history, as Unicode text (decisions.md 101)
+      { const { from, to, empty } = editor.state.selection; if (!empty) rememberClip(editor.state.doc.textBetween(from, to, '\n', ' ')); }
       if (cb.current.output !== 'ansi' || !e.clipboardData) return;
       const { from, to, empty } = editor.state.selection;
       if (empty) return;
