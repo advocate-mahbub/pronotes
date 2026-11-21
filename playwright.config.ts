@@ -10,7 +10,7 @@ export default defineConfig({
   webServer: [
     { command: 'npm run build && npm run preview -- --port 4173 --strictPort', port: 4173, reuseExistingServer: true, timeout: 120_000 },
     // the user's own apps run on a second address (apps.mahbuburrahman.bd; decisions.md 81): its local copy
-    { command: 'npm run build:apps && npm run preview:apps', port: 4174, reuseExistingServer: true, timeout: 120_000 },
+    { command: 'node tools/build-apps.mjs --no-craft && npm run preview:apps', port: 4174, reuseExistingServer: true, timeout: 120_000 },
   ],
   use: { baseURL: 'http://localhost:4173/' },
   projects: [

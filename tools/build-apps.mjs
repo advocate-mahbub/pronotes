@@ -1,12 +1,14 @@
 /**
- * Builds apps.mahbuburrahman.bd (decisions.md 81, 96) into dist-apps/: the pages, the service worker (/sw.js)
- * and the bridge put into every app page (/bridge.js). sw.js and bridge.js keep fixed names (no hash):
+ * Builds apps.mahbuburrahman.bd (decisions.md 81, 96, 105) into dist-apps/: the pages, the service worker (/sw.js)
+ * the bridge put into every app page (/bridge.js), the Craft host page (/craft/) and the Craft apps
+ * (/apps/<id>/<version>/, decisions.md 105). sw.js and bridge.js keep fixed names (no hash):
  * the browser looks for them at those addresses.
  */
 import { build } from 'vite';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { copyFileSync } from 'node:fs';
+import { fetchApps } from './fetch-craft-apps.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const site = path.join(here, '..', 'apps-site');
@@ -14,7 +16,7 @@ const out = path.join(here, '..', 'dist-apps');
 const quiet = { logLevel: 'warn', configFile: false };
 
 // one page per app: the launcher at /, the inheritance calculator at /inheritance/, the hissa split at /hissa/
-const pages = { main: 'index.html', inheritance: 'inheritance/index.html', hissa: 'hissa/index.html' };
+const pages = { main: 'index.html', inheritance: 'inheritance/index.html', hissa: 'hissa/index.html', craft: 'craft/index.html' };
 const input = Object.fromEntries(Object.entries(pages).map(([k, f]) => [k, path.join(site, f)]));
 await build({ ...quiet, root: site, base: '/', publicDir: path.join(site, 'public'), build: { outDir: out, emptyOutDir: true, rolldownOptions: { input } } });
 for (const name of ['sw', 'bridge']) {
@@ -25,4 +27,7 @@ for (const name of ['sw', 'bridge']) {
 }
 // the app's own Bangla font (SIL OFL, decisions.md 80) with its licence, from the one copy in src/assets
 for (const f of ['kalpurush.woff2', 'Kalpurush-OFL.txt']) copyFileSync(path.join(here, '..', 'src', 'assets', 'fonts', f), path.join(out, f));
+// the Craft apps (decisions.md 105): official web builds, checked against their SHA-256, into dist-apps/apps/.
+// `--no-craft` leaves them out (the browser tests use stand-ins, so nothing is downloaded)
+if (!process.argv.includes('--no-craft')) await fetchApps(out);
 console.log('dist-apps ready');

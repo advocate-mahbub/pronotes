@@ -1,6 +1,7 @@
 /**
  * The Craft apps' "?host=parent" bridge (craft-web-host contract, the same for every Craft app).
- * The app runs in a same-origin iframe and talks to ProNotes with postMessage:
+ * The app runs on the apps address (decisions.md 105), inside the Craft host page there, which passes
+ * these messages on to ProNotes and back (CraftHostIn/CraftHostOut below):
  *   app → ProNotes: <id>:ready, <id>:save {name, bytes, saveAs?}, <id>:dirty {dirty}, <id>:failed {error}
  *   ProNotes → app: <id>:open {name, bytes}
  * Unknown fields are ignored, so newer app versions that add fields keep working.
@@ -90,12 +91,63 @@ export function safeName(name: string, appId: string): string {
  */
 export const insertText = (frame: HTMLIFrameElement, appId: string, text: string) => runCommand(frame, appId, 'text.insert', { text });
 
+// ---------- the Craft host page on the apps address (decisions.md 105) ----------
+/** ProNotes → the host page. */
+export type CraftHostIn = { pn: 'craft'; op: 'open'; name: string; bytes: ArrayBuffer } | { pn: 'craft'; op: 'exec'; id: number; command: string; params: unknown };
+/** The host page → ProNotes. */
+export type CraftHostOut = { pn: 'craft'; op: 'event'; data: unknown } | { pn: 'craft'; op: 'result'; id: number; ok: boolean; value?: unknown; error?: string }
+  | { pn: 'craft'; op: 'missing' } | { pn: 'craft'; op: 'loaded' };
+
+/** The host page that runs this app on the apps address, driven by the ProNotes page at `host`. */
+export function craftHostUrl(app: CraftApp, appsOrigin: string, host: string, author?: string): string {
+  const u = new URL('/craft/', appsOrigin);
+  u.searchParams.set('app', app.id);
+  u.searchParams.set('host', host);
+  if (author) u.searchParams.set('author', author);
+  return u.toString();
+}
+/** Reads a host page's message: only from that frame and that address. */
+export function readHostMessage(e: { origin: string; source: unknown; data: unknown }, frame: HTMLIFrameElement | null, appsOrigin: string): CraftHostOut | null {
+  if (e.origin !== appsOrigin || !frame || e.source !== frame.contentWindow) return null;
+  const d = e.data as CraftHostOut | null;
+  return d && d.pn === 'craft' && typeof d.op === 'string' ? d : null;
+}
+
+let nextId = 1;
+/** One of the app's own commands, through the host page; resolves with its answer (undefined: no control API). */
+function execRemote(frame: HTMLIFrameElement, command: string, params: unknown): Promise<unknown> {
+  const w = frame.contentWindow;
+  const origin = new URL(frame.src, location.href).origin;
+  if (!w) return Promise.resolve(undefined);
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    const done = (e: MessageEvent) => {
+      const m = readHostMessage(e, frame, origin);
+      if (!m || m.op !== 'result' || m.id !== id) return;
+      window.removeEventListener('message', done);
+      clearTimeout(timer);
+      if (m.ok) resolve(m.value);
+      else if (m.error === 'no-api') resolve(undefined);
+      else reject(new Error(m.error));
+    };
+    const timer = setTimeout(() => { window.removeEventListener('message', done); resolve(undefined); }, 60_000);
+    window.addEventListener('message', done);
+    w.postMessage({ pn: 'craft', op: 'exec', id, command, params } satisfies CraftHostIn, origin);
+  });
+}
+const sameOriginApi = (frame: HTMLIFrameElement | null, appId: string) => {
+  try { return (frame?.contentWindow as unknown as Record<string, { execute?: (c: string, p: unknown) => Promise<unknown> }> | null)?.[appId]; } catch { return undefined; }
+};
+const isHosted = (frame: HTMLIFrameElement | null) => !!frame && new URL(frame.src, location.href).origin !== location.origin;
+
 /**
  * Run one of the app's own commands through its control API (window.<id>, craft-web-api), e.g.
- * 'file.new'. Resolves false when the app has no control API.
+ * 'file.new'; through the host page when the app runs on the apps address. Undefined when the app
+ * has no control API.
  */
 export async function callCommand(frame: HTMLIFrameElement | null, appId: string, command: string, params: unknown = {}): Promise<unknown> {
-  const api = (frame?.contentWindow as unknown as Record<string, { execute?: (c: string, p: unknown) => Promise<unknown> }> | null)?.[appId];
+  if (isHosted(frame)) return execRemote(frame!, command, params);
+  const api = sameOriginApi(frame, appId);
   if (!api?.execute) return undefined;
   return api.execute(command, params);
 }
@@ -116,7 +168,8 @@ export function listedFamilies(answer: unknown): Set<string> {
 }
 
 export async function runCommand(frame: HTMLIFrameElement | null, appId: string, command: string, params: unknown = {}): Promise<boolean> {
-  const api = (frame?.contentWindow as unknown as Record<string, { execute?: (c: string, p: unknown) => Promise<unknown> }> | null)?.[appId];
+  if (isHosted(frame)) { await execRemote(frame!, command, params); return true; }
+  const api = sameOriginApi(frame, appId);
   if (!api?.execute) return false;
   await api.execute(command, params);
   return true;

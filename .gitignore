@@ -11,4 +11,5 @@ i18n-missing.json
 tsconfig.tsbuildinfo
 # Craft app builds: fetched at build time, never committed (tools/fetch-craft-apps.mjs)
 public/apps/
+apps-site/public/apps/
 .craft-cache/

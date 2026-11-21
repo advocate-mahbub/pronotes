@@ -3,14 +3,14 @@
 উপরের বারে **▦** চাপলে "অ্যাপস" খোলে। `notes.mahbuburrahman.bd/word` সরাসরি WordCraft খোলে।
 
 ## কীভাবে কাজ করে
-- প্রতিটি অ্যাপ ArtCraft-এর অফিসিয়াল web build, **অপরিবর্তিত**। ঠিকানা: `/apps/<id>/<version>/`।
-- ZIP কখনো git-এ commit হয় না। `deploy.yml` build-এর পর `npm run craft:dist` চালায়: GitHub release থেকে zip নামায়, `apps.json`-এর SHA-256 মিলায়, `dist/apps/`-এ খোলে।
-- অ্যাপ same-origin iframe-এ `?host=parent` দিয়ে চলে। Save/Save As/Export করলে ফাইল আসে ProNotes-এ, রাখা হয় আলাদা IndexedDB `pronotes-craft`-এ। ProNotes-এর মূল database (`pronotes`), ব্যাকআপ, editor, কিবোর্ড — কিছুই বদলায়নি।
+- প্রতিটি অ্যাপ ArtCraft-এর অফিসিয়াল web build, **অপরিবর্তিত**। ঠিকানা: `apps.mahbuburrahman.bd/apps/<id>/<version>/` (decisions.md ১০৫; আগে ProNotes-এর নিজের ঠিকানায় ছিল)।
+- ZIP কখনো git-এ commit হয় না। apps সাইটের build (`npm run build:apps`, pronotes-apps রিপোর workflow প্রতিদিন চালায়) GitHub release থেকে zip নামায়, `apps.json`-এর SHA-256 মিলায়, `dist-apps/apps/`-এ খোলে। ব্রাউজার-টেস্টে `--no-craft` দিয়ে এটা বাদ থাকে।
+- ProNotes apps ঠিকানার `/craft/?app=<id>&host=<ProNotes-এর ঠিকানা>` পেজটা iframe-এ খোলে; সেই পেজ অ্যাপটাকে নিজের ঠিকানায় `?host=parent` দিয়ে চালায় আর দুই দিকের বার্তা (open, save, ready, dirty, কমান্ড) postMessage-এ পার করে দেয়। শুধু ProNotes-এর নিজের ঠিকানা থেকে আসা বার্তা মানে। বাংলা ফন্ট (fonts/manifest.txt) এই পেজই যোগ করে। Save/Save As/Export করলে ফাইল আসে ProNotes-এ, রাখা হয় আলাদা IndexedDB `pronotes-craft`-এ। ProNotes-এর মূল database (`pronotes`), ব্যাকআপ, editor, কিবোর্ড — কিছুই বদলায়নি।
 - PhotoCraft 0.23.1, VectorCraft 0.24.1 আর PdfCraft 0.21.1-এ এখনো `?host=parent` নেই (`bridge: "none"`): ওখানে Save মানে সাধারণ ডাউনলোড।
 - PhotoCraft 0.23.1-এর zip-এ `snippets/` ফোল্ডার ভুল জায়গায় আছে; `apps.json`-এর `"copy"` সেটাকে `app/snippets/`-এ কপি করে (কোনো ফাইল বদলায় না)। নতুন version-এ ঠিক হলে `"copy"` লাইন মুছে দিন।
 - **খোলা অ্যাপ চলতেই থাকে।** ▦ বা "✎ ProNotes" চাপলে অ্যাপ শুধু লুকায়, বন্ধ হয় না; আবার ▦ চাপলে যেখানে ছিলেন সেখানেই ফেরেন। "← অ্যাপস" তালিকা দেখায়, ওপরে "চলছে: WordCraft — ফিরে যান · বন্ধ করুন"। একসাথে একটাই অ্যাপ চলে: অন্য অ্যাপ বাছলে আগেরটা বন্ধ হয় (সেভ না করা পরিবর্তন থাকলে জিজ্ঞেস করে)। "বন্ধ করুন" মেমরি খালি করে। পাতা reload করলে অ্যাপ আবার শুরু থেকে চলে।
 - অ্যাপ খোলা থাকলে ProNotes-এর হেডার সরে যায়; থাকে শুধু একটা পাতলা সারি: ← অ্যাপস · অ্যাপের নাম · অবস্থার বিন্দু (সবুজ প্রস্তুত, হলুদ সেভ বাকি/ধীর, লাল সমস্যা) · ✎ ProNotes। নতুন ফাইল, ফাইল খোলা, সেভ — অ্যাপের নিজের মেনু থেকে; রাখা ফাইলের তালিকা অ্যাপস পাতায়।
-- Service worker অ্যাপগুলো precache করে না (৬০ MB-এর wasm), আর `/apps/`, `/word/` ঠিকানায় ProNotes-এর index.html বসায় না।
+- apps সাইটের service worker অ্যাপগুলো নিজের cache-এ রাখে না (৬০ MB-এর wasm); ব্রাউজারের নিজের cache কাজ করে।
 
 ## নতুন version / নতুন অ্যাপ
 - `craft-update.yml` প্রতিদিন GitHub-এ খোঁজে, পেলে `src/craft/apps.json` বদলে **PR খোলে**। merge না করা পর্যন্ত live সাইটে কিছু বদলায় না।
@@ -20,8 +20,8 @@
 ## কম্পিউটারে চালানো
 ```
 npm ci
-npm run craft:fetch   # public/apps/-এ অ্যাপ (git-ignored)
-npm run dev
+npm run craft:fetch   # apps-site/public/apps/-এ অ্যাপ (git-ignored)
+npm run dev           # আর আলাদা টার্মিনালে: npm run build:apps && npm run preview:apps (localhost:4174)
 ```
 
 ## সীমা

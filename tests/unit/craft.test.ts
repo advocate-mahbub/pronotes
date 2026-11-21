@@ -87,3 +87,20 @@ describe('Craft file store', () => {
     expect(await getCraftFile(a.id)).toBeUndefined();
   });
 });
+
+describe('Craft host page (decisions.md 105)', () => {
+  it('runs the app on the apps address, driven by this ProNotes page', async () => {
+    const { craftHostUrl, readHostMessage } = await import('../../src/craft/bridge');
+    const w = craftApp('wordcraft')!;
+    expect(craftHostUrl(w, 'https://apps.mahbuburrahman.bd', 'https://notes.mahbuburrahman.bd'))
+      .toBe('https://apps.mahbuburrahman.bd/craft/?app=wordcraft&host=https%3A%2F%2Fnotes.mahbuburrahman.bd');
+    const win = {};
+    const frame = { contentWindow: win } as unknown as HTMLIFrameElement;
+    const data = { pn: 'craft', op: 'loaded' };
+    expect(readHostMessage({ origin: 'https://apps.mahbuburrahman.bd', source: win, data }, frame, 'https://apps.mahbuburrahman.bd')).toEqual(data);
+    // another address, another window, or not ours: ignored
+    expect(readHostMessage({ origin: 'https://evil.test', source: win, data }, frame, 'https://apps.mahbuburrahman.bd')).toBeNull();
+    expect(readHostMessage({ origin: 'https://apps.mahbuburrahman.bd', source: {}, data }, frame, 'https://apps.mahbuburrahman.bd')).toBeNull();
+    expect(readHostMessage({ origin: 'https://apps.mahbuburrahman.bd', source: win, data: { type: 'x' } }, frame, 'https://apps.mahbuburrahman.bd')).toBeNull();
+  });
+});

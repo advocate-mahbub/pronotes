@@ -1403,3 +1403,71 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .clip-list button:active, .clip-list button:hover { background: var(--accent-soft); }
 .clip-list .clip-clear { color: var(--muted); font-size: 13px; text-align: center; }
 .clip-list .muted { margin: 6px 8px; }
+
+/* ==========================================================================
+   Styles (decisions.md 104): Default · Dark · Clear · Tinted, like the iPhone's Customize.
+   Dark is the black palette, always dark (look.ts). The page you write on stays solid in every style.
+   ========================================================================== */
+:root { --clear: .55; --tint-h: 215; --kb-clear: 0; }
+
+/* Tinted: every colour from one hue */
+:root[data-style="tinted"][data-mode="light"] {
+  --bg: hsl(var(--tint-h) 42% 94%); --sheet: #ffffff; --fg: hsl(var(--tint-h) 45% 11%); --muted: hsl(var(--tint-h) 16% 38%);
+  --line: hsl(var(--tint-h) 30% 85%); --key: #ffffff; --key-2: hsl(var(--tint-h) 36% 89%); --key-shadow: hsl(var(--tint-h) 22% 72%);
+  --accent: hsl(var(--tint-h) 68% 36%); --accent-fg: #ffffff; --accent-soft: hsl(var(--tint-h) 62% 89%); --gold: hsl(var(--tint-h) 52% 46%);
+  --sel: hsl(var(--tint-h) 75% 50% / .30); --glass-bg: hsl(var(--tint-h) 45% 97% / .66); --glass-strong: hsl(var(--tint-h) 45% 98% / .88);
+  --glass-pill-on: hsl(var(--tint-h) 65% 50% / .20);
+  --ios-kb: hsl(var(--tint-h) 22% 83%); --ios-key: #ffffff; --ios-fn: hsl(var(--tint-h) 16% 69%); --ios-fg: #000000; --ios-hit: hsl(var(--tint-h) 25% 92%);
+  color-scheme: light;
+}
+:root[data-style="tinted"][data-mode="dark"] {
+  --bg: hsl(var(--tint-h) 38% 8%); --sheet: hsl(var(--tint-h) 32% 13%); --fg: hsl(var(--tint-h) 30% 93%); --muted: hsl(var(--tint-h) 16% 68%);
+  --line: hsl(var(--tint-h) 26% 22%); --key: hsl(var(--tint-h) 30% 20%); --key-2: hsl(var(--tint-h) 34% 11%); --key-shadow: hsl(var(--tint-h) 40% 4%);
+  --accent: hsl(var(--tint-h) 75% 68%); --accent-fg: hsl(var(--tint-h) 50% 8%); --accent-soft: hsl(var(--tint-h) 40% 24%); --gold: hsl(var(--tint-h) 60% 60%);
+  --sel: hsl(var(--tint-h) 80% 65% / .45); --glass-bg: hsl(var(--tint-h) 32% 13% / .62); --glass-strong: hsl(var(--tint-h) 32% 17% / .88);
+  --glass-pill-on: hsl(var(--tint-h) 70% 60% / .24);
+  --ios-kb: hsl(var(--tint-h) 34% 11%); --ios-key: hsl(var(--tint-h) 26% 26%); --ios-fn: hsl(var(--tint-h) 30% 18%); --ios-fg: #ffffff; --ios-hit: hsl(var(--tint-h) 28% 38%);
+  color-scheme: dark;
+}
+
+/* Clear: the chrome is glass, as see-through as the slider says; a brighter field behind it to show through */
+:root[data-style="clear"] {
+  --glass-bg: color-mix(in srgb, var(--sheet) calc((1 - var(--clear)) * 100%), transparent);
+  --glass-strong: color-mix(in srgb, var(--sheet) calc((1 - var(--clear) * .55) * 100%), transparent);
+  --glass-blur: blur(28px) saturate(190%);
+}
+:root[data-style="clear"] .app { background:
+  radial-gradient(900px 600px at 10% -10%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 65%),
+  radial-gradient(800px 560px at 100% 10%, color-mix(in srgb, var(--gold) 30%, transparent), transparent 62%),
+  radial-gradient(700px 500px at 50% 110%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+  var(--bg); }
+
+/* the keyboard's own see-through background (the keys stay solid) */
+:root[data-kb-clear] .kb, :root[data-kb-clear] .kb-float, :root[data-kb-clear] .kb-strip {
+  background: color-mix(in srgb, var(--key-2) calc((1 - var(--kb-clear)) * 100%), transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%);
+}
+:root[data-kb-clear] .kb-float .kb, :root[data-kb-clear] .kb-float .kb-strip { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-kb-clear] .kb-liftwrap.phone .kb.compact { background: color-mix(in srgb, var(--ios-kb) calc((1 - var(--kb-clear)) * 100%), transparent); }
+
+/* Reduce Transparency, more contrast, or no blur: solid again */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-style="clear"] { --glass-bg: var(--sheet); --glass-strong: var(--sheet); --glass-blur: none; }
+  :root[data-kb-clear] .kb, :root[data-kb-clear] .kb-float, :root[data-kb-clear] .kb-strip, :root[data-kb-clear] .kb-liftwrap.phone .kb.compact { background: var(--key-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-style="clear"] { --glass-bg: var(--sheet); --glass-strong: var(--sheet); }
+}
+
+/* Settings → চেহারা */
+.look-styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 10px; }
+.look-styles button { display: grid; justify-items: center; gap: 6px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--sheet); color: var(--fg); font: 500 12px var(--f-sans); }
+.look-styles button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.look-styles .sw { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); }
+.look-styles .sw.default { background: linear-gradient(135deg, #fbf6ec 50%, #0f2a4f 50%); }
+.look-styles .sw.dark { background: #000; }
+.look-styles .sw.clear { background: linear-gradient(135deg, rgba(255,255,255,.75), rgba(255,255,255,.15)), linear-gradient(135deg, #8ab4f8, #c8a45d); }
+.look-styles .sw.tinted { background: hsl(var(--tint-h) 60% 45%); }
+.settings input.look-range { flex: 1 1 auto; width: auto; min-width: 140px; max-width: 60%; height: 22px; margin: 0; }
+.settings input.look-range.hue { -webkit-appearance: none; appearance: none; height: 14px; border-radius: 7px; align-self: center;
+  background: linear-gradient(90deg, hsl(0 70% 50%), hsl(60 70% 50%), hsl(120 70% 45%), hsl(180 70% 45%), hsl(240 70% 55%), hsl(300 70% 50%), hsl(360 70% 50%)); }
