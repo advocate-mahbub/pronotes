@@ -102,7 +102,13 @@ test('Converter: amount in words, digits, broken text, word count', async ({ pag
   await editor(page).click();
   await page.keyboard.press('Control+Space');
   await page.keyboard.type(' 2026');
+  // the typed digits must be in the draft, and nothing selected, before the converter runs: on a slow CI
+  // machine the click came first and converted a draft without them (or only a selection)
+  await expect(editor(page)).toHaveText('পাঁচ লক্ষ টাকা মাত্র 2026');
+  await page.keyboard.press('End');
+  await expect.poll(() => page.evaluate(() => (document.querySelector('.ProseMirror') as unknown as { editor: { state: { selection: { empty: boolean } } } }).editor.state.selection.empty)).toBe(true);
   await page.getByTestId('conv-digits').click();
+  await expect(page.getByTestId('digits-bn')).toBeVisible();
   await page.getByTestId('digits-bn').click();
   await expect(editor(page)).toHaveText('পাঁচ লক্ষ টাকা মাত্র ২০২৬');
   await page.keyboard.press('Control+z');
