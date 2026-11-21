@@ -30,7 +30,8 @@ import { attachBornona } from './bornona-input';
 import { OnScreenKeyboard } from './OnScreenKeyboard';
 import { useLiveVoice } from './LiveVoice';
 import { FloatingKeyboard, LiftableKeyboard, useLandscape, useShortTouch, type KbMode } from './FloatingKeyboard';
-import { GLOBE_ICON, KB_ICONS, type KbMenuItem } from './OnScreenKeyboard';
+import { globeIcon, KB_ICONS, type KbMenuItem } from './OnScreenKeyboard';
+import { rememberClip } from './clip-history';
 import type { Hand } from './kb-gestures';
 import { AiVoiceKey, useAiVoice } from './AiVoiceKey';
 import { VoiceControls } from './VoiceControls';
@@ -657,6 +658,8 @@ export function Workspace(p: Props) {
     if (!editor) return;
     const dom = editor.view.dom as HTMLElement;
     const onCopy = (e: ClipboardEvent, cut: boolean) => {
+      // every copy and cut goes into the paste key's history, as Unicode text (decisions.md 101)
+      { const { from, to, empty } = editor.state.selection; if (!empty) rememberClip(editor.state.doc.textBetween(from, to, '\n', ' ')); }
       if (cb.current.output !== 'ansi' || !e.clipboardData) return;
       const { from, to, empty } = editor.state.selection;
       if (empty) return;
@@ -794,7 +797,7 @@ export function Workspace(p: Props) {
         {kbDown && p.kbVisible && !deviceKb && (
           // the keyboard put down: its bottom strip stays (🌐 · ⌨ · 🎙), so voice and the language are a tap away
           <div className={'kb-strip down' + (voicing ? ' voicing' : '')} data-testid="kb-strip-down" onPointerDown={(e) => e.preventDefault()}>
-            <button type="button" className="k" data-testid="strip-globe" aria-label={t('লেখার ভাষা বদলান')} title={t('লেখার ভাষা বদলান')} onClick={p.onToggleLanguage}>{GLOBE_ICON}</button>
+            <button type="button" className="k" data-testid="strip-globe" aria-label={t('লেখার ভাষা বদলান')} title={t('লেখার ভাষা বদলান')} onClick={p.onToggleLanguage}>{globeIcon(p.bangla)}</button>
             <button type="button" className="k" data-testid="kb-show" aria-label={t('কিবোর্ড দেখান')} title={t('কিবোর্ড দেখান')} onClick={() => setKbDown(false)}>⌨</button>
             {micSlot ?? <span className="k" aria-hidden="true" />}
           </div>

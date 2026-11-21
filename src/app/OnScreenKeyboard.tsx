@@ -112,6 +112,27 @@ export const GLOBE_ICON = (
     <circle cx="12" cy="12" r="9.25" /><ellipse cx="12" cy="12" rx="4.1" ry="9.25" /><path d="M12 2.75v18.5M2.75 12h18.5M4.4 7.1c2.1 1 4.7 1.5 7.6 1.5s5.5-.5 7.6-1.5M4.4 16.9c2.1-1 4.7-1.5 7.6-1.5s5.5.5 7.6 1.5" />
   </svg>
 );
+/**
+ * 🌐 with the writing language in its middle (decisions.md 100): a small, faint b (বাংলা) or e (English). The letter's
+ * outline is drawn in the key's own colour first, so the globe's lines do not run through it.
+ */
+/**
+ * A marks-layer key's other sign, with Shift (decisions.md 100, 102): the pair's opposite, and in the old gaps the
+ * signs a legal draft needs (§ ¶ — – № • ° ≈ ∓).
+ */
+const TXT_SHIFT: Record<string, string> = {
+  '✓': '✗', '×': '÷', '☐': '☒', '\u2611\uFE0E': '\u{1F5F9}', '→': '←', '⇄': '⇆', '⇥': '⇤', '›': '‹', '⌄': '⌃',
+  '~': '≈', '\\': '§', '|': '¶', '±': '∓', '≠': '°', '৳': '№', '…': '•',
+};
+/** The marks layer's two Alt keys (৸ ১৲ in Bangla) gave _ + again with Shift: now the dashes. */
+const SYM_ALT_SHIFT: Record<string, string> = { 'Alt+Minus': '—', 'Alt+Equal': '–' };
+export const globeIcon = (bangla: boolean) => (
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9.25" /><ellipse cx="12" cy="12" rx="4.1" ry="9.25" /><path d="M12 2.75v18.5M2.75 12h18.5M4.4 7.1c2.1 1 4.7 1.5 7.6 1.5s5.5-.5 7.6-1.5M4.4 16.9c2.1-1 4.7-1.5 7.6-1.5s5.5.5 7.6 1.5" />
+    <text className="globe-lang" data-testid="globe-lang" x="12" y="12.4" textAnchor="middle" dominantBaseline="central" fontSize="9" fontWeight="600" fontFamily="system-ui, sans-serif"
+      fill="currentColor" fillOpacity=".6" stroke="var(--ios-kb, var(--key-2))" strokeWidth="3.2" paintOrder="stroke" strokeLinejoin="round">{bangla ? 'b' : 'e'}</text>
+  </svg>
+);
 export const LINE_MIC = (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
     <rect x="9" y="2.5" width="6" height="11.5" rx="3" /><path d="M5.75 10.75a6.25 6.25 0 0 0 12.5 0M12 17v4.25M8.75 21.25h6.5" />
@@ -248,13 +269,14 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
   const charOf = (code: string, shiftOn = sh) => {
     if (code.startsWith('Np')) return pad === 'numEn' ? code[2] : String.fromCharCode(0x09e6 + Number(code[2]));
     if (code.startsWith('Anna:')) return ANNA_SIGNS[Number(code.slice(5))];
-    if (code.startsWith('Txt:')) return code.slice(4);
+    if (code.startsWith('Txt:')) { const x = code.slice(4); return (shiftOn && TXT_SHIFT[x]) || x; }
+    if (sym && shiftOn && SYM_ALT_SHIFT[code]) return SYM_ALT_SHIFT[code];
     const c = baseOf(code);
     const a = code.startsWith('Alt+') || al;
     return charFor(map, c, shiftOn, a, bangla) || (a ? charFor(map, c, shiftOn, false, bangla) : '');
   };
   const typeKey = (code: string, shiftOn = sh) => {
-    if (code.startsWith('Np') || code.startsWith('Txt:') || code.startsWith('Anna:')) { type(charOf(code)); return; }
+    if (code.startsWith('Np') || code.startsWith('Txt:') || code.startsWith('Anna:') || (sym && shiftOn && SYM_ALT_SHIFT[code])) { type(charOf(code, shiftOn)); return; }
     if (rulesOn() && !target) rulesKey({ code: baseOf(code), shift: shiftOn, alt: code.startsWith('Alt+') || al });
     else {
       const out = charOf(code, shiftOn);
@@ -617,7 +639,7 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
       <button key={code} type="button" tabIndex={-1} className={cls} data-code={code}
         aria-label={fn ? (label(code) || t('স্পেস')) : main}
         onPointerDown={(e) => down(e, code)}>
-        {code === '#Globe' ? GLOBE_ICON : code === '#Live' && compact && !live?.on ? LINE_MIC : fn ? (
+        {code === '#Globe' ? globeIcon(bangla) : code === '#Live' && compact && !live?.on ? LINE_MIC : fn ? (
           <>
             <span className="m">{label(code)}</span>
             {code === '#EnterL' && <span className="c">{sym ? LETTERS_KEY[bangla ? 'bn' : 'en'] : '#+='}</span>}
@@ -650,18 +672,24 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
   const [numSwap, setNumSwap0] = useState<boolean>(() => load('kb.numSwap', false));
   const setNumSwap = (v: boolean) => { setNumSwap0(v); save('kb.numSwap', v); };
   const splitNum = split && (pad === 'num' || pad === 'numEn');
+  // decisions.md 99: the right half's digits sit at the right edge and its signs come in toward the middle (⇄ or not);
+  // the anna-ganda signs fill the gap between the English and Bangla halves
+  const toRight = (half: string[]) => (half.length === 5 ? (half[4] === '#Back' ? [half[3], ...half.slice(0, 3), half[4]] : [...half.slice(3), ...half.slice(0, 3)]) : half);
   const numRowsEl = splitNum && SPLIT_NUM_ROWS.map(([en, bn], ri) => {
-    const [l, r] = numSwap ? [bn, en] : [en, bn];
+    const [l, r0] = numSwap ? [bn, en] : [en, bn];
+    const r = toRight(r0);
     const last = ri === SPLIT_NUM_ROWS.length - 1;
+    const anna = ANNA_GAP[ri];
     return (
       <div className="kb-row split" key={ri}>
         <div className="half">{l.map(keyEl)}</div>
         {last ? (
-          <div className="gap">
+          <div className="gap anna-gap" data-testid="kb-num-gap-last">
+            {anna?.map(keyEl)}
             <button type="button" className="num-swap" data-testid="kb-num-swap" aria-label={t('দুই পাশ বদলান')} title={t('দুই পাশ বদলান')}
               onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); }} onPointerUp={(e) => e.stopPropagation()} onClick={() => setNumSwap(!numSwap)}>⇄</button>
           </div>
-        ) : <div className="gap" aria-hidden="true" />}
+        ) : anna ? <div className="gap anna-gap" data-testid={'kb-num-anna-' + ri}>{anna.map(keyEl)}</div> : <div className="gap" aria-hidden="true" />}
         <div className="half">{r.map(keyEl)}{last && !compact && hideEl}</div>
       </div>
     );
@@ -716,17 +744,7 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
       {menu && (
         // like the iPhone's (decisions.md 97): the two languages, then the keyboard's positions as icons
         <div className="kb-menu" data-testid="kb-menu" role="menu" onPointerDown={(e) => e.preventDefault()}>
-          {/* row 1: English ⇄ BN; row 2: full and floating; row 3: left and right, or split (decisions.md 98) */}
-          <div className="kb-menu-row kb-menu-langs">
-            {(['en', 'bn'] as const).map((l, i) => (
-              <span key={l} className="kb-menu-pair">
-                {i === 1 && <span className="kb-menu-swap" aria-hidden="true">⇄</span>}
-                <button type="button" tabIndex={-1} role="menuitemradio" aria-checked={(l === 'bn') === bangla} data-menu={'lang-' + l} data-testid={'kb-lang-' + l}
-                  className={'kb-menu-lang' + ((l === 'bn') === bangla ? ' on' : '') + (menuHot === 'lang-' + l ? ' hot' : '')}
-                  onClick={() => { pickMenu('lang-' + l); setMenu(false); }}>{l === 'bn' ? 'BN' : 'English'}</button>
-              </span>
-            ))}
-          </div>
+          {/* only the keyboard's positions, two to a row: full · floating, then left · right or split (decisions.md 99) */}
           {([2, 3] as const).map((row) => {
             const list = (menuItems ?? []).filter((m) => (m.row ?? 2) === row);
             return list.length ? (

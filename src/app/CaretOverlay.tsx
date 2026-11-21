@@ -13,7 +13,8 @@ import { KB_TRACK_EVENT } from './OnScreenKeyboard';
 
 interface Box { x: number; top: number; h: number }
 const MARKS = /^[ঁ-ঃ়া-্ৗৢৣ‌‍]+/;
-const DROP_MS = 4000;
+/** The drop fades out after two seconds untouched; a tap on the text brings it back (decisions.md 100). */
+const DROP_MS = 2000;
 
 /** Up to `n` characters on each side of the caret, without a dangling kar or hasanta at the left edge. */
 export function loupeText(before: string, after: string, n = 12): [string, string] {
@@ -137,9 +138,12 @@ export function CaretOverlay({ editor, active }: { editor: Editor; active: boole
   return (
     <div className="caret-overlay" aria-hidden="true">
       <span className="pn-caret" data-testid="pn-caret" style={{ left: box.x - 1, top: box.top, height: box.h }} />
-      {drop && (
+      {(drop || dragging.current) ? (
         <span ref={setDropEl} className="pn-drop" data-testid="pn-drop" style={{ left: box.x - 14, top: box.top + box.h + 2 }}
           onPointerDown={onDropDown} onPointerMove={onDropMove} onPointerUp={onDropUp} onPointerCancel={onDropUp} />
+      ) : (
+        // faded: still drawn for the fade, but it takes no touch — a word under it can be tapped (decisions.md 100)
+        <span className="pn-drop gone" data-testid="pn-drop-gone" style={{ left: box.x - 14, top: box.top + box.h + 2 }} />
       )}
       {loupe && (
         <span className="pn-loupe" data-testid="pn-loupe" style={{ left: Math.max(120, Math.min(window.innerWidth - 120, loupe.x)), top: Math.max(8 + size * 1.6, loupe.y), fontFamily: font, fontSize: size }}>

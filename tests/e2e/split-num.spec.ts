@@ -28,7 +28,11 @@ test.describe('iPad', () => {
     await openPad(page);
     const halves = page.locator('[data-testid=osk] .kb-row.split').first().locator('.half');
     await expect(halves.nth(0).locator('.k').first()).toHaveAttribute('data-code', 'Txt:1');
-    await expect(halves.nth(1).locator('.k').first()).toHaveAttribute('data-code', 'Txt:১');
+    // decisions.md 99: the right half's digits at the right edge, its signs toward the middle
+    await expect(halves.nth(1).locator('.k').first()).toHaveAttribute('data-code', 'Txt:<');
+    await expect(halves.nth(1).locator('.k').last()).toHaveAttribute('data-code', 'Txt:৩');
+    // the anna-ganda signs in the middle
+    await expect(page.getByTestId('kb-num-anna-0').locator('.k').first()).toHaveAttribute('data-code', 'Anna:1');
     // the halves sit at the screen's edges
     const l = (await halves.nth(0).boundingBox())!, r = (await halves.nth(1).boundingBox())!;
     expect(l.x).toBeLessThan(40);
@@ -38,6 +42,8 @@ test.describe('iPad', () => {
     await expect(page.getByTestId('editor')).toContainText('5৫');
     await page.getByTestId('kb-num-swap').click();
     await expect(halves.nth(0).locator('.k').first()).toHaveAttribute('data-code', 'Txt:১');
+    // swapped: the English digits are now the right half's, at the right edge
+    await expect(halves.nth(1).locator('.k').last()).toHaveAttribute('data-code', 'Txt:3');
     expect(await page.evaluate(() => localStorage.getItem('pronotes.kb.numSwap'))).toBe('true');
   });
 });

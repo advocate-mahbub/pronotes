@@ -1,4 +1,6 @@
 import { test, expect, devices, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import { section } from './settings-tab';
 
 // decisions.md 97: 🌐 held = the iPhone's menu (English / বাংলা, left · full · right · floating); a floating phone
 // keyboard that sizes; new signs on ১২৩; anna-ganda in the split gap; a selection that shows; small ↶ ↷
@@ -27,27 +29,24 @@ test.describe('iPhone', () => {
     await expect(page.getByTestId('osk')).toBeVisible();
   };
 
-  test('🌐 held: English / বাংলা, then left · full · right · floating as icons', async ({ page }) => {
+  test('🌐 held: only the four positions, two to a row (full · floating, left · right), small', async ({ page }) => {
     await open(page);
     await holdGlobe(page);
     const menu = page.getByTestId('kb-menu');
-    for (const id of ['kb-lang-en', 'kb-lang-bn', 'kb-hand-left', 'kb-hand-full', 'kb-hand-right', 'kb-float']) await expect(menu.getByTestId(id)).toBeVisible();
-    await expect(menu.getByTestId('kb-hand-full').locator('svg')).toHaveCount(1);
-    // decisions.md 98: three rows — English ⇄ BN; full · floating; left · right
+    await expect(menu.getByTestId('kb-lang-en')).toHaveCount(0);
+    // decisions.md 99: two rows, the menu no bigger than its buttons
     const rows = menu.locator('.kb-menu-row');
-    await expect(rows).toHaveCount(3);
-    await expect(rows.nth(0).locator('button')).toHaveText(['English', 'BN']);
-    await expect(rows.nth(1).locator('button')).toHaveCount(2);
-    await expect(rows.nth(1).getByTestId('kb-hand-full')).toBeVisible();
-    await expect(rows.nth(1).getByTestId('kb-float')).toBeVisible();
-    await expect(rows.nth(2).getByTestId('kb-hand-left')).toBeVisible();
-    await expect(rows.nth(2).getByTestId('kb-hand-right')).toBeVisible();
-    await expect(menu.getByTestId('kb-lang-bn')).toHaveAttribute('aria-checked', 'true');
-    await menu.getByTestId('kb-lang-en').tap();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).locator('button')).toHaveCount(2);
+    await expect(rows.nth(0).getByTestId('kb-hand-full')).toBeVisible();
+    await expect(rows.nth(0).getByTestId('kb-float')).toBeVisible();
+    await expect(rows.nth(1).getByTestId('kb-hand-left')).toBeVisible();
+    await expect(rows.nth(1).getByTestId('kb-hand-right')).toBeVisible();
+    await expect(menu.getByTestId('kb-hand-full').locator('svg')).toHaveCount(1);
+    expect((await menu.boundingBox())!.width).toBeLessThan(140);
+    await menu.getByTestId('kb-hand-left').tap();
     await expect(menu).toHaveCount(0);
-    await expect(page.locator('[data-testid=osk] [data-code="#Space"] .lang')).toHaveText('a');
-    await holdGlobe(page);
-    await expect(page.getByTestId('kb-lang-en')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('osk')).toHaveClass(/hand-left/);
   });
 
   test('floating on a phone: it floats, its corner sizes it within limits, ⤓ docks it again', async ({ page }) => {
@@ -73,12 +72,23 @@ test.describe('iPhone', () => {
     await expect(page.getByTestId('osk')).toBeVisible();
   });
 
-  test('১২৩: ✓ ✗ × ÷ ± → ৳ … ☐ ☑︎ ☒ are on the marks layer', async ({ page }) => {
+  test('১২৩: the marks layer, pairs on one key', async ({ page }) => {
     await open(page);
     await tap(page, '#Sym');
-    for (const c of ['✓', '✗', '×', '÷', '±', '→', '৳', '…', '☐', '☑︎', '☒']) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${c}"]`)).toHaveCount(1);
+    for (const c of ['✓', '⇥', '×', '›', '±', '≠', '→', '⇄', '৳', '…', '☐', '\u2611\uFE0E', '⌄']) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${c}"]`)).toHaveCount(1);
     await tap(page, 'Txt:☑︎');
     await expect(page.getByTestId('editor')).toContainText('☑︎');
+  });
+
+  test('Shift on the marks layer gives each pair\'s other sign and fills the old gaps (decisions.md 102)', async ({ page }) => {
+    await open(page);
+    await tap(page, '#Sym');
+    await tap(page, '#Shift');
+    const want: [string, string][] = [['✓', '✗'], ['×', '÷'], ['☐', '☒'], ['→', '←'], ['⇄', '⇆'], ['⇥', '⇤'], ['›', '‹'], ['⌄', '⌃'], ['~', '≈'], ['\\', '§'], ['|', '¶'], ['±', '∓'], ['≠', '°'], ['৳', '№'], ['…', '•']];
+    for (const [k, v] of want) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${k.replace(/\\/g, '\\\\')}"]`)).toHaveAttribute('aria-label', v);
+    await expect(page.locator('[data-testid=osk] [data-code="Alt+Minus"]')).toHaveAttribute('aria-label', '—');
+    await tap(page, 'Txt:\\\\');
+    await expect(page.getByTestId('editor')).toContainText('§');
   });
 
   test('a selection shows in its own colours; ↶ ↷ are small round buttons', async ({ page }) => {
@@ -149,5 +159,75 @@ test.describe('Settings, iPhone', () => {
     await page.getByTestId('kb-shortcuts-fold').tap();
     await expect(page.getByTestId('toggle-key')).toHaveCount(0);
     await expect(page.getByTestId('ansi-key')).toHaveCount(0);
+  });
+});
+
+// decisions.md 100: b / e in 🌐; 🗹 with Shift on ☑︎; the drop fades and lets taps through; the zoom bar on the right;
+// own fonts listed name-over-sample on a phone
+test.describe('iPhone, small things', () => {
+  const iphone = devices['iPhone 13'];
+  test.use({ viewport: iphone.viewport, userAgent: iphone.userAgent, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const open = async (page: Page) => {
+    await page.goto('./');
+    await page.getByTestId('side-toggle').tap();
+    await page.getByTestId('new-doc').tap();
+    await page.getByTestId('new-note').tap();
+    await page.getByTestId('kb-toggle').tap();
+    await expect(page.getByTestId('osk')).toBeVisible();
+  };
+  test('🌐 shows b for বাংলা and e for English', async ({ page }) => {
+    await open(page);
+    const lang = page.locator('[data-testid=osk] [data-code="#Globe"] [data-testid=globe-lang]').first();
+    await expect(lang).toHaveText('b');
+    await tap(page, '#Globe');
+    await expect(lang).toHaveText('e');
+  });
+  test('Shift on the marks layer: ☑︎ becomes 🗹', async ({ page }) => {
+    await open(page);
+    await tap(page, '#Sym');
+    await tap(page, '#Shift');
+    const k = page.locator('[data-testid=osk] [data-code="Txt:☑︎"]');
+    await expect(k).toHaveAttribute('aria-label', '\u{1F5F9}');
+    await tap(page, 'Txt:☑︎');
+    await expect(page.getByTestId('editor')).toContainText('\u{1F5F9}');
+  });
+  test('the drop fades after two seconds and then takes no touch', async ({ page }) => {
+    await open(page);
+    for (const c of ['KeyK', 'KeyH', 'KeyI', '#Space', 'KeyB', 'KeyL']) await tap(page, c);
+    const p0 = (await page.getByTestId('editor').locator('p').first().boundingBox())!;
+    await page.mouse.click(p0.x + 10, p0.y + p0.height / 2);
+    await expect(page.getByTestId('pn-drop')).toBeVisible();
+    await expect(page.getByTestId('pn-drop')).toHaveCount(0, { timeout: 4000 });
+    await expect(page.getByTestId('pn-drop-gone')).toHaveCSS('pointer-events', 'none');
+    await page.mouse.click(p0.x + 10, p0.y + p0.height / 2);
+    await expect(page.getByTestId('pn-drop')).toBeVisible();
+  });
+  test('the zoom bar sits on the right, small', async ({ page }) => {
+    await open(page);
+    await page.mouse.wheel(0, 30);
+    const z = page.getByTestId('zoom-bar');
+    const b = (await z.boundingBox())!;
+    expect(b.x + b.width).toBeGreaterThan(iphone.viewport.width - 30);
+    expect(b.width).toBeLessThan(110);
+  });
+});
+
+test.describe('iPhone, own fonts list', () => {
+  const iphone = devices['iPhone 13'];
+  test.use({ viewport: iphone.viewport, userAgent: iphone.userAgent, isMobile: true, hasTouch: true });
+  test('a long font name stays on a line or two; the row fits the screen', async ({ page }) => {
+    const f = '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf';
+    test.skip(!fs.existsSync(f), 'needs a local TTF');
+    await page.goto('./');
+    await section(page, 'font');
+    await page.getByTestId('font-add-uni-file').setInputFiles([{ name: 'DejaVuSerif-Bold.ttf', mimeType: 'font/ttf', buffer: fs.readFileSync(f) }]);
+    const li = page.getByTestId('font-list').locator('li').first();
+    await li.scrollIntoViewIfNeeded();
+    const name = (await li.locator('.fl-name').boundingBox())!;
+    expect(name.height).toBeLessThan(60);
+    const row = (await li.boundingBox())!;
+    expect(row.x + row.width).toBeLessThanOrEqual(iphone.viewport.width);
+    const del = (await li.getByRole('button').boundingBox())!;
+    expect(del.x + del.width).toBeLessThanOrEqual(iphone.viewport.width);
   });
 });
