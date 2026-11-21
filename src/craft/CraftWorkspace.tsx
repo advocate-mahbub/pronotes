@@ -7,7 +7,7 @@
  * in a same-origin iframe. Files it saves land in ProNotes' "pronotes-craft" database on this
  * device (store.ts) and can be downloaded from here. ProNotes' own editor and data are untouched.
  */
-import { UserApps } from './UserApps';
+import { UserApps, appsOrigin } from './UserApps';
 import type { BridgeConfig } from '../../apps-site/protocol';
 import type { BornonaConfig } from '../editor';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -71,7 +71,7 @@ interface Props {
 }
 
 export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onOpenDictionary, onViewChange, say, typing }: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   // the running app (its iframe stays alive) and what is on screen
   const [app, setApp] = useState<CraftApp | null>(() => craftApp(initialApp) ?? null);
   const [view, setView] = useState<CraftView | 'mine'>(() => (craftApp(initialApp) ? 'app' : 'launcher'));
@@ -237,6 +237,10 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
                 about={t(a.label) + ' · v' + a.version + (app?.id === a.id ? ' · ' + t('চলছে') : '')} onOpen={() => start(a)} />
             ))}
             {onOpenDictionary && <AppIcon testid="craft-dictionary" name={t('ডিকশনারি')} glyph={DICT_GLYPH} about={t('আইনের শব্দ English ↔ বাংলা, আর Oxford 3000/5000 — এই ডিভাইসে, ইন্টারনেট ছাড়াও')} onOpen={onOpenDictionary} />}
+            {/* inheritance and hissa live on the apps address (decisions.md 96): a new tab, so ProNotes stays as it was */}
+            <AppIcon testid="craft-inheritance" name={t('উত্তরাধিকার')} glyph={LAW_GLYPH}
+              about={t('মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্সা অনুযায়ী জমি ভাগ — নতুন ট্যাবে')}
+              onOpen={() => window.open(`${appsOrigin()}/inheritance/?lang=${lang}`, '_blank', 'noopener')} />
             {typing && (
               <AppIcon testid="craft-mine" name={t('আমার অ্যাপ')} glyph={MINE_GLYPH} running={mineOn}
                 about={t('নিজের ওয়েব অ্যাপ (.zip) যোগ করুন ও চালান; লেখার ঘরে ProNotes-এর কিবোর্ড লেআউট') + ' · ' + (mineOn ? t('চলছে') : 'apps.mahbuburrahman.bd')}
@@ -314,6 +318,13 @@ const DICT_GLYPH = (
     <path d="M19 36a6 6 0 0 1-6-6" fill="none" stroke="#c8a45d" strokeWidth="2" />
     <path d="M24 16v14M18.5 19h11M19.5 19l-2.5 5.5h5zM28.5 19l-2.5 5.5h5z" fill="none" stroke="#0d1829" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
     <path d="M21 30h6" stroke="#0d1829" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+const LAW_GLYPH = (
+  <svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">
+    <rect width="48" height="48" rx="11" fill="#1d3b2f" />
+    {[[11, 11], [20.5, 11], [30, 11], [11, 20.5], [20.5, 20.5], [30, 20.5], [11, 30], [20.5, 30], [30, 30]].map(([x, y], i) =>
+      <rect key={i} x={x} y={y} width="7" height="7" rx="1.5" fill={i === 4 ? '#c8a45d' : '#f1e6cf'} />)}
   </svg>
 );
 const MINE_GLYPH = (

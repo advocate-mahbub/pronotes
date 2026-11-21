@@ -1,5 +1,5 @@
 /**
- * Builds apps.mahbuburrahman.bd (decisions.md 81) into dist-apps/: the page, the service worker (/sw.js)
+ * Builds apps.mahbuburrahman.bd (decisions.md 81, 96) into dist-apps/: the pages, the service worker (/sw.js)
  * and the bridge put into every app page (/bridge.js). sw.js and bridge.js keep fixed names (no hash):
  * the browser looks for them at those addresses.
  */
@@ -13,7 +13,10 @@ const site = path.join(here, '..', 'apps-site');
 const out = path.join(here, '..', 'dist-apps');
 const quiet = { logLevel: 'warn', configFile: false };
 
-await build({ ...quiet, root: site, base: '/', publicDir: path.join(site, 'public'), build: { outDir: out, emptyOutDir: true } });
+// one page per app: the launcher at /, the inheritance calculator at /inheritance/, the hissa split at /hissa/
+const pages = { main: 'index.html', inheritance: 'inheritance/index.html', hissa: 'hissa/index.html' };
+const input = Object.fromEntries(Object.entries(pages).map(([k, f]) => [k, path.join(site, f)]));
+await build({ ...quiet, root: site, base: '/', publicDir: path.join(site, 'public'), build: { outDir: out, emptyOutDir: true, rolldownOptions: { input } } });
 for (const name of ['sw', 'bridge']) {
   await build({
     ...quiet, publicDir: false,

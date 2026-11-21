@@ -26,6 +26,8 @@ export default tseslint.config(
       'no-control-regex': 'off',
     },
   },
+  // the apps site's plain-JS pages (the hissa calculator brought over from the website) run in the browser
+  { files: ['apps-site/**/*.js', 'src/hissa/**/*.js'], languageOptions: { globals: { ...globals.browser } } },
   { files: ['tools/**/*.{js,mjs}', '*.config.{js,ts,mjs}', 'vite.*.mjs'], languageOptions: { globals: { ...globals.node } } },
   // the golden recorder runs most of its code inside the reference page (Chromium), where v8's globals live
   { files: ['tools/gen-golden.mjs'], languageOptions: { globals: { ...globals.browser, LEX_BN_LEGAL: 'readonly', LEX_BN_COMMON: 'readonly', SEED_PHRASES: 'readonly' } } },
