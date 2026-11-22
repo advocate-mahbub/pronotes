@@ -19,12 +19,15 @@ const keep = (extra: Record<string, string>) => {
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
   return '?' + q.toString();
 };
+// in the Android app Capacitor's server sends every address without a file name (/inheritance/) to the app's own
+// index.html, which sent it back here: a loop and a black screen. There the pages are named in full (decisions.md 117).
+const page = (dir: string) => dir + ('Capacitor' in window ? 'index.html' : '');
 export const TABS: { id: string; bn: string; en: string; href: string }[] = [
-  { id: 'quran', bn: 'কোরআনিক', en: 'Islamic (fiqh)', href: '/inheritance/' + keep({ tab: 'quran' }) },
-  { id: 'bd', bn: 'বাংলাদেশের মুসলিম আইন', en: 'Bangladesh Muslim law', href: '/inheritance/' + keep({ tab: 'bd' }) },
-  { id: 'hindu', bn: 'হিন্দু', en: 'Hindu', href: '/inheritance/' + keep({ tab: 'hindu' }) },
-  { id: 'christian', bn: 'খ্রিস্টান', en: 'Christian', href: '/inheritance/' + keep({ tab: 'christian' }) },
-  { id: 'hissa', bn: 'হিস্যা ভাগ', en: 'Hissa', href: '/hissa/' + keep({}) },
+  { id: 'quran', bn: 'কোরআনিক', en: 'Islamic (fiqh)', href: page('/inheritance/') + keep({ tab: 'quran' }) },
+  { id: 'bd', bn: 'বাংলাদেশের মুসলিম আইন', en: 'Bangladesh Muslim law', href: page('/inheritance/') + keep({ tab: 'bd' }) },
+  { id: 'hindu', bn: 'হিন্দু', en: 'Hindu', href: page('/inheritance/') + keep({ tab: 'hindu' }) },
+  { id: 'christian', bn: 'খ্রিস্টান', en: 'Christian', href: page('/inheritance/') + keep({ tab: 'christian' }) },
+  { id: 'hissa', bn: 'হিস্যা ভাগ', en: 'Hissa', href: page('/hissa/') + keep({}) },
 ];
 export function drawTabs(active: string): void {
   const nav = document.getElementById('law-tabs');
