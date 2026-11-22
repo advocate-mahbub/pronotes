@@ -48,6 +48,26 @@ test('land column, then the shares go to the hissa calculator', async ({ page })
   expect(names[0]).toContain('পুত্র');
 });
 
+test('a তিল is not broken: half or more goes up, less stays; then on to the hissya calculator (decisions.md 113)', async ({ page }) => {
+  await page.goto(APPS + '/inheritance/?tab=quran');
+  // 7 sons: 1/7 each = 10971.43 তিল → 10971 (down)
+  await set(page, 'son', 7);
+  await expect(row(page, 'son')).toContainText('১/৭');
+  await expect(row(page, 'son')).toContainText('≈ ২ আনা ৫ গণ্ডা');
+  await expect(row(page, 'son')).toContainText('২ ক্রান্তি ১১ তিল');
+  await expect(row(page, 'son')).not.toContainText('/৭ তিল');
+  // 13 sons: 1/13 each = 5907.69 তিল → 5908 (up)
+  await set(page, 'son', 13);
+  await expect(row(page, 'son')).toContainText('≈ ১ আনা ৪ গণ্ডা');
+  await expect(row(page, 'son')).toContainText('১ ক্রান্তি ৮ তিল');
+  await expect(page.getByTestId('inh-til-note')).toBeVisible();
+  // the hand-off now always works; each row in whole তিল
+  await page.getByTestId('inh-to-hissa').click();
+  await expect(page).toHaveURL(/\/hissa\//);
+  await expect(page.locator('input[placeholder="নাম লিখুন"]')).toHaveCount(13);
+  await expect(page).toHaveTitle(/হিস্যা/);
+});
+
 test('Bangladesh tab: a predeceased son\'s son takes his father\'s place (MFLO s. 4)', async ({ page }) => {
   await page.goto(APPS + '/inheritance/?tab=bd');
   await set(page, 'son', 1);
@@ -105,7 +125,7 @@ test('one toggle in the bar: English ⇄ বাংলা, the form kept, the cho
   await page.goto(APPS + '/hissa/');
   await expect(page.getByTestId('law-tab-hissa')).toHaveText('Hissa');
   await page.getByTestId('lang-toggle').click();
-  await expect(page.getByTestId('law-tab-hissa')).toHaveText('হিস্সা ভাগ');
+  await expect(page.getByTestId('law-tab-hissa')).toHaveText('হিস্যা ভাগ');
   // the toggle stays at the bar's right end on a phone, the tabs scrolling under it
   await page.setViewportSize({ width: 390, height: 800 });
   const b = (await page.getByTestId('lang-toggle').boundingBox())!;

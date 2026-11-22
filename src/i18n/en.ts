@@ -1299,5 +1299,5 @@ export const EN: Record<string, string> = {
   "ফন্ট বদলালে লেখা বদলানোর আগে জিজ্ঞেস করো": "Ask before a font change rewrites the text",
   "নির্বাচিত ইউনিকোড লেখায় বিজয় (ANSI) ফন্ট দিলে, বা উল্টোটা, অক্ষরগুলোই বদলে যায়। চালু থাকলে আগে জিজ্ঞেস করে (কতটা লেখা বদলাবে, পুরো ডকুমেন্ট কি না)। বন্ধ থাকলে সঙ্গে সঙ্গে বদলায়; ↶ দিয়ে ফেরানো যায়।": "Giving selected Unicode text a Bijoy (ANSI) font, or the other way round, changes the letters themselves. On: it asks first (how much changes, whether it is the whole document). Off: it changes at once; ↶ brings it back.",
   "উত্তরাধিকার": "Inheritance",
-  "মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্সা অনুযায়ী জমি ভাগ — নতুন ট্যাবে": "Muslim, Hindu and Christian inheritance shares, and land split by hissa — in a new tab",
+  "মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্যা অনুযায়ী জমি ভাগ — নতুন ট্যাবে": "Muslim, Hindu and Christian inheritance shares, and land split by hissa — in a new tab",
 };
