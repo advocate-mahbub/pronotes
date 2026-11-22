@@ -146,3 +146,23 @@ test('▦ → লেআউট বানান opens the maker in a new tab', asy
   await expect(tab).toHaveURL(/localhost:4174\/layout\/\?lang=bn/);
   await expect(tab.getByTestId('lg-keyboard')).toBeVisible();
 });
+
+test('one press makes the .kmp in the page, with nothing sent anywhere (decisions.md 111)', async ({ page }) => {
+  const outside: string[] = [];
+  page.on('request', (r) => { if (!r.url().startsWith(APPS) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) outside.push(r.url()); });
+  await page.getByTestId('lg-name').fill('Test Layout');
+  await page.locator('.lk[data-code="KeyQ"]').click();
+  await page.getByTestId('lg-cell-0').fill('ঙ');
+  const kmp = await grab(page, 'lg-out-kmp');
+  expect(kmp.name).toBe('test_layout.kmp');
+  const zip = await JSZip.loadAsync(kmp.buf);
+  expect(Object.keys(zip.files).sort()).toEqual(['kmp.inf', 'kmp.json', 'test_layout.js', 'test_layout.kmx']);
+  expect(await zip.file('test_layout.js')!.async('string')).toContain('KO(-1,t,"ঙ")');
+  expect(JSON.parse(await zip.file('kmp.json')!.async('string')).keyboards[0].name).toBe('Test Layout');
+  await expect(page.getByTestId('lg-say')).toContainText('test_layout.kmp');
+  await expect(page.getByTestId('lg-out-kmp')).toBeEnabled();
+  expect(outside).toEqual([]);
+  // the command for the zip is still there, behind the i
+  await page.getByTestId('lg-kmp-info').locator('summary').click();
+  await expect(page.getByTestId('lg-kmp-info')).toContainText('npx -y @keymanapp/kmc build test_layout.kmn');
+});

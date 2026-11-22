@@ -49,6 +49,8 @@
   "devDependencies": {
     "@eslint/js": "9.39.5",
     "@jridgewell/sourcemap-codec": "^1.4.14",
+    "@keymanapp/kmc-kmn": "18.0.255",
+    "@keymanapp/kmc-package": "18.0.255",
     "@playwright/test": "1.63.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
