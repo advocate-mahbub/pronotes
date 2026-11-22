@@ -224,6 +224,11 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
             <AppIcon testid="craft-layout" name={t('লেআউট বানান')} glyph={KBD_GLYPH}
               about={t('নিজের কিবোর্ড লেআউট সাজান, Avro, OpenBangla বা Keyman ফাইল নিন — নতুন ট্যাবে')}
               onOpen={() => window.open(`${appsOrigin()}/layout/?lang=${lang}`, '_blank', 'noopener')} />
+            {/* testing the Android app (.apk) on a real phone in the cloud: Samsung Remote Test Lab, free with a Samsung
+                account; it cannot sit inside ProNotes (its own sign-in), so a new tab (decisions.md 116) */}
+            <AppIcon testid="craft-android-test" name={t('Android পরীক্ষা')} glyph={APK_GLYPH}
+              about={t('Samsung Remote Test Lab: ক্লাউডের আসল Galaxy ফোনে .apk বসিয়ে চালান — Samsung account দিয়ে, ফ্রি — নতুন ট্যাবে')}
+              onOpen={() => window.open('https://developer.samsung.com/remote-test-lab', '_blank', 'noopener')} />
             {typing && (
               <AppIcon testid="craft-mine" name={t('আমার অ্যাপ')} glyph={MINE_GLYPH} running={mineOn}
                 about={t('নিজের ওয়েব অ্যাপ (.zip) যোগ করুন ও চালান; লেখার ঘরে ProNotes-এর কিবোর্ড লেআউট') + ' · ' + (mineOn ? t('চলছে') : 'apps.mahbuburrahman.bd')}
@@ -316,6 +321,15 @@ const KBD_GLYPH = (
     {[[11, 17], [16, 17], [21, 17], [26, 17], [31, 17], [11, 22], [16, 22], [21, 22], [26, 22], [31, 22]].map(([x, y], i) =>
       <rect key={i} x={x} y={y} width="4" height="3.4" rx=".8" fill={i === 2 ? '#c8a45d' : '#28324a'} />)}
     <rect x="15" y="27.5" width="18" height="3.4" rx=".8" fill="#28324a" />
+  </svg>
+);
+const APK_GLYPH = (
+  <svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">
+    <rect width="48" height="48" rx="11" fill="#1f4d3a" />
+    <rect x="15" y="8" width="18" height="32" rx="3.5" fill="#f1e6cf" />
+    <rect x="18" y="13" width="12" height="19" rx="1" fill="#1f4d3a" />
+    <circle cx="24" cy="36" r="1.6" fill="#1f4d3a" />
+    <path d="M21 22.5l2.2 2.2 4-4.4" fill="none" stroke="#c8a45d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 const MINE_GLYPH = (

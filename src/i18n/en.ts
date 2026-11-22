@@ -255,6 +255,8 @@ export const EN: Record<string, string> = {
   "আমদানি করা Oxford আইনের ডেটা বড়, আর অন্যকে দেওয়ার জিনিস নয় — তাই ডিফল্টে ব্যাকআপে যায় না; দরকার হলে Drive-এ রাখা ZIP থেকে আবার আনা যায়। আপনার নিজের শব্দ, বাংলা অর্থ আর সম্পর্ক সবসময় ব্যাকআপে যায়। Drive-এর ব্যাকআপেও একই নিয়ম।": "The imported Oxford law data is big, and not yours to pass on — so by default it does not go into backups; if needed, bring it in again from the ZIP in your Drive. Your own words, Bangla meanings and links always go into backups. Drive backups follow the same rule.",
   "ডিকশনারি": "Dictionary",
   "লেআউট বানান": "Layout maker",
+  "Android পরীক্ষা": "Android test",
+  "Samsung Remote Test Lab: ক্লাউডের আসল Galaxy ফোনে .apk বসিয়ে চালান — Samsung account দিয়ে, ফ্রি — নতুন ট্যাবে": "Samsung Remote Test Lab: install and run an .apk on a real Galaxy phone in the cloud — free, with a Samsung account — opens in a new tab",
   "নিজের কিবোর্ড লেআউট সাজান, Avro, OpenBangla বা Keyman ফাইল নিন — নতুন ট্যাবে": "Arrange your own keyboard layout and take it out as an Avro, OpenBangla or Keyman file, in a new tab",
   "বোতামে হালকা কাঁপুনি (haptic)": "Light tap feel on keys (haptic)",
   "বোতামের শব্দ": "Key sound",
