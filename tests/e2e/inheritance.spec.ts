@@ -137,3 +137,20 @@ test('the Android app\'s privacy policy is on the apps site (decisions.md 114)',
   await expect(page.getByTestId('privacy')).toContainText('কোনো তথ্য সংগ্রহ করে না');
   await expect(page.getByTestId('privacy')).toContainText('collects no data');
 });
+
+test('on the Home Screen and offline: both calculators open with no internet after one visit (decisions.md 115)', async ({ page, context }) => {
+  await page.goto(APPS + '/inheritance/');
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/law.webmanifest');
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/law-icon-180.png');
+  const manifest = await (await page.request.get(APPS + '/law.webmanifest')).json();
+  expect(manifest).toMatchObject({ start_url: '/inheritance/', display: 'standalone', short_name: 'উত্তরাধিকার' });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  // the hissya page was never opened, yet it comes from the kept copy
+  await page.goto(APPS + '/hissa/');
+  await expect(page.locator('input[placeholder="নাম লিখুন"]').first()).toBeVisible();
+  await page.goto(APPS + '/inheritance/?tab=hindu');
+  await expect(page.getByTestId('law-tab-hindu')).toBeVisible();
+  await expect(page.locator('#inh')).toContainText('হিন্দু');
+  await context.setOffline(false);
+});

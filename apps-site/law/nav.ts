@@ -4,6 +4,12 @@
  */
 import { currentLang, langButton } from './lang';
 
+// offline after the first visit, also from the Home Screen (decisions.md 115): the site's service worker keeps both
+// calculators. In the Android app there is no /sw.js (and no need): the failure is ignored.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !('Capacitor' in window)) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
 const params = new URLSearchParams(location.search);
 const en = currentLang() === 'en';
 const keep = (extra: Record<string, string>) => {

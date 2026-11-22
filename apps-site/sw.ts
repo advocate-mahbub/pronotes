@@ -11,7 +11,22 @@ import { withBridge } from './inject';
 const sw = self as any;
 const SHELL = 'pn-apps-shell-v1';
 
-sw.addEventListener('install', () => sw.skipWaiting());
+// the inheritance and hissya calculators work offline from the first visit (decisions.md 115): their pages, and the
+// files those pages name, are kept at install; later visits refresh them (network first)
+const LAW_PAGES = ['/inheritance/', '/hissa/'];
+async function keepLaw(): Promise<void> {
+  const cache = await caches.open(SHELL);
+  const urls = new Set<string>(['/kalpurush.woff2', '/law.webmanifest', '/law-icon-180.png', '/law-icon-192.png']);
+  for (const page of LAW_PAGES) {
+    const r = await fetch(page, { cache: 'no-cache' });
+    if (!r.ok) continue;
+    const html = await r.clone().text();
+    await cache.put(page, r);
+    for (const m of html.matchAll(/(?:src|href)="(\/[^"#?]+)"/g)) urls.add(m[1]);
+  }
+  await Promise.all([...urls].map(async (u) => { try { const r = await fetch(u, { cache: 'no-cache' }); if (r.ok) await cache.put(u, r); } catch { /* next visit */ } }));
+}
+sw.addEventListener('install', (e: any) => e.waitUntil(keepLaw().catch(() => {}).then(() => sw.skipWaiting())));
 sw.addEventListener('activate', (e: any) => e.waitUntil(sw.clients.claim()));
 
 async function serveApp(url: URL): Promise<Response> {
@@ -35,7 +50,7 @@ async function shell(req: Request): Promise<Response> {
     if (r.ok && req.method === 'GET') void cache.put(req, r.clone());
     return r;
   } catch {
-    return (await cache.match(req, { ignoreSearch: true })) ?? (await cache.match('/index.html')) ?? Response.error();
+    return (await cache.match(req, { ignoreSearch: true, ignoreVary: true })) ?? (await cache.match('/index.html')) ?? Response.error();
   }
 }
 
