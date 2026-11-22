@@ -1,6 +1,6 @@
 /**
  * The tab bar shared by the inheritance calculator and the hissa calculator (decisions.md 96):
- * কোরআনিক · বাংলাদেশের আইন · হিন্দু · খ্রিস্টান · হিস্সা ভাগ. The query (lang, host) goes along.
+ * কোরআনিক · বাংলাদেশের আইন · হিন্দু · খ্রিস্টান · হিস্যা ভাগ. The query (lang, host) goes along.
  */
 import { currentLang, langButton } from './lang';
 
@@ -18,7 +18,7 @@ export const TABS: { id: string; bn: string; en: string; href: string }[] = [
   { id: 'bd', bn: 'বাংলাদেশের মুসলিম আইন', en: 'Bangladesh Muslim law', href: '/inheritance/' + keep({ tab: 'bd' }) },
   { id: 'hindu', bn: 'হিন্দু', en: 'Hindu', href: '/inheritance/' + keep({ tab: 'hindu' }) },
   { id: 'christian', bn: 'খ্রিস্টান', en: 'Christian', href: '/inheritance/' + keep({ tab: 'christian' }) },
-  { id: 'hissa', bn: 'হিস্সা ভাগ', en: 'Hissa', href: '/hissa/' + keep({}) },
+  { id: 'hissa', bn: 'হিস্যা ভাগ', en: 'Hissa', href: '/hissa/' + keep({}) },
 ];
 export function drawTabs(active: string): void {
   const nav = document.getElementById('law-tabs');

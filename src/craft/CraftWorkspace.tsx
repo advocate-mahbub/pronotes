@@ -218,7 +218,7 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
             {onOpenDictionary && <AppIcon testid="craft-dictionary" name={t('ডিকশনারি')} glyph={DICT_GLYPH} about={t('আইনের শব্দ English ↔ বাংলা, আর Oxford 3000/5000 — এই ডিভাইসে, ইন্টারনেট ছাড়াও')} onOpen={onOpenDictionary} />}
             {/* inheritance and hissa live on the apps address (decisions.md 96): a new tab, so ProNotes stays as it was */}
             <AppIcon testid="craft-inheritance" name={t('উত্তরাধিকার')} glyph={LAW_GLYPH}
-              about={t('মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্সা অনুযায়ী জমি ভাগ — নতুন ট্যাবে')}
+              about={t('মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্যা অনুযায়ী জমি ভাগ — নতুন ট্যাবে')}
               onOpen={() => window.open(`${appsOrigin()}/inheritance/?lang=${lang}`, '_blank', 'noopener')} />
             {/* the Custom Layout Generator (decisions.md 107), on the apps address too */}
             <AppIcon testid="craft-layout" name={t('লেআউট বানান')} glyph={KBD_GLYPH}

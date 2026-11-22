@@ -187,6 +187,13 @@ function compute(): Result | null {
   return christian(hc);
 }
 
+/**
+ * A share in whole তিল (decisions.md 113): a তিল is not broken; half a তিল or more goes up to the next, less stays.
+ * 16 annas = 76800 তিল.
+ */
+const TIL = 76800n;
+const roundTil = (f: Frac) => { const t = (2n * f.n * TIL + f.d) / (2n * f.d); return new Frac(t, TIL); };
+const rounded = (f: Frac) => !roundTil(f).eq(f);
 const pct = (f: Frac) => { const v = f.toNumber() * 100; return digits((Math.round(v * 1000) / 1000).toString()) + '%'; };
 const fracText = (f: Frac) => digits(f.toString());
 function landOf(f: Frac): string {
@@ -215,10 +222,12 @@ function resultCard(r: Result | null): HTMLElement {
     const ex = s.total.isZero();
     const name = h('td', {}, labelOf(s) + (s.count > 1 ? ' × ' + digits(String(s.count)) : ''));
     if (!en) name.append(h('span', { class: 'why' }, s.basis));
-    const signs = ex ? null : annaSigns(s.each);
-    const anna = h('td', {}, ex ? '—' : en ? '' : annaText(s.each));
+    const each = roundTil(s.each);
+    const approx = !ex && rounded(s.each) ? '≈ ' : '';
+    const signs = ex ? null : annaSigns(each);
+    const anna = h('td', {}, ex ? '—' : en ? '' : approx + annaText(each));
     if (signs && !en) anna.append(h('span', { class: 'why sign' }, signs));
-    if (en && !ex) anna.textContent = annaText(s.each).replace(/[০-৯]/g, (d) => String(BN.indexOf(d))).replace('আনা', 'anna').replace('গণ্ডা', 'ganda').replace('কড়া', 'kara').replace('কড়া', 'kara').replace('ক্রান্তি', 'kranti').replace('তিল', 'til');
+    if (en && !ex) anna.textContent = approx + annaText(each).replace(/[০-৯]/g, (d) => String(BN.indexOf(d))).replace('আনা', 'anna').replace('গণ্ডা', 'ganda').replace('কড়া', 'kara').replace('কড়া', 'kara').replace('ক্রান্তি', 'kranti').replace('তিল', 'til');
     body.append(h('tr', { class: ex ? 'ex' : '', 'data-testid': 'inh-row-' + s.key + (s.branch !== undefined ? '-' + s.branch : '') },
       name, h('td', { class: 'n' }, ex ? '0' : fracText(s.each)), h('td', { class: 'n hide-s' }, ex ? '0' : pct(s.each)), anna, ...(showLand ? [h('td', { class: 'n' }, ex ? '—' : landOf(s.each))] : [])));
   }
@@ -233,18 +242,17 @@ function resultCard(r: Result | null): HTMLElement {
   const actions = h('div', { class: 'actions' });
   const copy = h('button', { type: 'button', class: 'btn', 'data-testid': 'inh-copy' }, T('লেখা কপি করুন', 'Copy as text'));
   copy.onclick = async () => {
-    const lines = shares.filter((s) => !s.total.isZero()).map((s) => `${labelOf(s)}${s.count > 1 ? ' × ' + digits(String(s.count)) : ''}: ${T('প্রত্যেকে', 'each')} ${fracText(s.each)} (${en ? '' : annaText(s.each)}${annaSigns(s.each) && !en ? ' = ' + annaSigns(s.each) : ''})${landOf(s.each) ? ', ' + landOf(s.each) : ''}`);
+    const lines = shares.filter((s) => !s.total.isZero()).map((s) => `${labelOf(s)}${s.count > 1 ? ' × ' + digits(String(s.count)) : ''}: ${T('প্রত্যেকে', 'each')} ${fracText(s.each)} (${en ? '' : (rounded(s.each) ? '≈ ' : '') + annaText(roundTil(s.each))}${annaSigns(roundTil(s.each)) && !en ? ' = ' + annaSigns(roundTil(s.each)) : ''})${landOf(s.each) ? ', ' + landOf(s.each) : ''}`);
     try { await navigator.clipboard.writeText(lines.join('\n')); copy.textContent = T('কপি হয়েছে ✓', 'Copied ✓'); } catch { copy.textContent = T('কপি করা গেল না', 'Could not copy'); }
   };
   actions.append(copy);
-  // to the hissa calculator, when every share is a whole number of তিল (it needs exactly 16 annas)
+  // to the hissa calculator: every share in whole তিল (decisions.md 113); it shares the land in their proportion
   const rows = shares.filter((s) => !s.total.isZero()).flatMap((s) => Array.from({ length: s.count }, (_, k) => ({ s, k })));
-  const exact = rows.every(({ s }) => (s.each.n * 76800n) % s.each.d === 0n);
-  if (rows.length && exact) {
-    const go = h('button', { type: 'button', class: 'btn primary', 'data-testid': 'inh-to-hissa' }, T('হিস্সা ভাগে নিন →', 'Take to Hissa →'));
+  if (rows.length) {
+    const go = h('button', { type: 'button', class: 'btn primary', 'data-testid': 'inh-to-hissa' }, T('হিস্যা ভাগে নিন →', 'Take to Hissa →'));
     go.onclick = () => {
       const handoff = { totalLand: st.land, landUnit: st.unit, rows: rows.map(({ s, k }) => {
-        let t = (s.each.n * 76800n) / s.each.d;
+        let t = roundTil(s.each).n * (TIL / roundTil(s.each).d);
         const anna = t / 4800n; t %= 4800n; const gonda = t / 240n; t %= 240n; const kora = t / 60n; t %= 60n; const kranti = t / 20n; const til = t % 20n;
         return { name: labelOf(s) + (s.count > 1 ? ` ${k + 1}` : ''), anna: String(anna), gonda: String(gonda), kora: String(kora), kranti: String(kranti), til: String(til) };
       }) };
@@ -252,7 +260,8 @@ function resultCard(r: Result | null): HTMLElement {
       location.href = (document.querySelector('[data-testid="law-tab-hissa"]') as HTMLAnchorElement | null)?.href ?? '/hissa/';
     };
     actions.append(go);
-  } else if (rows.length) actions.append(h('span', { class: 'hint' }, T('কোনো অংশ পুরো তিলে মেলে না, তাই হিস্সা ভাগে পাঠানো যাচ্ছে না — জমির হিসাব উপরেই দেখুন।', 'Some share is not a whole til; see the land column above.')));
+    if (rows.some(({ s }) => rounded(s.each))) actions.append(h('span', { class: 'hint', 'data-testid': 'inh-til-note' }, T('≈ = তিল ভাঙা হয়নি: আধা তিল বা বেশি হলে পরের তিলে, কম হলে আগের তিলে। ঠিক ভাগ “প্রত্যেকে” ঘরে।', '≈ = rounded to a whole til (half a til or more goes up). The exact share is in “Each”.')));
+  }
   out.append(actions);
   return out;
 }
