@@ -220,6 +220,10 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
             <AppIcon testid="craft-inheritance" name={t('উত্তরাধিকার')} glyph={LAW_GLYPH}
               about={t('মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্সা অনুযায়ী জমি ভাগ — নতুন ট্যাবে')}
               onOpen={() => window.open(`${appsOrigin()}/inheritance/?lang=${lang}`, '_blank', 'noopener')} />
+            {/* the Custom Layout Generator (decisions.md 107), on the apps address too */}
+            <AppIcon testid="craft-layout" name={t('লেআউট বানান')} glyph={KBD_GLYPH}
+              about={t('নিজের কিবোর্ড লেআউট সাজান, Avro, OpenBangla বা Keyman ফাইল নিন — নতুন ট্যাবে')}
+              onOpen={() => window.open(`${appsOrigin()}/layout/?lang=${lang}`, '_blank', 'noopener')} />
             {typing && (
               <AppIcon testid="craft-mine" name={t('আমার অ্যাপ')} glyph={MINE_GLYPH} running={mineOn}
                 about={t('নিজের ওয়েব অ্যাপ (.zip) যোগ করুন ও চালান; লেখার ঘরে ProNotes-এর কিবোর্ড লেআউট') + ' · ' + (mineOn ? t('চলছে') : 'apps.mahbuburrahman.bd')}
@@ -303,6 +307,15 @@ const LAW_GLYPH = (
     <rect width="48" height="48" rx="11" fill="#1d3b2f" />
     {[[11, 11], [20.5, 11], [30, 11], [11, 20.5], [20.5, 20.5], [30, 20.5], [11, 30], [20.5, 30], [30, 30]].map(([x, y], i) =>
       <rect key={i} x={x} y={y} width="7" height="7" rx="1.5" fill={i === 4 ? '#c8a45d' : '#f1e6cf'} />)}
+  </svg>
+);
+const KBD_GLYPH = (
+  <svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">
+    <rect width="48" height="48" rx="11" fill="#28324a" />
+    <rect x="8" y="14" width="32" height="20" rx="3" fill="#f1e6cf" />
+    {[[11, 17], [16, 17], [21, 17], [26, 17], [31, 17], [11, 22], [16, 22], [21, 22], [26, 22], [31, 22]].map(([x, y], i) =>
+      <rect key={i} x={x} y={y} width="4" height="3.4" rx=".8" fill={i === 2 ? '#c8a45d' : '#28324a'} />)}
+    <rect x="15" y="27.5" width="18" height="3.4" rx=".8" fill="#28324a" />
   </svg>
 );
 const MINE_GLYPH = (
