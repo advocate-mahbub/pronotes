@@ -6,7 +6,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-apps', 'dist-preview', 'coverage', 'node_modules', 'public', 'reference', 'src/bijoy/vendor', 'test-results', 'playwright-report', 'pw.local.config.ts', '**/*.d.mts', '**/*.d.ts'] },
+  { ignores: ['dist', 'dist-apps', 'dist-android', 'mobile', 'dist-preview', 'coverage', 'node_modules', 'public', 'reference', 'src/bijoy/vendor', 'test-results', 'playwright-report', 'pw.local.config.ts', '**/*.d.mts', '**/*.d.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

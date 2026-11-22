@@ -3,8 +3,10 @@
   font-family: "Kalpurush", "Noto Sans Bengali", system-ui, sans-serif; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0e1626; --sheet: #16213a; --fg: #eef1f7; --muted: #9aa3b5; --line: #2a3654; --accent: #c9a45c; --gold: #c9a45c; --ok: #7fd19b; } }
 @font-face { font-family: "Kalpurush"; src: url("/kalpurush.woff2") format("woff2"); }
-body.law-page { margin: 0; background: var(--bg); color: var(--fg); }
-.law-tabs { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 8px 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
+/* the phone's own bars: in the Android app Capacitor gives --safe-area-inset-* (decisions.md 114), elsewhere env() */
+:root { --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
+body.law-page { margin: 0; background: var(--bg); color: var(--fg); padding-bottom: var(--safe-bottom); }
+.law-tabs { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: calc(8px + var(--safe-top)) 10px 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .law-tabs::-webkit-scrollbar { display: none; }
 .law-tabs a { flex: none; padding: 8px 14px; border-radius: 999px; color: var(--muted); text-decoration: none; font-size: 15px; white-space: nowrap; }
 .law-tabs a[aria-current="page"] { background: var(--accent); color: #fff; }

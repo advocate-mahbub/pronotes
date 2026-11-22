@@ -250,6 +250,8 @@ button {
     var(--hissa-radius-lg);
 
   background: #fff;
+  /* the card is white in dark mode too: its text keeps the dark ink (decisions.md 114) */
+  color: var(--hissa-text-dark);
 
   box-shadow:
     var(--hissa-shadow-soft);

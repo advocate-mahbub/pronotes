@@ -1,0 +1,13 @@
+{
+  "appId": "bd.mahbuburrahman.uttoradhikar",
+  "appName": "উত্তরাধিকার ও হিস্যা",
+  "webDir": "../dist-android",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "css", "style": "DEFAULT" }
+  }
+}

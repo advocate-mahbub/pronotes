@@ -1,0 +1,17 @@
+{
+  "name": "uttoradhikar-android",
+  "private": true,
+  "description": "The inheritance and hissya calculators as an Android app (decisions.md 114). The web part comes from ../tools/build-android.mjs.",
+  "scripts": {
+    "web": "node ../tools/build-android.mjs",
+    "sync": "npm run web && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}
