@@ -147,6 +147,15 @@ test('▦ → লেআউট বানান opens the maker in a new tab', asy
   await expect(tab.getByTestId('lg-keyboard')).toBeVisible();
 });
 
+test('▦ → Android পরীক্ষা opens Samsung Remote Test Lab in a new tab (decisions.md 116)', async ({ page, context }) => {
+  await context.route('https://developer.samsung.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>RTL</title>' }));
+  await page.goto('./');
+  await page.getByTestId('craft-toggle').click();
+  await expect(page.getByTestId('craft-android-test')).toHaveAttribute('title', /Samsung Remote Test Lab/);
+  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('craft-android-test').click()]);
+  await expect(tab).toHaveURL('https://developer.samsung.com/remote-test-lab');
+});
+
 test('one press makes the .kmp in the page, with nothing sent anywhere (decisions.md 111)', async ({ page }) => {
   const outside: string[] = [];
   page.on('request', (r) => { if (!r.url().startsWith(APPS) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) outside.push(r.url()); });
