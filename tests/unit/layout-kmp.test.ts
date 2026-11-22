@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import JSZip from 'jszip';
 import { buildKmp } from '../../apps-site/layout/kmp';
 import { PRO_NOTES_LAYOUT, type LayoutMap } from '../../src/bornona-engine/layouts';
-import { keymanId, writeKeymanSource, writeKeymanTouchLayout, writeKeymanPackage, type TouchOptions } from '../../src/bornona-engine/writers';
+import { keymanId, PHONE_LETTER_ROWS, writeKeymanSource, writeKeymanTouchLayout, writeKeymanPackage, type TouchOptions } from '../../src/bornona-engine/writers';
 
 const map: LayoutMap = PRO_NOTES_LAYOUT.map;
 const meta = { name: 'Naba Test', developer: 'Mahbubur Rahman', version: '1.0.0', comment: '' };
@@ -33,5 +33,31 @@ describe('the .kmp made in the page', () => {
     const r = await buildKmp(id, { ...s, kmn: s.kmn.replace(/^begin Unicode.*$/m, 'begin Unicode > use(nowhere)') });
     expect(r.ok).toBe(false);
     expect(r.messages.length).toBeGreaterThan(0);
+  }, 30_000);
+
+  // decisions.md 112: the phone's own letters and rows, checked by Keyman's own compiler
+  it('a key typing something else on the phone, and rows of the owner\'s own', async () => {
+    const rows = PHONE_LETTER_ROWS.map((r) => [...r]);
+    rows[1] = rows[1].filter((c) => c !== 'KeyQ');           // ং off the Q row …
+    rows[3].push('KeyQ');                                      // … to the end of the bottom row
+    rows[2] = [];                                              // an emptied row keeps its place
+    const o: TouchOptions = { split: true, anna: true, rows, text: { KeyW: ['ক্ষ', '', 'U'], KeyE: ['', 'ঐ'] } };
+    const touch = JSON.parse(writeKeymanTouchLayout(map, o));
+    const def = touch.phone.layer.find((l: { id: string }) => l.id === 'default');
+    const ids = (r: number) => def.row[r].key.map((k: { id: string }) => k.id);
+    expect(ids(1)).not.toContain('K_Q');
+    expect(ids(3).slice(-2)).toEqual(['K_Q', 'K_BKSP']);
+    expect(ids(2)).toEqual(['T_EMPTY3']);
+    const w = def.row[1].key.find((k: { text: string }) => k.text === 'ক্ষ');
+    expect(w.id).toBe('U_0995_09CD_09B7');
+    expect(w.sk).toEqual([{ id: 'U_0055', text: 'U' }]);           // the long press: the phone's own too
+    const shift = touch.phone.layer.find((l: { id: string }) => l.id === 'shift');
+    expect(shift.row[1].key.find((k: { id: string }) => k.id === 'U_0990').text).toBe('ঐ');
+    expect(shift.row[1].key.find((k: { id: string }) => k.id === 'K_W').text).toBe(map.KeyW[1]); // Shift kept the computer's
+    // the computer keyboard (.kmn) is untouched
+    expect(writeKeymanSource(map, meta, id)).not.toContain('ক্ষ');
+    const r = await buildKmp(id, { kmn: writeKeymanSource(map, meta, id), touch: writeKeymanTouchLayout(map, o), kps: writeKeymanPackage(meta, id) });
+    expect(r.ok, JSON.stringify(r.messages)).toBe(true);
+    expect(r.messages).toEqual([]); // not even a warning
   }, 30_000);
 });

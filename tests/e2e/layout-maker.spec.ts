@@ -166,3 +166,48 @@ test('one press makes the .kmp in the page, with nothing sent anywhere (decision
   await page.getByTestId('lg-kmp-info').locator('summary').click();
   await expect(page.getByTestId('lg-kmp-info')).toContainText('npx -y @keymanapp/kmc build test_layout.kmn');
 });
+
+test('the phone and iPad: tap a key to change it there only, and arrange the rows (decisions.md 112)', async ({ page }) => {
+  await page.getByTestId('lg-name').fill('Test Layout');
+  const phone = page.getByTestId('lg-phone');
+  // a letter: tapped on the preview, the panel opens on it
+  await phone.locator('.pk[data-code="KeyW"]').click();
+  await expect(page.getByTestId('lg-tedit')).toContainText('W');
+  await expect(phone.locator('.pk.sel')).toHaveAttribute('data-code', 'KeyW');
+  await expect(page.getByTestId('lg-tcell-0')).toBeFocused();
+  await expect(page.getByTestId('lg-tcell-0')).toHaveAttribute('placeholder', 'ঢ');
+  await page.getByTestId('lg-tcell-0').fill('ক্ষ');
+  await page.getByTestId('lg-tcell-0').press('Enter');
+  await expect(phone.locator('.pk[data-code="KeyW"]')).toHaveText('ক্ষ');
+  // the computer keeps its own
+  await expect(page.locator('.lk[data-code="KeyW"] .m')).toHaveText('ঢ');
+  // its place: right, then down a row, then off the phone, then back in
+  await expect(page.getByTestId('lg-place')).toHaveText('সারি ২, ঘর ২');
+  await page.getByTestId('lg-move-right').click();
+  await expect(page.getByTestId('lg-place')).toHaveText('সারি ২, ঘর ৩');
+  await expect(phone.locator('.pr').nth(1).locator('.pk').nth(2)).toHaveText('ক্ষ');
+  await page.getByTestId('lg-move-down').click();
+  await expect(page.getByTestId('lg-row-counts')).toContainText('১০ · ৯ · ১০ · ৭');
+  await page.getByTestId('lg-move-out').click();
+  await expect(page.getByTestId('lg-place')).toHaveText('ফোনের সারিতে নেই।');
+  await expect(phone.locator('.pk[data-code="KeyW"]')).toHaveCount(0);
+  await page.getByTestId('lg-move-row').selectOption('3');
+  await page.getByTestId('lg-move-in').click();
+  await expect(phone.locator('.pr').nth(3).locator('.pk').nth(-2)).toHaveText('ক্ষ'); // before ⌫
+  // kept after a reload, then the rows back as ProNotes'
+  await page.reload();
+  await page.locator('.lk[data-code="KeyW"]').click();
+  await expect(page.getByTestId('lg-tcell-0')).toHaveValue('ক্ষ');
+  await page.getByTestId('lg-rows-reset').click();
+  await expect(page.getByTestId('lg-row-counts')).toContainText('১০ · ১০ · ৯ · ৭');
+  // a sign: tapped, its cell is chosen
+  await page.getByTestId('lg-page-numeric').click();
+  const sign = phone.locator('.pk[data-cell="1-6"]');
+  await expect(sign).toHaveText('৳');
+  await sign.click();
+  await expect(page.getByTestId('lg-sign-1-6')).toBeFocused();
+  // and it all goes into the .kmp: the phone's own key
+  const kmp = await grab(page, 'lg-out-kmp');
+  const zip = await JSZip.loadAsync(kmp.buf);
+  expect(await zip.file('test_layout.js')!.async('string')).toContain('"id":"U_0995_09CD_09B7","text":"ক্ষ"');
+});

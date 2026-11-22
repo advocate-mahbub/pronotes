@@ -53,3 +53,15 @@
 .sgrid { display: grid; gap: 5px; }
 .sgrid .sr { display: flex; gap: 5px; flex-wrap: wrap; }
 .sgrid input { width: 44px; min-height: 40px; text-align: center; font-size: 18px; padding: 0; }
+/* the phone preview: keys to tap, the chosen one ringed; the panel for one key (decisions.md 112) */
+.phone .pk.tap { cursor: pointer; }
+.phone .pk.tap:hover { background: #5a5b5f; }
+.phone .pk.sel { outline: 2px solid #c8a45d; outline-offset: -2px; }
+.sgrid input.sel { outline: 2px solid #c8a45d; }
+.tedit { display: grid; gap: 8px; border-top: 1px solid var(--line, #8884); padding-top: 10px; }
+.tedit h3 { font-size: 15px; margin: 0; }
+.tedit .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.tedit .cell { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.tedit .cell input { font-size: 20px; }
+.tedit .cell input::placeholder { color: var(--muted); opacity: .7; }
+.tedit .cell input { width: 100%; min-width: 0; box-sizing: border-box; }
