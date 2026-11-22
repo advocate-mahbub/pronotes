@@ -55,6 +55,27 @@ test('out as Avro, OpenBangla and Keyman; what comes out reads back', async ({ p
   expect(await zip.file('README.txt')!.async('string')).toContain('npx -y @keymanapp/kmc build test_layout.kmn');
 });
 
+test('split for the iPad: the ProNotes Split template, the gap on the page, and in the Keyman zip (decisions.md 108)', async ({ page }) => {
+  await expect(page.getByTestId('lg-split-anna')).toBeDisabled();
+  await page.getByTestId('lg-template').selectOption('pronotes-split');
+  await expect(page.getByTestId('lg-split')).toBeChecked();
+  await expect(page.getByTestId('lg-split-anna')).toBeChecked();
+  await expect(page.locator('.kbd.split .gap.anna').first()).toContainText('৴');
+  // the cut: 6 on the left, the gap, 7 on the right
+  const row = page.locator('.kbd .r0');
+  const kids = await row.evaluate((r) => [...r.children].map((c) => (c as HTMLElement).dataset.code ?? c.className));
+  expect(kids.slice(6, 9)).toEqual(['Digit6', 'gap anna', 'Digit7']);
+  const km = await grab(page, 'lg-out-keyman');
+  const zip = await JSZip.loadAsync(km.buf);
+  const touch = JSON.parse(await zip.file(/\.keyman-touch-layout$/)[0].async('string'));
+  expect(JSON.stringify(touch.tablet)).toContain('U_09F4');
+  expect(JSON.stringify(touch.phone)).not.toContain('U_09F4');
+  expect(await zip.file('README.txt')!.async('string')).toContain('Keyman 15');
+  // gap without signs
+  await page.getByTestId('lg-split-anna').uncheck();
+  await expect(page.locator('.kbd.split .gap').first()).toBeEmpty();
+});
+
 test('templates and files start new drafts; a draft can go', async ({ page }) => {
   await page.getByTestId('lg-template').selectOption('national');
   await expect(page.getByTestId('lg-draft').locator('option')).toHaveCount(2);

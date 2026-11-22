@@ -9,7 +9,8 @@
  *    installs on Windows, Mac, Linux, Android, iPhone and iPad; a browser cannot run it.
  */
 import type { LayoutMap } from './layouts';
-import { US } from './keys';
+import { US, splitRow } from './keys';
+import { ANNA_SIGNS } from './layouts';
 
 /** The keys a layout may fill, in keyboard order. */
 export const LAYOUT_KEYS = Object.keys(US);
@@ -113,7 +114,7 @@ export function writeKeymanSource(map: LayoutMap, meta: LayoutMeta, id = keymanI
   const year = new Date().getFullYear();
   const lines = [
     'c Made with the ProNotes Custom Layout Generator (apps.mahbuburrahman.bd/layout/)',
-    "store(&VERSION) '10.0'",
+    "store(&VERSION) '15.0'", // 15: touch keys that type several characters (U_xxxx_yyyy)
     `store(&NAME) ${q(meta.name)}`,
     `store(&COPYRIGHT) ${q('© ' + year + ' ' + (meta.developer || meta.name))}`,
     `store(&KEYBOARDVERSION) ${q(meta.version || '1.0')}`,
@@ -137,8 +138,18 @@ export function writeKeymanSource(map: LayoutMap, meta: LayoutMeta, id = keymanI
 }
 
 type TouchKey = { id: string; text: string; sp?: number; width?: number; nextlayer?: string };
+/**
+ * The iPad's split keyboard, as ProNotes draws its own (decisions.md 89, 108): each row cut where the right hand
+ * starts (7, Y, H, B), a gap between the halves, and in the gap, if wanted, the anna-ganda signs ProNotes puts there
+ * (1–4, 5–8, 9–12, 13–16 annas, then ৻ ৹). The phone keeps the whole keyboard.
+ */
+export interface TouchOptions { split?: boolean; anna?: boolean }
+export const SPLIT_ANNA: string[][] = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]].map((r) => r.map((n) => ANNA_SIGNS[n])).concat([['\u09FB', '\u09F9']]);
+/** A touch key that types its own text: Keyman's U_xxxx id (several characters: U_xxxx_yyyy). */
+const textKey = (s: string): TouchKey => ({ id: 'U_' + [...s].map((c) => c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join('_'), text: s });
+
 /** Phone and tablet: the number row, the three letter rows (with the keys beside them), then the bottom row. */
-export function writeKeymanTouchLayout(map: LayoutMap): string {
+export function writeKeymanTouchLayout(map: LayoutMap, o: TouchOptions = {}): string {
   const rows = [
     ['Backquote', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'],
     ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'BracketLeft', 'BracketRight', 'Backslash'],
@@ -168,7 +179,32 @@ export function writeKeymanTouchLayout(map: LayoutMap): string {
     };
   };
   const platform = { font: 'Tahoma', layer: [0, 1, 2, 3].map(layer) };
-  return JSON.stringify({ tablet: platform, phone: platform }, null, 2) + '\n';
+  if (!o.split) return JSON.stringify({ tablet: platform, phone: platform }, null, 2) + '\n';
+  // the iPad: each row in two, the gap between (blank, or the anna-ganda signs)
+  let gapN = 0;
+  const gap = (ri: number): TouchKey[] => (o.anna ? SPLIT_ANNA[ri].map(textKey) : [{ id: 'T_GAP' + gapN++, text: '', sp: 10, width: 400 }]);
+  const tablet = {
+    font: 'Tahoma',
+    layer: platform.layer.map((L) => ({
+      id: L.id,
+      row: L.row.map((r, ri) => {
+        const keys = r.key as TouchKey[];
+        if (ri === 4) {
+          // bottom: AltGr · menu · space | gap | space · enter — a space under each thumb
+          const [alt, menu, space, enter] = keys;
+          return { id: r.id, key: [alt, menu, { ...space, width: 360 }, ...gap(4), { id: 'U_0020', text: '', width: 360 }, enter] };
+        }
+        // the coded keys of this row, cut as ProNotes cuts them; Shift and ⌫ stay at the ends
+        const head = keys[0]?.id === 'K_SHIFT' ? [keys[0]] : [];
+        const tail = keys[keys.length - 1]?.id === 'K_BKSP' ? [keys[keys.length - 1]] : [];
+        const mid = keys.slice(head.length, keys.length - tail.length);
+        const codes = rows[ri];
+        const [left] = splitRow(codes, false);
+        return { id: r.id, key: [...head, ...mid.slice(0, left.length), ...gap(ri), ...mid.slice(left.length), ...tail] };
+      }),
+    })),
+  };
+  return JSON.stringify({ tablet, phone: platform }, null, 2) + '\n';
 }
 
 export function writeKeymanPackage(meta: LayoutMeta, id = keymanId(meta.name)): string {
