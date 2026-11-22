@@ -133,6 +133,12 @@ test('English: the page itself has no Bangla (the keys show the layout\'s own le
   expect(text.join(' ').match(/[ঀ-৿]+/g)).toBeNull();
 });
 
+test('the language toggle beside the title (decisions.md 110)', async ({ page }) => {
+  await page.getByTestId('lang-toggle').click();
+  await expect(page.locator('h1')).toHaveText('Layout maker');
+  await expect(page.getByTestId('lang-toggle')).toHaveText('বাংলা');
+});
+
 test('▦ → লেআউট বানান opens the maker in a new tab', async ({ page }) => {
   await page.goto('./');
   await page.getByTestId('craft-toggle').click();

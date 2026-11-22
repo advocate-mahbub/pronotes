@@ -11,9 +11,9 @@ import {
   writeKeymanSource, writeKeymanTouchLayout, writeKeymanPackage, type LayoutMap, type LayoutMeta, type TouchOptions, type PhonePages,
 } from '../../src/bornona-engine';
 import { readLayoutFile } from '../../src/app/layout-files';
+import { currentLang, langButton } from '../law/lang';
 
-const params = new URLSearchParams(location.search);
-const en = params.get('lang') === 'en';
+const en = currentLang() === 'en';
 const T = (bn: string, eng: string) => (en ? eng : bn);
 document.documentElement.lang = en ? 'en' : 'bn';
 document.title = T('লেআউট বানান — ProNotes', 'Layout maker — ProNotes');
@@ -84,7 +84,7 @@ function say(text: string, warn = false) { sayEl.textContent = text; sayEl.class
 
 function draw() {
   root.replaceChildren(
-    h('h1', {}, T('লেআউট বানান', 'Layout maker')),
+    h('div', { class: 'lg-head' }, h('h1', {}, T('লেআউট বানান', 'Layout maker')), langButton()),
     h('p', { class: 'lead' }, T('যেকোনো কী-তে, চার লেয়ারের যেকোনোটায়, কী বসবে ঠিক করুন; তারপর Avro, OpenBangla বা Keyman ফাইল নিন — কম্পিউটার, Mac, ফোন, iPad সবখানে চলবে। কাজ এই ব্রাউজারেই থাকে, কোথাও পাঠানো হয় না।',
       'Set what any key types on any of its four layers, then take it out as an Avro, OpenBangla or Keyman file, for computers, Macs, phones and iPads. Your work stays in this browser; nothing is sent anywhere.')),
     drawStart(), drawMeta(), drawKeys(), drawEdit(), drawTouch(), drawExport(), sayEl,

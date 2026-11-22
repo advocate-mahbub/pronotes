@@ -81,15 +81,33 @@ test('English: no Bangla letters on any tab', async ({ page }) => {
   for (const tab of ['quran', 'bd', 'hindu', 'christian']) {
     await page.goto(APPS + `/inheritance/?tab=${tab}&lang=en`);
     await expect(page.getByTestId('inh-result')).toBeVisible();
-    const text = await page.locator('body').innerText();
+    // the toggle names the other language in its own script ("বাংলা"), like a font sample
+    const text = await page.locator('body').evaluate((b) => { const c = b.cloneNode(true) as HTMLElement; c.querySelector('.lang-toggle')?.remove(); return c.innerText; });
     expect(text.match(/[ঀ-৿]+/g), tab).toBeNull();
   }
 });
 
-test('▦ → উত্তরাধিকার opens the calculator in a new tab', async ({ page }) => {
-  await page.goto('./');
-  await page.getByTestId('craft-toggle').click();
-  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('craft-inheritance').click()]);
-  await expect(tab).toHaveURL(/localhost:4174\/inheritance\/\?lang=bn/);
-  await expect(tab.getByTestId('law-tab-quran')).toBeVisible();
+test('one toggle in the bar: English ⇄ বাংলা, the form kept, the choice kept across tabs (decisions.md 110)', async ({ page }) => {
+  await page.goto(APPS + '/inheritance/?tab=quran');
+  const toggle = page.getByTestId('lang-toggle');
+  await expect(toggle).toHaveText('English');
+  await set(page, 'son', 1);
+  await set(page, 'daughter', 1);
+  await toggle.click();
+  await expect(page).toHaveURL(/lang=en/);
+  await expect(page.getByTestId('lang-toggle')).toHaveText('বাংলা');
+  await expect(page.getByTestId('law-tab-quran')).toHaveText('Islamic (fiqh)');
+  await expect(page.getByTestId('inh-son')).toHaveValue('1');
+  await expect(page.getByTestId('inh-total')).toContainText('✓');
+  // another tab, then the page opened afresh without ?lang: still English
+  await page.getByTestId('law-tab-hindu').click();
+  await expect(page.getByTestId('law-tab-hindu')).toHaveText('Hindu');
+  await page.goto(APPS + '/hissa/');
+  await expect(page.getByTestId('law-tab-hissa')).toHaveText('Hissa');
+  await page.getByTestId('lang-toggle').click();
+  await expect(page.getByTestId('law-tab-hissa')).toHaveText('হিস্সা ভাগ');
+  // the toggle stays at the bar's right end on a phone, the tabs scrolling under it
+  await page.setViewportSize({ width: 390, height: 800 });
+  const b = (await page.getByTestId('lang-toggle').boundingBox())!;
+  expect(b.x + b.width).toBeGreaterThan(370);
 });
