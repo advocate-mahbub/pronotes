@@ -254,6 +254,8 @@ export const EN: Record<string, string> = {
   "Oxford ডিকশনারির ডেটাও রাখুন": "Keep the Oxford dictionary data too",
   "আমদানি করা Oxford আইনের ডেটা বড়, আর অন্যকে দেওয়ার জিনিস নয় — তাই ডিফল্টে ব্যাকআপে যায় না; দরকার হলে Drive-এ রাখা ZIP থেকে আবার আনা যায়। আপনার নিজের শব্দ, বাংলা অর্থ আর সম্পর্ক সবসময় ব্যাকআপে যায়। Drive-এর ব্যাকআপেও একই নিয়ম।": "The imported Oxford law data is big, and not yours to pass on — so by default it does not go into backups; if needed, bring it in again from the ZIP in your Drive. Your own words, Bangla meanings and links always go into backups. Drive backups follow the same rule.",
   "ডিকশনারি": "Dictionary",
+  "লেআউট বানান": "Layout maker",
+  "নিজের কিবোর্ড লেআউট সাজান, Avro, OpenBangla বা Keyman ফাইল নিন — নতুন ট্যাবে": "Arrange your own keyboard layout and take it out as an Avro, OpenBangla or Keyman file, in a new tab",
   "বোতামে হালকা কাঁপুনি (haptic)": "Light tap feel on keys (haptic)",
   "বোতামের শব্দ": "Key sound",
   "প্রতিটা বোতাম চাপলে ফোন হালকা কাঁপে। Android-এ সরাসরি চলে। iPhone-এর Safari ওয়েব অ্যাপকে কাঁপানোর সুযোগ দেয় না; iOS 18 থেকে একটা কৌশলে হালকা “টিক” পাওয়া যায়, পুরোনো iOS-এ কিছু হয় না, আর Apple কৌশলটা যেকোনো সময় বন্ধ করতে পারে। শুধু এই ডিভাইসে।": "The phone gives a light tap with each key. Android supports it directly. iPhone Safari does not let web apps vibrate; from iOS 18 a workaround gives a light tick, older iOS does nothing, and Apple may stop the workaround at any time. This device only.",

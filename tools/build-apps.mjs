@@ -16,7 +16,7 @@ const out = path.join(here, '..', 'dist-apps');
 const quiet = { logLevel: 'warn', configFile: false };
 
 // one page per app: the launcher at /, the inheritance calculator at /inheritance/, the hissa split at /hissa/
-const pages = { main: 'index.html', inheritance: 'inheritance/index.html', hissa: 'hissa/index.html', craft: 'craft/index.html' };
+const pages = { main: 'index.html', inheritance: 'inheritance/index.html', hissa: 'hissa/index.html', craft: 'craft/index.html', layout: 'layout/index.html' };
 const input = Object.fromEntries(Object.entries(pages).map(([k, f]) => [k, path.join(site, f)]));
 await build({ ...quiet, root: site, base: '/', publicDir: path.join(site, 'public'), build: { outDir: out, emptyOutDir: true, rolldownOptions: { input } } });
 for (const name of ['sw', 'bridge']) {
