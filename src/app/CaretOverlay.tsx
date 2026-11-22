@@ -42,8 +42,12 @@ export function CaretOverlay({ editor, active }: { editor: Editor; active: boole
 
   const measure = useCallback(() => {
     const { view, state } = editor;
-    // while the drop is held the page may have lost focus to the finger (iOS): keep drawing until it lifts
-    if (!active || (!view.hasFocus() && !dragging.current) || !state.selection.empty) return setBox(null);
+    // while the drop is held the page may have lost focus to the finger (iOS): keep drawing until it lifts. With the
+    // on-screen keyboard, the page is where it types even before a touch, so the caret shows from the start, as on
+    // an iPhone (decisions.md 106) — unless another box (search, a setting) has the typing
+    const a = document.activeElement as HTMLElement | null;
+    const elsewhere = !!a && !view.dom.contains(a) && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable);
+    if (!active || (!view.hasFocus() && !dragging.current && !tracking.current && elsewhere) || !state.selection.empty) return setBox(null);
     try {
       const c = view.coordsAtPos(state.selection.head);
       const h = Math.max(12, c.bottom - c.top);
@@ -83,6 +87,7 @@ export function CaretOverlay({ editor, active }: { editor: Editor; active: boole
       measure();
     };
     window.addEventListener(KB_TRACK_EVENT, onTrack);
+    window.addEventListener('focusin', onSel);
     window.addEventListener('scroll', onSel, true);
     window.addEventListener('resize', onSel);
     return () => {
@@ -92,6 +97,7 @@ export function CaretOverlay({ editor, active }: { editor: Editor; active: boole
       editor.off('blur', onSel);
       dom.removeEventListener('pointerup', onTap);
       window.removeEventListener(KB_TRACK_EVENT, onTrack);
+      window.removeEventListener('focusin', onSel);
       window.removeEventListener('scroll', onSel, true);
       window.removeEventListener('resize', onSel);
       clearTimeout(dropTimer.current);

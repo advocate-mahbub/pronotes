@@ -548,6 +548,8 @@ const FONT_ACCEPT = '.ttf,.otf,.woff,.woff2,.ttc,.otc,.eot,.fon,.pfb,.pfa,font/*
 
 export function Settings(p: Props) {
   const [splitAnna, setSplitAnna] = useState<boolean>(() => load('kb.splitAnna', false));
+  const [haptic, setHaptic] = useState<boolean>(() => load('device.haptic', false));
+  const [click, setClick] = useState<boolean>(() => load('device.keyClick', false));
   // a phone (narrow screen): no hardware keyboard shortcuts to choose
   const isPhone = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
   const [loupe, setLoupe] = useState<boolean>(() => load('kb.loupe', true));
@@ -665,6 +667,10 @@ export function Settings(p: Props) {
             <FontSample font={p.appFonts.kbEn || p.appFonts.en || 'device'} kind="en" className="kb-font-sample" testid="kb-font-en-sample" />
             <Check testid="kb-split-anna" checked={splitAnna} onChange={(v) => { setSplitAnna(v); save('kb.splitAnna', v); }} label={t('স্প্লিট কিবোর্ডের মাঝে আনা-গণ্ডা')}
               info="কিবোর্ড দুই ভাগ (Split) করলে মাঝের ফাঁকা জায়গায় আনা-গণ্ডার চিহ্ন (৴ ৵ ৶ … ১৲, ৻, ৹) থাকবে, ১২৩ না খুলেই লেখা যাবে।" />
+            <Check testid="kb-haptic" checked={haptic} onChange={(v) => { setHaptic(v); save('device.haptic', v); }} label={t('বোতামে হালকা কাঁপুনি (haptic)')}
+              info="প্রতিটা বোতাম চাপলে ফোন হালকা কাঁপে। Android-এ সরাসরি চলে। iPhone-এর Safari ওয়েব অ্যাপকে কাঁপানোর সুযোগ দেয় না; iOS 18 থেকে একটা কৌশলে হালকা “টিক” পাওয়া যায়, পুরোনো iOS-এ কিছু হয় না, আর Apple কৌশলটা যেকোনো সময় বন্ধ করতে পারে। শুধু এই ডিভাইসে।" />
+            <Check testid="kb-click" checked={click} onChange={(v) => { setClick(v); save('device.keyClick', v); }} label={t('বোতামের শব্দ')}
+              info="প্রতিটা বোতাম চাপলে ছোট একটা ক্লিক শব্দ। ফোন সাইলেন্টে থাকলে বাজবে কি না, সেটা iOS ঠিক করে। শুধু এই ডিভাইসে।" />
             <KbLookFields />
           </Group>
           <Group title={t('শর্টকাট key')} fold={{ id: 'kb-shortcuts' }} info="iPad-এ Ctrl+Space অনেক সময় iPad নিজেই ভাষা বদলাতে নিয়ে নেয়; তখন F12 বা Ctrl+M বেছে নিন। ফিজিক্যাল কিবোর্ডেই কাজ করে; অন-স্ক্রিন কিবোর্ডে EN/বাং বাটন আছে।">

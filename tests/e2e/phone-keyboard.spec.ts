@@ -22,22 +22,22 @@ test('phone keyboard: laid out like the iPhone (decisions.md 76) — two ⌫, tw
   expect(await codes(2)).toEqual(['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL']); // nine, as on iPhone
   expect((await codes(3))).toEqual(['#Shift', 'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', '#Back']); // ⌫ where iOS has it
   expect(await codes(4)).toEqual(['#Sym', '#Space', '#Enter']); // ১২৩ · space · ↵, exactly iPhone
-  // 🌐 in the strip under the keys; ⌄ in its middle
+  // 🌐 in the strip under the keys; no ⌄ on a phone (decisions.md 106)
   await expect(page.getByTestId('kb-strip').locator('[data-code="#Globe"]')).toHaveCount(1);
-  await expect(page.getByTestId('kb-strip').getByTestId('kb-hide')).toHaveCount(1);
+  await expect(page.getByTestId('kb-strip').getByTestId('kb-hide')).toHaveCount(0);
   // one character per key: no Shift character in the corner
   await expect(key(page, 'KeyK').locator('.s')).toHaveCount(0);
   // ১২৩: the marks
   await expect(key(page, '#Sym')).toHaveText('১২৩');
   await press(page, '#Sym');
-  for (const k of ['Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period', 'Slash', 'Txt:~']) await expect(key(page, k)).toHaveCount(1);
+  for (const k of ['Txt:-', 'Txt:/', 'Txt::', 'Txt:;', 'Txt:(', 'Txt:)', 'Txt:৳', 'Txt:@', 'Txt:.', 'Txt:,', 'Txt:?']) await expect(key(page, k)).toHaveCount(1);
   await expect(key(page, '#Sym')).toHaveText('অআ');
   // several marks in a row, then space brings the letters back (as on iOS)
-  await press(page, 'Slash');
-  await press(page, 'Minus');
-  await expect(key(page, 'Slash')).toHaveCount(1);
+  await press(page, 'Txt:/');
+  await press(page, 'Txt:-');
+  await expect(key(page, 'Txt:/')).toHaveCount(1);
   await press(page, '#Space');
-  await expect(key(page, 'Slash')).toHaveCount(0);
+  await expect(key(page, 'Txt:/')).toHaveCount(0);
   await expect(page.getByTestId('editor')).toContainText('/-');
 
   // edge to edge: the page and the keyboard touch both sides of the screen

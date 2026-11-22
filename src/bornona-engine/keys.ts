@@ -33,7 +33,6 @@ export const ROWS: string[][] = [
  * layer behind #Sym (they type punctuation in every built-in layout, Bangla included), so the letters get
  * wider keys. #Sym sits bottom-left next to the language key, where iOS keeps "123".
  */
-const NUMBERS = ['Backquote', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
 /**
  * The phone keyboard, exactly the iPhone's (decisions.md 79): the bottom row is ১২৩ · space · return
  * (১২৩ opens the marks; held, it offers 123 | ১২৩ | ৴৵৶; return held offers line break · Tab · new
@@ -50,8 +49,8 @@ export const PHONE_ROWS: string[][] = [
 ];
 /**
  * The marks (১২৩): same height as the letters, so nothing jumps when it opens. Its number row types the
- * AltGr character of each key (the anna-ganda signs in the ProNotes layout), and ৸ and ১৲ (AltGr of - and =)
- * sit next to - = [ ]. "Alt+" codes = that key's AltGr character; ~ \ | are here too.
+ * AltGr character of each key (the anna-ganda signs in the ProNotes layout); the iPhone's 123 signs under it,
+ * with ৻ (AltGr of `) in the place of & (decisions.md 106). "Alt+" codes = that key's AltGr character.
  */
 /**
  * The owner's ticks and boxes (decisions.md 97): ☑ with the text-style selector U+FE0E, so an iPhone draws it
@@ -59,11 +58,25 @@ export const PHONE_ROWS: string[][] = [
  */
 export const BALLOT_CHECK = '\u2611\uFE0E';
 export const PHONE_SYMBOL_ROWS: string[][] = [
-  NUMBERS.map((c) => 'Alt+' + c),
-  // decisions.md 102: pairs share a key, Shift giving the other one (✓/✗, ×/÷, ☐/☒, ☑︎/🗹, →/←, ⇄/⇆, ⇥/⇤, ›/‹, ⌄/⌃)
-  ['Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Alt+Minus', 'Alt+Equal', 'Txt:✓', 'Txt:⇥', 'Txt:×', 'Txt:›'],
-  ['Semicolon', 'Quote', 'Txt:~', 'Txt:\\', 'Txt:|', 'Txt:±', 'Txt:≠', 'Txt:→', 'Txt:⇄', 'Txt:৳', 'Txt:…'],
-  ['#Shift', 'Comma', 'Period', 'Slash', 'Txt:☐', `Txt:${BALLOT_CHECK}`, 'Txt:⌄', '#Back'],
+  ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].map((c) => 'Alt+' + c),
+  ['Txt:-', 'Txt:/', 'Txt::', 'Txt:;', 'Txt:(', 'Txt:)', 'Txt:৳', 'Alt+Backquote', 'Txt:@', 'Txt:"'],
+  ['#More', 'Txt:.', 'Txt:,', 'Txt:?', 'Txt:!', "Txt:'", '#Back'],
+  BOTTOM,
+];
+/**
+ * The phone's marks, the iPhone's way (decisions.md 106): ১২৩ above, its #+= page here (#More), and the owner's own
+ * signs on a third page (#More held). Ten, ten and seven keys, like the iPhone; no Shift on these pages.
+ */
+export const PHONE_SYMBOL2_ROWS: string[][] = [
+  ['Txt:[', 'Txt:]', 'Txt:{', 'Txt:}', 'Txt:#', 'Txt:%', 'Txt:^', 'Txt:*', 'Txt:+', 'Txt:='],
+  ['Txt:_', 'Txt:\\', 'Txt:|', 'Txt:~', 'Txt:<', 'Txt:>', 'Txt:×', 'Txt:÷', 'Txt:±', 'Txt:•'],
+  ['#More', 'Txt:.', 'Txt:,', 'Txt:?', 'Txt:!', "Txt:'", '#Back'],
+  BOTTOM,
+];
+export const PHONE_MARK_ROWS: string[][] = [
+  ['Txt:✓', 'Txt:✗', 'Txt:☐', `Txt:${BALLOT_CHECK}`, 'Txt:☒', 'Txt:&', 'Txt:→', 'Txt:←', 'Txt:⇄', 'Txt:⇆'],
+  ['Txt:⇥', 'Txt:⇤', 'Txt:›', 'Txt:‹', 'Txt:⌄', 'Txt:⌃', 'Txt:…', 'Txt:—', 'Txt:–', 'Txt:≠'],
+  ['#More', 'Alt+Minus', 'Alt+Equal', 'Txt:≈', 'Txt:∓', 'Txt:°', '#Back'],
   BOTTOM,
 ];
 /** The keypads, chosen from a long-press of #+= (or the iPad's #Pad key). */

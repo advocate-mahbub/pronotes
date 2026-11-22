@@ -8,6 +8,7 @@ const key = (p: Page, code: string) => p.locator(`[data-testid=osk] [data-code="
 const text = async (p: Page) => (await p.getByTestId('editor').locator('p').first().innerText()).replace(/\n$/, '');
 const center = async (p: Page, code: string) => { const b = (await key(p, code).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 const tap = async (p: Page, code: string) => { const c = await center(p, code); await p.mouse.move(c.x, c.y); await p.mouse.down(); await p.mouse.up(); };
+const hold = async (p: Page, code: string) => { const c = await center(p, code); await p.mouse.move(c.x, c.y); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up(); };
 /** Finger down on a key, moved by (dx, dy) in steps, then (after `hold` ms) lifted. */
 const drag = async (p: Page, code: string, dx: number, dy: number, hold = 0, wait = 0) => {
   const c = await center(p, code);
@@ -94,8 +95,9 @@ test.describe('phone', () => {
     await page.mouse.up();
     expect(await text(page)).toBe('৷৴');
     await expect(key(page, 'KeyK')).toBeVisible(); // letters again
-    // a plain tap on ১২৩: the layer stays open; 16 annas and ৸ beside - = [ ]
+    // a plain tap on ১২৩: the layer stays open; 16 annas and ৸ on the third page (#+= held, decisions.md 106)
     await tap(page, '#Sym');
+    await hold(page, '#More');
     await tap(page, 'Alt+Equal');
     await tap(page, 'Alt+Minus');
     expect(await text(page)).toBe('৷৴১৲৸');
