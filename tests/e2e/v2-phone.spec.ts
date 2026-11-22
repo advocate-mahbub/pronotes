@@ -1,3 +1,4 @@
+import { swipeDown } from './kb-swipe';
 import { test, expect, devices } from '@playwright/test';
 
 const iphone = devices['iPhone 13'];
@@ -25,13 +26,13 @@ test('phone: reflowing page, short language toggle, keyboard down and up, layout
   await expect(page.getByTestId('osk')).toHaveCount(0);
   await page.getByTestId('kb-toggle').tap();
   await expect(page.getByTestId('osk')).toBeVisible();
-  await page.getByTestId('kb-hide').tap();
+  await swipeDown(page);
   await expect(page.getByTestId('osk')).toHaveCount(0);
   await expect(page.getByTestId('voice-bar')).toHaveCount(0); // the tap did not fall through to the mic
   await page.getByTestId('kb-show').tap();
   await expect(page.getByTestId('osk')).toBeVisible();
   // tapping the page also brings it back
-  await page.getByTestId('kb-hide').tap();
+  await swipeDown(page);
   await ed.tap();
   await expect(page.getByTestId('osk')).toBeVisible();
 

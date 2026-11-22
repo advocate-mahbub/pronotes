@@ -1,11 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
-import { ANNA_ALT, ANNA_PAD_ROWS, ANNA_SIGNS, NUMPAD_ROWS, SPLIT_NUM_ROWS, PADS, PHONE_ROWS, PHONE_SYMBOL_ROWS, ROWS, US, charFor, hasAltBeyondAnna, hasAltLayer, splitRow, type LayoutMap, type Pad } from '../bornona-engine';
+import { ANNA_ALT, ANNA_PAD_ROWS, ANNA_SIGNS, NUMPAD_ROWS, SPLIT_NUM_ROWS, PADS, PHONE_ROWS, PHONE_SYMBOL_ROWS, PHONE_SYMBOL2_ROWS, PHONE_MARK_ROWS, ROWS, US, charFor, hasAltBeyondAnna, hasAltLayer, splitRow, type LayoutMap, type Pad } from '../bornona-engine';
 import { typeText, deleteBackward, textBeforeCaret, typeRulesKey, findFraction, plainFraction, FRACTION_SLASH, type BornonaConfig } from '../editor';
 import { load, save } from './prefs';
 import { num, useT } from '../i18n';
 import { activeBornonaBox, backspaceBox, typeIntoBox, typeKeyIntoBox } from './bornona-input';
+import { keyHaptic, keySound } from './kb-feedback';
 import { DOUBLE_SPACE, FLICK, LONG, MOVE, STEP_X, STEP_Y, doubleSpaceDari, keyAlternatives, wordDeleteCount, type Hand } from './kb-gestures';
 
 const ZW: Record<string, string> = { [String.fromCharCode(0x200c)]: 'ZWNJ', [String.fromCharCode(0x200d)]: 'ZWJ' };
@@ -44,6 +45,8 @@ interface Props {
   onHide?: () => void;
   /** Phone layout: punctuation on a second layer (#Sym), wider letter keys. */
   compact?: boolean;
+  /** the ⌄ key; a phone has none, as on the iPhone (decisions.md 106): a swipe down on the strip puts the keyboard down */
+  hideKey?: boolean;
   /** Phones: one-handed keyboard (from the language key's menu). */
   hand?: Hand;
   setHand?: (h: Hand) => void;
@@ -116,16 +119,6 @@ export const GLOBE_ICON = (
  * 🌐 with the writing language in its middle (decisions.md 100): a small, faint b (বাংলা) or e (English). The letter's
  * outline is drawn in the key's own colour first, so the globe's lines do not run through it.
  */
-/**
- * A marks-layer key's other sign, with Shift (decisions.md 100, 102): the pair's opposite, and in the old gaps the
- * signs a legal draft needs (§ ¶ — – № • ° ≈ ∓).
- */
-const TXT_SHIFT: Record<string, string> = {
-  '✓': '✗', '×': '÷', '☐': '☒', '\u2611\uFE0E': '\u{1F5F9}', '→': '←', '⇄': '⇆', '⇥': '⇤', '›': '‹', '⌄': '⌃',
-  '~': '≈', '\\': '§', '|': '¶', '±': '∓', '≠': '°', '৳': '№', '…': '•',
-};
-/** The marks layer's two Alt keys (৸ ১৲ in Bangla) gave _ + again with Shift: now the dashes. */
-const SYM_ALT_SHIFT: Record<string, string> = { 'Alt+Minus': '—', 'Alt+Equal': '–' };
 export const globeIcon = (bangla: boolean) => (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
     <circle cx="12" cy="12" r="9.25" /><ellipse cx="12" cy="12" rx="4.1" ry="9.25" /><path d="M12 2.75v18.5M2.75 12h18.5M4.4 7.1c2.1 1 4.7 1.5 7.6 1.5s5.5-.5 7.6-1.5M4.4 16.9c2.1-1 4.7-1.5 7.6-1.5s5.5.5 7.6 1.5" />
@@ -171,7 +164,7 @@ interface Touch {
  * left = the word; two spaces = "। "; slide from #+= to a mark and lift = that mark, back to letters;
  * ⇧ twice = Shift lock; long-press the language key = one-handed (phones) or floating (iPad).
  */
-export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, onToggleLanguage, onWordDone, flash, onHide, compact, hand, setHand, split, menuItems, live, mic, voicing, gap, annaGap }: Props) {
+export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, onToggleLanguage, onWordDone, flash, onHide, hideKey = true, compact, hand, setHand, split, menuItems, live, mic, voicing, gap, annaGap }: Props) {
   const { t } = useT();
   const edge = useContext(KbEdgeContext) ?? (hand === 'right' ? 'right' : hand === 'left' ? 'left' : null);
   // 🌐 held: English / বাংলা and the keyboard's positions; the finger slides to one and lifts, or taps one
@@ -179,7 +172,10 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
   const [shift, setShift] = useState(0); // 0 off, 1 next key, 2 locked
   const [alt, setAlt] = useState(false);
   // phones: the punctuation layer is open (stays open for several marks, closes on space or enter, like iOS)
-  const [sym, setSym] = useState(false);
+  const [sym, setSym0] = useState(false);
+  // which of the phone's mark pages (decisions.md 106): 1 = ১২৩, 2 = #+=, 3 = the owner's signs (#More held)
+  const [symPage, setSymPage] = useState<1 | 2 | 3>(1);
+  const setSym = (v: boolean | ((v: boolean) => boolean)) => { setSym0(v); setSymPage(1); };
   // a keypad (123, ১২৩, ৴৵৶): stays open for several numbers and signs, until অআ
   const [pad, setPad] = useState<Pad | null>(null);
   // the keypad the iPad's #Pad key opens with a tap: the one used last
@@ -194,9 +190,11 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
   const [tracking, setTracking0] = useState(false);
   // the caret overlay shows the loupe while the space bar moves the caret (decisions.md 76)
   const setTracking = (v: boolean) => { setTracking0(v); window.dispatchEvent(new CustomEvent(KB_TRACK_EVENT, { detail: v })); };
-  const rows = pad === 'anna' ? ANNA_PAD_ROWS : pad ? (edge === 'right' ? digitsRight(NUMPAD_ROWS) : NUMPAD_ROWS) : compact ? (sym ? PHONE_SYMBOL_ROWS : PHONE_ROWS) : ROWS;
+  const rows = pad === 'anna' ? ANNA_PAD_ROWS : pad ? (edge === 'right' ? digitsRight(NUMPAD_ROWS) : NUMPAD_ROWS) : compact ? (sym ? (symPage === 3 ? PHONE_MARK_ROWS : symPage === 2 ? PHONE_SYMBOL2_ROWS : PHONE_SYMBOL_ROWS) : PHONE_ROWS) : ROWS;
   const [phys, setPhys] = useState({ shift: false, alt: false });
   const lastShift = useRef(0);
+  // a swipe down on the strip's empty middle puts the keyboard down
+  const stripY = useRef<number | null>(null);
   const lastSpace = useRef(0);
   const repeat = useRef<{ t?: number; i?: number; n: number }>({ n: 0 });
   const touch = useRef<Touch | null>(null);
@@ -218,6 +216,15 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
     };
   }, [altKeys]);
 
+  // the marks pages have three rows over the bottom one, the letters four: their keys grow by a third, so the keyboard
+  // keeps its height and the page does not jump (decisions.md 106)
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const k = el.querySelector<HTMLElement>('.kb-row.bottom .k');
+    if (compact && sym && !pad && k) el.style.setProperty('--sym-kh', (k.offsetHeight * 4) / 3 + 'px');
+    else el.style.removeProperty('--sym-kh');
+  });
   const sh = shift > 0 || phys.shift;
   const al = alt || phys.alt;
   const stopRepeat = () => {
@@ -269,14 +276,13 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
   const charOf = (code: string, shiftOn = sh) => {
     if (code.startsWith('Np')) return pad === 'numEn' ? code[2] : String.fromCharCode(0x09e6 + Number(code[2]));
     if (code.startsWith('Anna:')) return ANNA_SIGNS[Number(code.slice(5))];
-    if (code.startsWith('Txt:')) { const x = code.slice(4); return (shiftOn && TXT_SHIFT[x]) || x; }
-    if (sym && shiftOn && SYM_ALT_SHIFT[code]) return SYM_ALT_SHIFT[code];
+    if (code.startsWith('Txt:')) return code.slice(4);
     const c = baseOf(code);
     const a = code.startsWith('Alt+') || al;
     return charFor(map, c, shiftOn, a, bangla) || (a ? charFor(map, c, shiftOn, false, bangla) : '');
   };
   const typeKey = (code: string, shiftOn = sh) => {
-    if (code.startsWith('Np') || code.startsWith('Txt:') || code.startsWith('Anna:') || (sym && shiftOn && SYM_ALT_SHIFT[code])) { type(charOf(code, shiftOn)); return; }
+    if (code.startsWith('Np') || code.startsWith('Txt:') || code.startsWith('Anna:')) { type(charOf(code, shiftOn)); return; }
     if (rulesOn() && !target) rulesKey({ code: baseOf(code), shift: shiftOn, alt: code.startsWith('Alt+') || al });
     else {
       const out = charOf(code, shiftOn);
@@ -455,6 +461,8 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
 
   const down = (e: React.PointerEvent<HTMLElement>, code: string) => {
     e.preventDefault();
+    keyHaptic();
+    keySound();
     if (menu) setMenu(false);
     const g0 = touch.current;
     if (g0) {
@@ -479,6 +487,12 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
       }
       case '#Alt':
         return setAlt((a) => !a);
+      case '#More': {
+        // ১২৩ ⇄ #+=; held: the owner's own signs (✓ ☐ → … ৸ ১৲)
+        setSymPage((p) => (p === 1 ? 2 : 1));
+        g.timer = window.setTimeout(() => { if (g.mode === 'press') setSymPage(3); }, LONG);
+        break;
+      }
       case '#Back':
       case '#BackL': {
         back();
@@ -622,7 +636,7 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
 
   const label = (code: string) =>
     ({ '#Enter': '↵', '#EnterL': '↵', '#Shift': shift === 2 ? '⇪' : '⇧', '#Shift2': shift === 2 ? '⇪' : '⇧', '#Globe': t('লেখার ভাষা বদলান'), '#Back': '⌫', '#BackL': '⌫', '#Space': compact ? '' : t('স্পেস'), '#Space2': compact ? '' : t('স্পেস'),
-      '#Pad': pad ? LETTERS_KEY[bangla ? 'bn' : 'en'] : PAD_LABEL[lastPad], '#Frac': '½', '#Live': live?.on ? '●' : '🎙', '#Dari': bangla ? '।' : '.', '#Mode': bangla ? 'EN' : 'বাং', '#Alt': 'Alt', '#Sym': sym ? LETTERS_KEY[bangla ? 'bn' : 'en'] : compact ? (bangla ? '১২৩' : '123') : '#+=' })[code];
+      '#Pad': pad ? LETTERS_KEY[bangla ? 'bn' : 'en'] : PAD_LABEL[lastPad], '#Frac': '½', '#Live': live?.on ? '●' : '🎙', '#Dari': bangla ? '।' : '.', '#Mode': bangla ? 'EN' : 'বাং', '#Alt': 'Alt', '#Sym': sym ? LETTERS_KEY[bangla ? 'bn' : 'en'] : compact ? (bangla ? '১২৩' : '123') : '#+=', '#More': symPage === 1 ? '#+=' : bangla ? '১২৩' : '123' })[code];
 
   const keyEl = (code: string) => {
     const fn = code.startsWith('#');
@@ -632,7 +646,7 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
     const hint = !fn && !compact && bangla && !al && base in ANNA_ALT && code === base ? charFor(map, base, false, true, true) : '';
     const plain = code.startsWith('Np') || code.startsWith('Txt:') || code.startsWith('Anna:');
     const cls = ['k', fn && code !== '#Dari' ? 'fn' : '', code === '#Space' && !split ? 'w6' : '', code.startsWith('#Space') && split ? 'w3' : '',
-      ['#Enter', '#EnterL', '#Shift', '#Shift2', '#Back', '#Mode', '#Sym', '#Pad'].includes(code) ? 'w15' : '', (code === '#Sym' && sym) || (code === '#Pad' && pad) ? 'on' : '',
+      ['#Enter', '#EnterL', '#Shift', '#Shift2', '#Back', '#Mode', '#Sym', '#Pad', '#More'].includes(code) ? 'w15' : '', (code === '#Sym' && sym) || (code === '#Pad' && pad) ? 'on' : '',
       ((code === '#Shift' || code === '#Shift2') && shift > 0) || (code === '#Alt' && alt) || (code === '#Live' && live?.on) ? 'on' : '', flash === code ? 'hit' : '',
       code.startsWith('Alt+') ? 'sign' : '', plain ? 'pad' : '', code === '#Live' ? 'live' : ''].filter(Boolean).join(' ');
     return (
@@ -660,7 +674,7 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
       </button>
     );
   };
-  const hideEl = onHide && (
+  const hideEl = onHide && hideKey && (
     <button type="button" tabIndex={-1} className="k fn hide" data-testid="kb-hide" aria-label={t('কিবোর্ড নামান')} title={t('কিবোর্ড নামান')}
       onPointerDown={(e) => e.preventDefault()} onClick={onHide}>
       <span className="m">⌄</span>
@@ -697,10 +711,13 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
   const rowsEl = numRowsEl || rows.map((row0, ri) => {
     const row = row0.filter((c) => shown(c, ri));
     const last = ri === rows.length - 1;
-    if (!split) return <div className="kb-row" key={ri}>{row.map(keyEl)}{last && !compact && hideEl}</div>;
+    // the bottom row keeps its React key whatever the rows above it (the marks pages have one row fewer): a key held
+    // there (১২৩ held for the keypads) must stay the same element, or its lift is lost
+    const rk = last ? 'bottom' : ri;
+    if (!split) return <div className={'kb-row' + (last ? ' bottom' : '')} key={rk}>{row.map(keyEl)}{last && !compact && hideEl}</div>;
     const [l, r] = splitRow(row, Boolean(compact));
     return (
-      <div className="kb-row split" key={ri}>
+      <div className={'kb-row split' + (last ? ' bottom' : '')} key={rk}>
         <div className="half">{l.map(keyEl)}</div>
         {annaGap && !pad && ANNA_GAP[ri] ? <div className="gap anna-gap" data-testid={'kb-anna-gap-' + ri}>{ANNA_GAP[ri].map(keyEl)}</div> : <div className="gap" aria-hidden="true" />}
         <div className="half">{r.map(keyEl)}{last && !compact && hideEl}</div>
@@ -717,7 +734,9 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
         {rowsEl}
         {compact && (
           // the strip under the keys, where iOS keeps 🌐 and 🎙 (and the space the home bar leaves)
-          <div className={'kb-strip' + (voicing ? ' voicing' : '') + (gap ? ' with-gap' : '')} data-testid="kb-strip">
+          <div className={'kb-strip' + (voicing ? ' voicing' : '') + (gap ? ' with-gap' : '')} data-testid="kb-strip"
+            onPointerDown={(e) => { stripY.current = e.target === e.currentTarget ? e.clientY : null; if (stripY.current !== null) try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* synthetic */ } }}
+            onPointerUp={(e) => { if (stripY.current !== null && e.clientY - stripY.current > 24) onHide?.(); stripY.current = null; }}>
             <span className="strip-side">{keyEl('#Globe')}{altKey && keyEl('#Alt')}{gap && hideEl}</span>
             {/* iPad split/floating (decisions.md 83): the room between 🌐 and 🎙 is for voice */}
             {gap ?? hideEl}

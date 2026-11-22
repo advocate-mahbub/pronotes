@@ -72,23 +72,29 @@ test.describe('iPhone', () => {
     await expect(page.getByTestId('osk')).toBeVisible();
   });
 
-  test('১২৩: the marks layer, pairs on one key', async ({ page }) => {
+  test('১২৩ · #+= · the owner\'s signs: three pages like the iPhone\'s (decisions.md 106)', async ({ page }) => {
     await open(page);
     await tap(page, '#Sym');
-    for (const c of ['✓', '⇥', '×', '›', '±', '≠', '→', '⇄', '৳', '…', '☐', '\u2611\uFE0E', '⌄']) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${c}"]`)).toHaveCount(1);
+    const k = (c: string) => page.locator(`[data-testid=osk] [data-code=${JSON.stringify(c)}]`);
+    for (const c of ['Txt:-', 'Txt:/', 'Txt::', 'Txt:;', 'Txt:(', 'Txt:)', 'Txt:৳', 'Alt+Backquote', 'Txt:@', 'Txt:"']) await expect(k(c)).toHaveCount(1);
+    await expect(k('#More')).toHaveText('#+=');
+    await tap(page, '#More');
+    for (const c of ['Txt:[', 'Txt:{', 'Txt:#', 'Txt:^', 'Txt:=', 'Txt:_', 'Txt:|', 'Txt:×', 'Txt:÷', 'Txt:±', 'Txt:•']) await expect(k(c)).toHaveCount(1);
+    await expect(k('#More')).toHaveText('১২৩');
+    await expect(k('#Shift')).toHaveCount(0);
+    await tap(page, '#More');
+    await expect(k('Txt:@')).toHaveCount(1);
+    // held: the third page
+    const m = k('#More').first();
+    await m.dispatchEvent('pointerdown');
+    await page.waitForTimeout(700);
+    await page.getByTestId('osk').dispatchEvent('pointerup');
+    for (const c of ['Txt:✓', 'Txt:✗', 'Txt:☐', 'Txt:\u2611\uFE0E', 'Txt:☒', 'Txt:&', 'Txt:→', 'Txt:⇄', 'Txt:…', 'Txt:≠', 'Alt+Minus', 'Alt+Equal']) await expect(k(c)).toHaveCount(1);
     await tap(page, 'Txt:☑︎');
     await expect(page.getByTestId('editor')).toContainText('☑︎');
-  });
-
-  test('Shift on the marks layer gives each pair\'s other sign and fills the old gaps (decisions.md 102)', async ({ page }) => {
-    await open(page);
-    await tap(page, '#Sym');
-    await tap(page, '#Shift');
-    const want: [string, string][] = [['✓', '✗'], ['×', '÷'], ['☐', '☒'], ['→', '←'], ['⇄', '⇆'], ['⇥', '⇤'], ['›', '‹'], ['⌄', '⌃'], ['~', '≈'], ['\\', '§'], ['|', '¶'], ['±', '∓'], ['≠', '°'], ['৳', '№'], ['…', '•']];
-    for (const [k, v] of want) await expect(page.locator(`[data-testid=osk] [data-code="Txt:${k.replace(/\\/g, '\\\\')}"]`)).toHaveAttribute('aria-label', v);
-    await expect(page.locator('[data-testid=osk] [data-code="Alt+Minus"]')).toHaveAttribute('aria-label', '—');
-    await tap(page, 'Txt:\\\\');
-    await expect(page.getByTestId('editor')).toContainText('§');
+    // none of these on a phone any more
+    const shown = await page.getByTestId('osk').innerText();
+    for (const c of ['¶', '§', '№', '\u{1F5F9}']) expect(shown).not.toContain(c);
   });
 
   test('a selection shows in its own colours; ↶ ↷ are small round buttons', async ({ page }) => {
@@ -182,14 +188,41 @@ test.describe('iPhone, small things', () => {
     await tap(page, '#Globe');
     await expect(lang).toHaveText('e');
   });
-  test('Shift on the marks layer: ☑︎ becomes 🗹', async ({ page }) => {
+  test('the caret shows before the page is touched; the space bar moves it (decisions.md 106)', async ({ page }) => {
     await open(page);
-    await tap(page, '#Sym');
-    await tap(page, '#Shift');
-    const k = page.locator('[data-testid=osk] [data-code="Txt:☑︎"]');
-    await expect(k).toHaveAttribute('aria-label', '\u{1F5F9}');
-    await tap(page, 'Txt:☑︎');
-    await expect(page.getByTestId('editor')).toContainText('\u{1F5F9}');
+    for (const c of ['KeyK', 'KeyH', 'KeyI']) await tap(page, c);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect(page.getByTestId('pn-caret')).toBeVisible();
+    const x0 = (await page.getByTestId('pn-caret').boundingBox())!.x;
+    const sp = (await page.locator('[data-testid=osk] [data-code="#Space"]').boundingBox())!;
+    await page.mouse.move(sp.x + sp.width / 2, sp.y + sp.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(600);
+    await page.mouse.move(sp.x + sp.width / 2 - 60, sp.y + sp.height / 2, { steps: 8 });
+    await expect(page.getByTestId('pn-caret')).toBeVisible();
+    await page.mouse.up();
+    expect((await page.getByTestId('pn-caret').boundingBox())!.x).toBeLessThan(x0);
+  });
+  test('no ⌄ on a phone: a swipe down on the strip puts the keyboard down', async ({ page }) => {
+    await open(page);
+    await expect(page.getByTestId('kb-hide')).toHaveCount(0);
+    const s = (await page.getByTestId('kb-strip').boundingBox())!;
+    const x = s.x + s.width / 2, y = s.y + s.height / 2;
+    await page.getByTestId('kb-strip').dispatchEvent('pointerdown', { clientX: x, clientY: y, pointerId: 1, isPrimary: true });
+    await page.getByTestId('kb-strip').dispatchEvent('pointerup', { clientX: x, clientY: y + 40, pointerId: 1, isPrimary: true });
+    await expect(page.getByTestId('osk')).toHaveCount(0);
+    await expect(page.getByTestId('kb-strip-down')).toBeVisible();
+  });
+  test('key feel and sound: off at first, switched on in Settings, on this device only', async ({ page }) => {
+    // as on an iPhone: no navigator.vibrate
+    await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined, configurable: true }); });
+    await open(page);
+    expect(await page.evaluate(() => localStorage.getItem('pronotes.device.haptic'))).toBeNull();
+    await page.evaluate(() => { localStorage.setItem('pronotes.device.haptic', 'true'); localStorage.setItem('pronotes.device.keyClick', 'true'); });
+    await tap(page, 'KeyK');
+    // iPhone: the hidden switch that gives the tick is there now
+    await expect(page.locator('label[aria-hidden="true"] input[switch]')).toHaveCount(1);
+    await expect(page.getByTestId('editor')).toContainText('ক');
   });
   test('the drop fades after two seconds and then takes no touch', async ({ page }) => {
     await open(page);
@@ -202,12 +235,14 @@ test.describe('iPhone, small things', () => {
     await page.mouse.click(p0.x + 10, p0.y + p0.height / 2);
     await expect(page.getByTestId('pn-drop')).toBeVisible();
   });
-  test('the zoom bar sits on the right, small', async ({ page }) => {
+  test('the zoom bar sits low on the right, by the bottom edge, small', async ({ page }) => {
     await open(page);
     await page.mouse.wheel(0, 30);
     const z = page.getByTestId('zoom-bar');
     const b = (await z.boundingBox())!;
-    expect(b.x + b.width).toBeGreaterThan(iphone.viewport.width - 30);
+    expect(b.x + b.width).toBeGreaterThan(iphone.viewport.width - 20);
+    const desk = (await page.locator('main.desk').boundingBox())!;
+    expect(desk.y + desk.height - (b.y + b.height)).toBeLessThan(28); // at the bottom edge of the page area
     expect(b.width).toBeLessThan(110);
   });
 });

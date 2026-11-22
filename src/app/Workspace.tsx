@@ -873,7 +873,7 @@ export function Workspace(p: Props) {
               { id: 'split-phone', label: t('Split কিবোর্ড'), icon: KB_ICONS.split, row: 3, on: kbMode === 'splitPhone', act: () => setKbMode('splitPhone') },
             ];
           const kb = (
-            <OnScreenKeyboard compact={compact} onHide={() => setKbDown(true)} editor={editor} map={p.map} bangla={p.bangla} getConfig={getConfig} onToggleLanguage={p.onToggleLanguage}
+            <OnScreenKeyboard compact={compact} onHide={() => setKbDown(true)} hideKey={!phoneKb} editor={editor} map={p.map} bangla={p.bangla} getConfig={getConfig} onToggleLanguage={p.onToggleLanguage}
               onWordDone={(before) => { if (learnTail(p.bank, before)) p.onBankChanged(); }} flash={flash}
               hand={phoneKb && !landscape && !float ? hand : null} setHand={phoneKb ? setHand : undefined} split={split} annaGap={annaGap} menuItems={items} live={live.available ? { on: live.on, toggle: live.toggle } : undefined} mic={voiceGap && voicing ? <span className="k" aria-hidden="true" /> : micSlot} voicing={voicing} gap={voiceGap} />
           );

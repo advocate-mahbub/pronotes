@@ -1,3 +1,4 @@
+import { swipeDown } from './kb-swipe';
 import { test, expect, devices, type Page } from '@playwright/test';
 
 // decisions.md 76: the hasanta rules typed on the keyboard, the caret's drop and loupe, the strip when
@@ -73,7 +74,7 @@ test.describe('phone', () => {
     expect(await text(page)).toBe('');
     await page.getByTestId('kb-redo').dispatchEvent('pointerdown');
     expect(await text(page)).toBe('ক');
-    await page.getByTestId('kb-hide').click();
+    await swipeDown(page); // no ⌄ on a phone (decisions.md 106)
     await expect(page.getByTestId('osk')).toHaveCount(0);
     const strip = page.getByTestId('kb-strip-down');
     await expect(strip).toBeVisible();

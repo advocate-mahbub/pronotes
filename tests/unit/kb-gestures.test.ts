@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { wordDeleteCount, doubleSpaceDari, keyAlternatives } from '../../src/app/kb-gestures';
-import { ANNA_ALT, PRO_NOTES_LAYOUT, PHONE_SYMBOL_ROWS, charFor, resolveKey, hasAltBeyondAnna, findLayout } from '../../src/bornona-engine';
+import { ANNA_ALT, PRO_NOTES_LAYOUT, PHONE_SYMBOL_ROWS, PHONE_SYMBOL2_ROWS, PHONE_MARK_ROWS, charFor, resolveKey, hasAltBeyondAnna, findLayout } from '../../src/bornona-engine';
 
 describe('keyboard gestures', () => {
   it('⌫ for a word: the spaces before it, then the word (Bangla marks are part of it)', () => {
@@ -36,7 +36,13 @@ describe('anna-ganda signs on the ProNotes layout', () => {
   });
   it('phones: the symbol layer’s number row is the Alt characters; the letters layer keeps no Alt key', () => {
     expect(PHONE_SYMBOL_ROWS[0].every((c) => c.startsWith('Alt+'))).toBe(true);
-    expect(PHONE_SYMBOL_ROWS[1]).toContain('Alt+Equal');
+    // decisions.md 106: ten, ten and seven keys on each of the three pages, like the iPhone; ৸ ১৲ on the third
+    for (const rows of [PHONE_SYMBOL_ROWS, PHONE_SYMBOL2_ROWS, PHONE_MARK_ROWS]) expect(rows.slice(0, 3).map((r) => r.length)).toEqual([10, 10, 7]);
+    expect(PHONE_SYMBOL_ROWS[1]).toContain('Alt+Backquote');
+    expect(PHONE_MARK_ROWS[2]).toEqual(expect.arrayContaining(['Alt+Minus', 'Alt+Equal']));
+    // gone from the phone: ¶ § № 🗹 ৰ
+    const all = [PHONE_SYMBOL_ROWS, PHONE_SYMBOL2_ROWS, PHONE_MARK_ROWS].flat(2).join(' ');
+    for (const c of ['¶', '§', '№', '\u{1F5F9}', 'ৰ']) expect(all).not.toContain(c);
     expect(hasAltBeyondAnna(m)).toBe(false);
     expect(hasAltBeyondAnna(findLayout('bijoy-classic').map)).toBe(true);
   });

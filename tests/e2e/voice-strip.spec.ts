@@ -1,3 +1,4 @@
+import { swipeDown } from './kb-swipe';
 import { test, expect, devices, type Page } from '@playwright/test';
 import { section } from './settings-tab';
 
@@ -90,7 +91,7 @@ test('🎙 held = record-to-text: "লিখছে…" at the caret, then the te
 test('put down, the strip still records: ● ⏸ ■ where 🎙 was', async ({ page, context }) => {
   await context.grantPermissions(['microphone']);
   await setup(page);
-  await page.getByTestId('kb-hide').click();
+  await swipeDown(page); // no ⌄ on a phone (decisions.md 106)
   const down = page.getByTestId('kb-strip-down');
   await down.getByTestId('strip-mic').tap();
   await expect(down.getByTestId('live-strip')).toHaveClass(/live|starting/);

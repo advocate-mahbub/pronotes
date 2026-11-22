@@ -1,3 +1,4 @@
+import { swipeDown } from './kb-swipe';
 import { test, expect, devices } from '@playwright/test';
 
 // decisions.md 84: on the phone the keyboard (and the put-down strip) sit on the screen's bottom edge — the
@@ -15,7 +16,7 @@ test('keyboard up and put down: nothing between it and the bottom edge', async (
   expect(await page.locator('.app').evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('0px');
   await expect.poll(async () => Math.round((await osk.boundingBox())!.y + (await osk.boundingBox())!.height)).toBe(h);
   // put down: the strip at the bottom edge, the page right above it
-  await page.getByTestId('kb-hide').tap();
+  await swipeDown(page);
   const strip = page.getByTestId('kb-strip-down');
   await expect(strip).toBeVisible();
   const s = (await strip.boundingBox())!;
