@@ -39,7 +39,12 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      # GitHub's ubuntu runner already carries the Android SDK (ANDROID_HOME, licences accepted); the extra
+      # setup-android step failed there, so the build uses the runner's own SDK
+      - name: Android SDK on the runner
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" || true
       - name: The upload key (from Secrets, only for this run)
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
