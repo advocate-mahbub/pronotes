@@ -7,8 +7,8 @@
 import JSZip from 'jszip';
 import legacy from '../../src/bornona-engine/builtin-layouts.json';
 import {
-  PRO_NOTES_LAYOUT, US, LAYOUT_KEYS, SPLIT_ANNA, splitRow, keymanId, keymanBuildCommand, writeAvroLayout, writeOpenBanglaLayout,
-  writeKeymanSource, writeKeymanTouchLayout, writeKeymanPackage, type LayoutMap, type LayoutMeta,
+  PRO_NOTES_LAYOUT, US, LAYOUT_KEYS, SPLIT_ANNA, splitRow, defaultPhonePages, keymanId, keymanBuildCommand, writeAvroLayout, writeOpenBanglaLayout,
+  writeKeymanSource, writeKeymanTouchLayout, writeKeymanPackage, type LayoutMap, type LayoutMeta, type TouchOptions, type PhonePages,
 } from '../../src/bornona-engine';
 import { readLayoutFile } from '../../src/app/layout-files';
 
@@ -28,7 +28,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 // ---------------------------------------------------------------- templates
 type Tpl = { id: string; bn: string; en: string; map: () => LayoutMap; touch?: Touch };
 /** The iPad's keyboard in Keyman: split in two like ProNotes' own, with the anna-ganda signs in the gap (decisions.md 108). */
-type Touch = { split: boolean; anna: boolean };
+type Touch = { split: boolean; anna: boolean; phone?: 'iphone' | 'full'; pages?: PhonePages; hidden?: string[] };
 const old = (id: string) => (legacy as { id: string; map: LayoutMap }[]).find((l) => l.id === id)?.map ?? {};
 const qwerty = (): LayoutMap => Object.fromEntries(LAYOUT_KEYS.map((c) => [c, [US[c][0], US[c][1]]]));
 const TEMPLATES: Tpl[] = [
@@ -51,6 +51,8 @@ const store = () => { try { localStorage.setItem(KEY, JSON.stringify(drafts)); }
 const newDraft = (meta: LayoutMeta, map: LayoutMap): Draft => ({ id: Date.now().toString(36), meta, map: copy(map), updated: Date.now() });
 let cur: Draft = drafts[0] ?? (drafts[0] = newDraft({ name: T('আমার লেআউট', 'My layout'), developer: '', version: '1.0', comment: '' }, PRO_NOTES_LAYOUT.map));
 let layer = 0;
+// the phone/iPad preview: which page
+let page = 'default';
 let sel: string | null = null;
 const touch = () => { cur.updated = Date.now(); store(); };
 
@@ -85,7 +87,7 @@ function draw() {
     h('h1', {}, T('লেআউট বানান', 'Layout maker')),
     h('p', { class: 'lead' }, T('যেকোনো কী-তে, চার লেয়ারের যেকোনোটায়, কী বসবে ঠিক করুন; তারপর Avro, OpenBangla বা Keyman ফাইল নিন — কম্পিউটার, Mac, ফোন, iPad সবখানে চলবে। কাজ এই ব্রাউজারেই থাকে, কোথাও পাঠানো হয় না।',
       'Set what any key types on any of its four layers, then take it out as an Avro, OpenBangla or Keyman file, for computers, Macs, phones and iPads. Your work stays in this browser; nothing is sent anywhere.')),
-    drawStart(), drawMeta(), drawKeys(), drawEdit(), drawExport(), sayEl,
+    drawStart(), drawMeta(), drawKeys(), drawEdit(), drawTouch(), drawExport(), sayEl,
   );
 }
 
@@ -100,7 +102,7 @@ function drawStart() {
     const t = TEMPLATES.find((x) => x.id === tpl.value);
     if (!t) return;
     cur = newDraft({ name: (en ? t.en : t.bn).replace(/ \(.*\)$/, '') + T(' (নিজের)', ' (own)'), developer: '', version: '1.0', comment: T('ভিত্তি: ', 'Based on: ') + (en ? t.en : t.bn) }, t.map());
-    if (t.touch) cur.touch = { ...t.touch };
+    cur.touch = { split: false, anna: false, ...(t.touch ?? {}) };
     drafts.unshift(cur); sel = null; touch(); draw();
     say(T('নতুন খসড়া: ', 'New draft: ') + cur.meta.name);
   };
@@ -164,18 +166,8 @@ function drawKeys() {
     const [l, rr] = splitRow(r, false);
     return h('div', { class: 'r r' + i }, ...l.map(keyButton), gapEl(i), ...rr.map(keyButton));
   }), ...(tc.split && tc.anna ? [h('div', { class: 'r r4' }, h('div', { class: 'sp' }, T('স্পেস', 'space')), gapEl(4), h('div', { class: 'sp' }, T('স্পেস', 'space')))] : []));
-  const check = (label: string, k: keyof Touch, testid: string, disabled = false) => {
-    const box = h('input', { type: 'checkbox', 'data-testid': testid }) as HTMLInputElement;
-    box.checked = tc[k];
-    box.disabled = disabled;
-    box.onchange = () => { cur.touch = { ...tc, [k]: box.checked }; touch(); draw(); };
-    return h('label', { class: 'chk' }, box, label);
-  };
-  const touchOpts = h('div', { class: 'bar' },
-    check(T('iPad-এ দুই ভাগ (Split)', 'iPad in two (split)'), 'split', 'lg-split'),
-    check(T('মাঝে আনা-গণ্ডা', 'Anna-ganda in the gap'), 'anna', 'lg-split-anna', !tc.split));
   const np = h('details', { class: 'card' }, h('summary', {}, T('নমপ্যাড', 'Numpad')), h('div', { class: 'np', 'data-testid': 'lg-numpad' }, ...NP_ROWS.flat().map(keyButton)));
-  return h('section', { class: 'card', style: 'display:grid;gap:10px' }, tabs, touchOpts, kbd,
+  return h('section', { class: 'card', style: 'display:grid;gap:10px' }, tabs, kbd,
     tc.split ? h('p', { class: 'note' }, T('দুই ভাগ শুধু Keyman-এর iPad লেআউটে যায়, ProNotes-এর নিজের Split কিবোর্ডের মতো করে কাটা (৭, Y, H, B থেকে ডান হাত); ফোন পুরো কিবোর্ডই পায়। Avro আর OpenBangla কম্পিউটারের কিবোর্ড, সেখানে ভাগের প্রশ্ন নেই। নিচের সারিতে দুই হাতের কাছেই স্পেস।',
       'The split goes into Keyman’s iPad layout only, cut like ProNotes’ own split keyboard (the right hand from 7, Y, H, B); the phone keeps the whole keyboard. Avro and OpenBangla are computer keyboards, so they have no split. The bottom row has a space under each thumb.')) : '',
     h('p', { class: 'note' }, T('বড় অক্ষর = এই লেয়ারে কী বসবে; কোণের ছোটটা = তার Shift; ডানে নিচে = ইংরেজি কিবোর্ডে কী-টার ছাপা অক্ষর। কী চাপলে নিচে বদলানো যাবে।',
@@ -206,13 +198,106 @@ function drawEdit() {
     cells.append(h('label', { class: 'cell' }, n === 1 ? T('অক্ষর', 'Character') : LAYERS[i], box, cp));
   }
   const clear = h('button', { type: 'button', class: 'btn', 'data-testid': 'lg-clear' }, T('কী-টা খালি করুন', 'Empty this key'));
+  // left off the phone and iPad keyboards (the computer keeps it)
+  const hid = h('input', { type: 'checkbox', 'data-testid': 'lg-hide' }) as HTMLInputElement;
+  const hiddenNow = new Set(cur.touch?.hidden ?? []);
+  hid.checked = hiddenNow.has(code);
+  hid.disabled = code.startsWith('Numpad');
+  hid.onchange = () => {
+    if (hid.checked) hiddenNow.add(code); else hiddenNow.delete(code);
+    cur.touch = { ...(cur.touch ?? { split: false, anna: false }), hidden: [...hiddenNow] };
+    touch(); draw();
+  };
   clear.onclick = () => { delete cur.map[code]; touch(); draw(); };
   return h('section', { class: 'card edit', 'data-testid': 'lg-edit' },
     h('h2', {}, T('কী: ', 'Key: ') + (usLabel(code) ?? code)),
     cells,
     h('p', { class: 'note' }, T('এক কী-তে কয়েকটা অক্ষরও বসে (যেমন ক্ষ)। চোখে না দেখা অক্ষরের জন্য কোড লিখুন: U+200C (ZWNJ), U+200D (ZWJ), U+09CD (হসন্ত)।',
       'A key can type several characters (such as ক্ষ). For characters you cannot see, type the code: U+200C (ZWNJ), U+200D (ZWJ), U+09CD (hasanta).')),
-    h('div', { class: 'bar' }, clear));
+    h('div', { class: 'bar' }, clear, h('label', { class: 'chk' }, hid, T('ফোন/iPad কিবোর্ডে দেখাবে না', 'Leave off the phone/iPad keyboard'))));
+}
+
+// ---------------------------------------------------------------- the phone and iPad (Keyman's touch keyboards)
+type PKey = { id: string; text: string; sp?: number; width?: number; nextlayer?: string; sk?: PKey[] };
+type PLayer = { id: string; row: { key: PKey[] }[] };
+const SPECIAL: Record<string, string> = { '*Shift*': '⇧', '*BkSp*': '⌫', '*Enter*': '↵', '*Menu*': '🌐' };
+const PAGE_NAMES: Record<string, [string, string]> = {
+  default: ['অক্ষর', 'Letters'], shift: ['Shift', 'Shift'], numeric: ['১২৩', '123'], symbol: ['#+=', '#+='], marks: ['চিহ্ন', 'Signs'],
+  rightalt: ['AltGr', 'AltGr'], 'rightalt-shift': ['Shift + AltGr', 'Shift + AltGr'],
+};
+const touchOptions = (): TouchOptions => {
+  const tc = cur.touch ?? { split: false, anna: false };
+  return { split: tc.split, anna: tc.anna, phone: tc.phone ?? 'iphone', pages: tc.pages, hidden: tc.hidden };
+};
+
+function drawTouch() {
+  const tc: Touch = cur.touch ?? { split: false, anna: false };
+  const set = (patch: Partial<Touch>) => { cur.touch = { ...tc, ...patch }; touch(); draw(); };
+  const check = (label: string, k: 'split' | 'anna', testid: string, disabled = false) => {
+    const box = h('input', { type: 'checkbox', 'data-testid': testid }) as HTMLInputElement;
+    box.checked = Boolean(tc[k]);
+    box.disabled = disabled;
+    box.onchange = () => set({ [k]: box.checked });
+    return h('label', { class: 'chk' }, box, label);
+  };
+  const style = h('select', { 'data-testid': 'lg-phone-style', 'aria-label': T('ফোন লেআউট', 'Phone layout') }) as HTMLSelectElement;
+  style.append(new Option(T('ফোন: iPhone-এর মতো (ProNotes)', 'Phone: like the iPhone (ProNotes)'), 'iphone'), new Option(T('ফোন: পুরো কিবোর্ড এক পাতায়', 'Phone: the whole keyboard on one page'), 'full'));
+  style.value = tc.phone ?? 'iphone';
+  style.onchange = () => { page = 'default'; set({ phone: style.value as 'iphone' | 'full' }); };
+
+  // the preview is drawn from the very file the Keyman zip will hold
+  const json = JSON.parse(writeKeymanTouchLayout(cur.map, touchOptions())) as { phone: { layer: PLayer[] }; tablet: { layer: PLayer[] } };
+  const phoneLayers = json.phone.layer.filter((l) => !l.id.startsWith('rightalt') || (tc.phone ?? 'iphone') === 'full');
+  const views: { id: string; dev: 'phone' | 'tablet'; layer: PLayer }[] = [
+    ...phoneLayers.map((l) => ({ id: l.id, dev: 'phone' as const, layer: l })),
+    { id: 'ipad', dev: 'tablet', layer: json.tablet.layer[0] },
+  ];
+  if (!views.some((v) => v.id === page)) page = 'default';
+  const tabs = h('div', { class: 'layers', role: 'tablist', 'data-testid': 'lg-phone-pages' });
+  for (const v of views) {
+    const b = h('button', { type: 'button', role: 'tab', 'aria-pressed': String(v.id === page), 'data-testid': 'lg-page-' + v.id }, v.id === 'ipad' ? 'iPad' : en ? PAGE_NAMES[v.id]?.[1] ?? v.id : PAGE_NAMES[v.id]?.[0] ?? v.id);
+    b.onclick = () => { page = v.id; draw(); };
+    tabs.append(b);
+  }
+  const view = views.find((v) => v.id === page)!;
+  const preview = h('div', { class: 'phone ' + view.dev, 'data-testid': 'lg-phone' }, ...view.layer.row.map((r) => h('div', { class: 'pr' },
+    ...r.key.map((k) => {
+      const blank = k.sp === 10;
+      const label = SPECIAL[k.text] ?? (k.id === 'K_SPACE' || k.id === 'U_0020' ? '' : show(k.text));
+      const el = h('span', { class: 'pk' + (k.sp === 1 || k.sp === 2 ? ' fn' : '') + (blank ? ' blank' : '') + (k.sk ? ' has-sk' : ''), style: `flex:${(k.width ?? 100) / 100} 1 0`, 'data-id': k.id }, label);
+      if (k.sk) el.title = k.sk.map((s) => s.text).join(' ');
+      return el;
+    }))));
+
+  // the sign pages: each cell can be changed, or emptied (no key)
+  let grid: HTMLElement | string = '';
+  const which = ({ numeric: 'sym1', symbol: 'sym2', marks: 'marks' } as const)[page as 'numeric'];
+  if ((tc.phone ?? 'iphone') === 'iphone' && which) {
+    const pages = tc.pages ?? defaultPhonePages(cur.map);
+    grid = h('div', { class: 'sgrid', 'data-testid': 'lg-sign-grid' }, ...pages[which].map((r, ri) => h('div', { class: 'sr' }, ...r.map((v, ci) => {
+      const box = h('input', { type: 'text', value: v, 'data-testid': `lg-sign-${ri}-${ci}`, autocomplete: 'off', spellcheck: 'false', 'aria-label': T('ঘর', 'Cell') + ` ${ri + 1}.${ci + 1}` }) as HTMLInputElement;
+      box.onchange = () => {
+        const next: PhonePages = JSON.parse(JSON.stringify(pages));
+        next[which][ri][ci] = fromInput(box.value.trim());
+        set({ pages: next });
+      };
+      return box;
+    }))));
+  }
+  const reset = h('button', { type: 'button', class: 'btn', 'data-testid': 'lg-pages-reset' }, T('চিহ্নের পাতা ProNotes-এর মতো ফিরিয়ে আনুন', 'Set the sign pages back to ProNotes’'));
+  reset.onclick = () => set({ pages: undefined });
+  const hiddenN = tc.hidden?.length ?? 0;
+  return h('section', { class: 'card', style: 'display:grid;gap:10px', 'data-testid': 'lg-touch' },
+    h('h2', {}, T('ফোন ও iPad (Keyman)', 'Phone and iPad (Keyman)')),
+    h('div', { class: 'bar' }, style,
+      check(T('iPad-এ দুই ভাগ (Split)', 'iPad in two (split)'), 'split', 'lg-split'),
+      check(T('মাঝে আনা-গণ্ডা', 'Anna-ganda in the gap'), 'anna', 'lg-split-anna', !tc.split)),
+    tabs, preview,
+    grid ? h('p', { class: 'note' }, T('ঘরে লিখে চিহ্ন বদলান; ঘর খালি করলে কী-টা উঠে যায়। U+XXXX কোডও চলে।', 'Type in a cell to change its sign; an empty cell is no key. U+XXXX codes work too.')) : '',
+    grid, grid ? h('div', { class: 'bar' }, reset) : '',
+    h('p', { class: 'note' }, T(
+      'iPhone-এর মতো লেআউটে অক্ষরের পাতায় সংখ্যা ১০ · Q সারি ১০ · A সারি ৯ · ⇧ ৭ ⌫; বাকি চিহ্ন ১২৩ আর #+= পাতায়; #+= চেপে ধরলে নিজের চিহ্নের পাতা। AltGr-এর অক্ষর পেতে অক্ষরটা চেপে ধরুন (দাগ দেওয়া কী)। ' + (hiddenN ? `${hiddenN}টা কী ফোন/iPad-এ দেখানো হচ্ছে না। ` : '') + 'এটা Keyman-এর ফাইল থেকেই আঁকা; Keyman অ্যাপে রং আর মাপ তার নিজের মতো।',
+      'In the iPhone-like layout the letters page has digits 10 · Q row 10 · A row 9 · ⇧ 7 ⌫; the other signs are on the 123 and #+= pages; holding #+= opens your own signs page. For the AltGr letters, hold the letter (the marked keys). ' + (hiddenN ? `${hiddenN} keys are left off the phone/iPad. ` : '') + 'Drawn from the Keyman file itself; the Keyman app uses its own colours and sizes.')));
 }
 
 // ---------------------------------------------------------------- pictures of the layout (Avro and OpenBangla show them)
@@ -278,7 +363,7 @@ function drawExport() {
     const id = keymanId(cur.meta.name);
     const zip = new JSZip();
     zip.file(id + '.kmn', writeKeymanSource(cur.map, cur.meta, id));
-    zip.file(id + '.keyman-touch-layout', writeKeymanTouchLayout(cur.map, cur.touch));
+    zip.file(id + '.keyman-touch-layout', writeKeymanTouchLayout(cur.map, touchOptions()));
     zip.file(id + '.kps', writeKeymanPackage(cur.meta, id));
     zip.file('README.txt', [
       cur.meta.name + ' — Keyman',

@@ -68,12 +68,47 @@ test('split for the iPad: the ProNotes Split template, the gap on the page, and 
   const km = await grab(page, 'lg-out-keyman');
   const zip = await JSZip.loadAsync(km.buf);
   const touch = JSON.parse(await zip.file(/\.keyman-touch-layout$/)[0].async('string'));
-  expect(JSON.stringify(touch.tablet)).toContain('U_09F4');
-  expect(JSON.stringify(touch.phone)).not.toContain('U_09F4');
+  expect(touch.tablet.layer[0].row[0].key.map((k: { id: string }) => k.id).slice(4, 7)).toEqual(['K_5', 'T_GAP0', 'U_09F4']);
+  expect(touch.phone.layer.map((l: { id: string }) => l.id).slice(0, 5)).toEqual(['default', 'shift', 'numeric', 'symbol', 'marks']);
   expect(await zip.file('README.txt')!.async('string')).toContain('Keyman 15');
   // gap without signs
   await page.getByTestId('lg-split-anna').uncheck();
   await expect(page.locator('.kbd.split .gap').first()).toBeEmpty();
+});
+
+test('phone like ProNotes: pages previewed from the Keyman file; a sign changed, a cell emptied, a key left off (decisions.md 109)', async ({ page }) => {
+  await page.getByTestId('lg-template').selectOption('pronotes');
+  await expect(page.getByTestId('lg-phone-style')).toHaveValue('iphone');
+  const rows = page.getByTestId('lg-phone').locator('.pr');
+  await expect(rows).toHaveCount(5);
+  expect(await rows.evaluateAll((rs) => rs.map((r) => r.children.length))).toEqual([10, 10, 9, 9, 4]);
+  await page.getByTestId('lg-page-numeric').click();
+  await expect(rows.nth(1)).toContainText('৳');
+  // ৻ → § in the ১২৩ page; the " cell emptied: no key there
+  await page.getByTestId('lg-sign-1-7').fill('§');
+  await page.getByTestId('lg-sign-1-7').blur();
+  await page.getByTestId('lg-sign-1-9').fill('');
+  await page.getByTestId('lg-sign-1-9').blur();
+  await expect(rows.nth(1)).toContainText('§');
+  await expect(rows.nth(1).locator('.pk')).toHaveCount(9);
+  // Q left off the touch keyboards
+  await page.locator('.lk[data-code="KeyQ"]').click();
+  await page.getByTestId('lg-hide').check();
+  await page.getByTestId('lg-page-default').click();
+  await expect(rows.nth(1).locator('.pk')).toHaveCount(9);
+  const km = await grab(page, 'lg-out-keyman');
+  const zip = await JSZip.loadAsync(km.buf);
+  const touch = await zip.file(/\.keyman-touch-layout$/)[0].async('string');
+  expect(touch).toContain('"U_00A7"');
+  expect(JSON.parse(touch).phone.layer[0].row[1].key[0].id).toBe('K_W'); // the letters page has no Q
+  // whole keyboard on one page instead
+  await page.getByTestId('lg-phone-style').selectOption('full');
+  await expect(page.getByTestId('lg-page-numeric')).toHaveCount(0);
+  // the sign pages back to ProNotes'
+  await page.getByTestId('lg-phone-style').selectOption('iphone');
+  await page.getByTestId('lg-page-numeric').click();
+  await page.getByTestId('lg-pages-reset').click();
+  await expect(rows.nth(1)).toContainText('৻');
 });
 
 test('templates and files start new drafts; a draft can go', async ({ page }) => {
