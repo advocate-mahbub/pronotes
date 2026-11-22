@@ -153,7 +153,13 @@ export interface PhonePages { sym1: string[][]; sym2: string[][]; marks: string[
  * on one page. The iPad: the whole keyboard, or split like ProNotes' (decisions.md 89) with the anna-ganda signs
  * between, if wanted. hidden: keys left off the touch keyboards (the computer keyboard keeps them).
  */
-export interface TouchOptions { split?: boolean; anna?: boolean; phone?: 'iphone' | 'full'; pages?: PhonePages; hidden?: string[] }
+export interface TouchOptions {
+  split?: boolean; anna?: boolean; phone?: 'iphone' | 'full'; pages?: PhonePages; hidden?: string[];
+  /** what a key types on the phone and iPad only, per layer (empty = the computer's); decisions.md 112 */
+  text?: Record<string, string[]>;
+  /** the phone's four letter rows (the fourth between ⇧ and ⌫), as key codes; decisions.md 112 */
+  rows?: string[][];
+}
 export const SPLIT_ANNA: string[][] = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]].map((r) => r.map((n) => ANNA_SIGNS[n])).concat([['৻', '৹']]);
 /** A touch key that types its own text: Keyman's U_xxxx id (several characters: U_xxxx_yyyy). */
 const textKey = (s: string): TouchKey => ({ id: 'U_' + [...s].map((c) => c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join('_'), text: s });
@@ -172,11 +178,16 @@ const FULL_ROWS = [
   ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'],
 ];
 const LETTER_ROWS = PHONE_ROWS.slice(0, 4).map((r) => r.filter((c) => !c.startsWith('#')));
+/** ProNotes' own phone letter rows: digits 10 · Q 10 · A 9 · Z 7 (between ⇧ and ⌫). */
+export const PHONE_LETTER_ROWS: string[][] = LETTER_ROWS.map((r) => [...r]);
 
 /** The touch layout's JSON: Keyman's .keyman-touch-layout. */
 export function writeKeymanTouchLayout(map: LayoutMap, o: TouchOptions = {}): string {
   const hidden = new Set(o.hidden ?? []);
   const shown = (codes: string[]) => codes.filter((c) => !hidden.has(c));
+  // a key the phone and iPad type differently from the computer types its own text (a U_ key, decisions.md 112)
+  const own = (code: string, li: number) => o.text?.[code]?.[li] ?? '';
+  const tkey = (code: string, li: number): TouchKey => (own(code, li) ? textKey(own(code, li)) : { id: keymanKey(code), text: cell(map, code, li) });
   const row = (keys: TouchKey[], id: number) => ({ id, key: keys });
   const bangla = /[ঀ-৿]/.test(LAYOUT_KEYS.map((c) => cell(map, c, 0)).join(''));
 
@@ -186,7 +197,7 @@ export function writeKeymanTouchLayout(map: LayoutMap, o: TouchOptions = {}): st
   const fullLayer = (li: number) => {
     const shiftTo = li === 0 ? 'shift' : li === 1 ? 'default' : li === 2 ? 'rightalt-shift' : 'rightalt';
     const altTo = li < 2 ? 'rightalt' : 'default';
-    const k = (code: string): TouchKey => ({ id: keymanKey(code), text: cell(map, code, li) });
+    const k = (code: string): TouchKey => tkey(code, li);
     return {
       id: ids[li],
       row: [
@@ -234,25 +245,29 @@ export function writeKeymanTouchLayout(map: LayoutMap, o: TouchOptions = {}): st
   if (o.phone === 'full') return JSON.stringify({ tablet, phone: full }, null, 2) + '\n';
   void tablet;
 
-  // ---- the phone, ProNotes' way (decisions.md 109)
+  // ---- the phone, ProNotes' way (decisions.md 109); its rows may be the owner's own (decisions.md 112)
+  const letterCodes = [0, 1, 2, 3].map((i) => shown((o.rows ?? LETTER_ROWS)[i] ?? []));
   const pages = o.pages ?? defaultPhonePages(map);
   const num = bangla ? '১২৩' : '123', abc = bangla ? 'অআ' : 'ABC';
   const bottom = (left: TouchKey) => row([left, { id: 'K_LOPT', text: '*Menu*', sp: 1, width: 110 }, { id: 'K_SPACE', text: '', width: 480 }, { id: 'K_ENTER', text: '*Enter*', sp: 1, width: 160 }], 5);
   const letter = (li: 0 | 1) => (code: string): TouchKey => {
-    const k: TouchKey = { id: keymanKey(code), text: cell(map, code, li) };
+    const k: TouchKey = tkey(code, li);
     // a long press: the AltGr letters (Shift + AltGr too), as the iPhone's accents
-    const sk = [2, 3].filter((l) => cell(map, code, l)).map((l) => ({ id: keymanKey(code), text: cell(map, code, l), layer: l === 2 ? 'rightalt' : 'rightalt-shift' }));
+    const sk = [2, 3].filter((l) => own(code, l) || cell(map, code, l))
+      .map((l) => (own(code, l) ? textKey(own(code, l)) : { id: keymanKey(code), text: cell(map, code, l), layer: l === 2 ? 'rightalt' : 'rightalt-shift' }));
     if (sk.length) k.sk = sk;
     return k;
   };
   const letters = (li: 0 | 1) => {
-    const [r1, r2, r3, r4] = LETTER_ROWS.map(shown);
+    const [r1, r2, r3, r4] = letterCodes;
+    // a row the owner emptied keeps its place with a blank (Keyman wants keys in every row)
+    const keys = (codes: string[], ri: number): TouchKey[] => (codes.length ? codes.map(letter(li)) : [{ id: `T_EMPTY${ri}`, text: '', sp: 10 }]);
     return {
       id: li ? 'shift' : 'default',
       row: [
-        row(r1.map(letter(li)), 1),
-        row(r2.map(letter(li)), 2),
-        row(r3.map(letter(li)), 3),
+        row(keys(r1, 1), 1),
+        row(keys(r2, 2), 2),
+        row(keys(r3, 3), 3),
         row([{ id: 'K_SHIFT', text: '*Shift*', sp: li ? 2 : 1, width: 140, nextlayer: li ? 'default' : 'shift' }, ...r4.map(letter(li)), { id: 'K_BKSP', text: '*BkSp*', sp: 1, width: 140 }], 4),
         bottom({ id: 'T_NUM', text: num, sp: 1, width: 150, nextlayer: 'numeric' }),
       ],
@@ -287,7 +302,6 @@ export function writeKeymanTouchLayout(map: LayoutMap, o: TouchOptions = {}): st
   // the signs stand apart from both halves, as in ProNotes (a blank either side)
   const pad = (): TouchKey => ({ id: 'T_GAP' + gapN++, text: '', sp: 10, width: 60 });
   const gap = (gi: number): TouchKey[] => (o.anna && SPLIT_ANNA[gi] ? [pad(), ...SPLIT_ANNA[gi].map(textKey), pad()] : [{ id: 'T_GAP' + gapN++, text: '', sp: 10, width: 520 }]);
-  const letterCodes = LETTER_ROWS.map(shown);
   const split = (L: { id: string; row: { id: number; key: TouchKey[] }[] }) => {
     if (L.id.startsWith('rightalt')) return L; // reached only by a long press
     const isLetters = L.id === 'default' || L.id === 'shift';

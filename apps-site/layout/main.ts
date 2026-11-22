@@ -7,7 +7,7 @@
 import JSZip from 'jszip';
 import legacy from '../../src/bornona-engine/builtin-layouts.json';
 import {
-  PRO_NOTES_LAYOUT, US, LAYOUT_KEYS, SPLIT_ANNA, splitRow, defaultPhonePages, keymanId, keymanBuildCommand, writeAvroLayout, writeOpenBanglaLayout,
+  PRO_NOTES_LAYOUT, US, LAYOUT_KEYS, SPLIT_ANNA, PHONE_LETTER_ROWS, splitRow, defaultPhonePages, keymanId, keymanKey, keymanBuildCommand, writeAvroLayout, writeOpenBanglaLayout,
   writeKeymanSource, writeKeymanTouchLayout, writeKeymanPackage, type LayoutMap, type LayoutMeta, type TouchOptions, type PhonePages,
 } from '../../src/bornona-engine';
 import { readLayoutFile } from '../../src/app/layout-files';
@@ -28,7 +28,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 // ---------------------------------------------------------------- templates
 type Tpl = { id: string; bn: string; en: string; map: () => LayoutMap; touch?: Touch };
 /** The iPad's keyboard in Keyman: split in two like ProNotes' own, with the anna-ganda signs in the gap (decisions.md 108). */
-type Touch = { split: boolean; anna: boolean; phone?: 'iphone' | 'full'; pages?: PhonePages; hidden?: string[] };
+type Touch = { split: boolean; anna: boolean; phone?: 'iphone' | 'full'; pages?: PhonePages; hidden?: string[]; text?: Record<string, string[]>; rows?: string[][] };
 const old = (id: string) => (legacy as { id: string; map: LayoutMap }[]).find((l) => l.id === id)?.map ?? {};
 const qwerty = (): LayoutMap => Object.fromEntries(LAYOUT_KEYS.map((c) => [c, [US[c][0], US[c][1]]]));
 const TEMPLATES: Tpl[] = [
@@ -54,6 +54,8 @@ let layer = 0;
 // the phone/iPad preview: which page
 let page = 'default';
 let sel: string | null = null;
+// a sign chosen on the phone preview: "row-cell" of the page shown
+let signSel: string | null = null;
 const touch = () => { cur.updated = Date.now(); store(); };
 
 // ---------------------------------------------------------------- the page
@@ -76,6 +78,8 @@ const show = (s: string) => {
 };
 const codepoints = (s: string) => [...s].map((c) => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
 /** "U+09CD" (or several) typed into a box become the characters. */
+/** Numbers in the page's own digits. */
+const N = (n: number | string) => (en ? String(n) : String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]));
 const fromInput = (s: string) => s.replace(/U\+([0-9A-Fa-f]{4,6})\s?/g, (_, x) => String.fromCodePoint(parseInt(x, 16)));
 
 const root = document.getElementById('lg')!;
@@ -218,6 +222,8 @@ function drawEdit() {
 }
 
 // ---------------------------------------------------------------- the phone and iPad (Keyman's touch keyboards)
+/** Keyman's id for a key that types its own text. */
+const uid = (s: string) => 'U_' + [...s].map((c) => c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join('_');
 type PKey = { id: string; text: string; sp?: number; width?: number; nextlayer?: string; sk?: PKey[] };
 type PLayer = { id: string; row: { key: PKey[] }[] };
 const SPECIAL: Record<string, string> = { '*Shift*': '⇧', '*BkSp*': '⌫', '*Enter*': '↵', '*Menu*': '🌐' };
@@ -227,7 +233,7 @@ const PAGE_NAMES: Record<string, [string, string]> = {
 };
 const touchOptions = (): TouchOptions => {
   const tc = cur.touch ?? { split: false, anna: false };
-  return { split: tc.split, anna: tc.anna, phone: tc.phone ?? 'iphone', pages: tc.pages, hidden: tc.hidden };
+  return { split: tc.split, anna: tc.anna, phone: tc.phone ?? 'iphone', pages: tc.pages, hidden: tc.hidden, text: tc.text, rows: tc.rows };
 };
 
 function drawTouch() {
@@ -260,22 +266,44 @@ function drawTouch() {
     tabs.append(b);
   }
   const view = views.find((v) => v.id === page)!;
-  const preview = h('div', { class: 'phone ' + view.dev, 'data-testid': 'lg-phone' }, ...view.layer.row.map((r) => h('div', { class: 'pr' },
-    ...r.key.map((k) => {
+  const pages = tc.pages ?? defaultPhonePages(cur.map);
+  const which = ({ numeric: 'sym1', symbol: 'sym2', marks: 'marks' } as const)[page as 'numeric'];
+  const iphone = (tc.phone ?? 'iphone') === 'iphone';
+  // which key a preview key is (decisions.md 112): a letter by its Keyman id, a sign by its place on its page
+  const idToCode = new Map<string, string>(LAYOUT_KEYS.map((c) => [keymanKey(c), c]));
+  for (const [c, v] of Object.entries(tc.text ?? {})) for (const t of v) if (t) idToCode.set(uid(t), c);
+  const signAt = (ri: number, ki: number, n: number) => {
+    if (!which || !iphone || view.dev !== 'phone' || ri > 2 || (ri === 2 && (ki === 0 || ki === n - 1))) return null;
+    const filled = pages[which][ri].map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
+    const ci = filled[ri === 2 ? ki - 1 : ki];
+    return ci === undefined ? null : `${ri}-${ci}`;
+  };
+  const LAYER_OF: Record<string, number> = { default: 0, shift: 1, rightalt: 2, 'rightalt-shift': 3, ipad: 0 };
+  const preview = h('div', { class: 'phone ' + view.dev, 'data-testid': 'lg-phone' }, ...view.layer.row.map((r, ri) => h('div', { class: 'pr' },
+    ...r.key.map((k, ki) => {
       const blank = k.sp === 10;
       const label = SPECIAL[k.text] ?? (k.id === 'K_SPACE' || k.id === 'U_0020' ? '' : show(k.text));
-      const el = h('span', { class: 'pk' + (k.sp === 1 || k.sp === 2 ? ' fn' : '') + (blank ? ' blank' : '') + (k.sk ? ' has-sk' : ''), style: `flex:${(k.width ?? 100) / 100} 1 0`, 'data-id': k.id }, label);
+      const code = !which && !k.sp ? idToCode.get(k.id) : undefined;
+      const sign = which && !k.sp ? signAt(ri, ki, r.key.length) : null;
+      const picked = (code && code === sel) || (sign && sign === signSel);
+      const el = h('span', { class: 'pk' + (k.sp === 1 || k.sp === 2 ? ' fn' : '') + (blank ? ' blank' : '') + (k.sk ? ' has-sk' : '') + (code || sign ? ' tap' : '') + (picked ? ' sel' : ''), style: `flex:${(k.width ?? 100) / 100} 1 0`, 'data-id': k.id }, label);
       if (k.sk) el.title = k.sk.map((s) => s.text).join(' ');
+      if (code) {
+        el.dataset.code = code;
+        el.onclick = () => { sel = code; signSel = null; draw(); root.querySelector<HTMLInputElement>(`[data-testid=lg-tcell-${LAYER_OF[page] ?? 0}]`)?.focus({ preventScroll: true }); root.querySelector('[data-testid=lg-tedit]')?.scrollIntoView({ block: 'nearest' }); };
+      } else if (sign) {
+        el.dataset.cell = sign;
+        el.onclick = () => { signSel = sign; draw(); const box = root.querySelector<HTMLInputElement>(`[data-testid=lg-sign-${sign}]`); box?.focus({ preventScroll: true }); box?.select(); box?.scrollIntoView({ block: 'nearest' }); };
+      }
       return el;
     }))));
 
   // the sign pages: each cell can be changed, or emptied (no key)
   let grid: HTMLElement | string = '';
-  const which = ({ numeric: 'sym1', symbol: 'sym2', marks: 'marks' } as const)[page as 'numeric'];
-  if ((tc.phone ?? 'iphone') === 'iphone' && which) {
-    const pages = tc.pages ?? defaultPhonePages(cur.map);
+  if (iphone && which) {
     grid = h('div', { class: 'sgrid', 'data-testid': 'lg-sign-grid' }, ...pages[which].map((r, ri) => h('div', { class: 'sr' }, ...r.map((v, ci) => {
       const box = h('input', { type: 'text', value: v, 'data-testid': `lg-sign-${ri}-${ci}`, autocomplete: 'off', spellcheck: 'false', 'aria-label': T('ঘর', 'Cell') + ` ${ri + 1}.${ci + 1}` }) as HTMLInputElement;
+      if (signSel === `${ri}-${ci}`) box.classList.add('sel');
       box.onchange = () => {
         const next: PhonePages = JSON.parse(JSON.stringify(pages));
         next[which][ri][ci] = fromInput(box.value.trim());
@@ -293,6 +321,8 @@ function drawTouch() {
       check(T('iPad-এ দুই ভাগ (Split)', 'iPad in two (split)'), 'split', 'lg-split'),
       check(T('মাঝে আনা-গণ্ডা', 'Anna-ganda in the gap'), 'anna', 'lg-split-anna', !tc.split)),
     tabs, preview,
+    h('p', { class: 'note' }, T('যেকোনো অক্ষর বা চিহ্নের কী-তে চাপ দিয়ে বদলান।', 'Tap any letter or sign key to change it.')),
+    !which && sel && !sel.startsWith('Numpad') ? drawTouchKey(sel, tc, set) : '',
     grid ? h('p', { class: 'note' }, T('ঘরে লিখে চিহ্ন বদলান; ঘর খালি করলে কী-টা উঠে যায়। U+XXXX কোডও চলে।', 'Type in a cell to change its sign; an empty cell is no key. U+XXXX codes work too.')) : '',
     grid, grid ? h('div', { class: 'bar' }, reset) : '',
     h('p', { class: 'note' }, T(
@@ -336,6 +366,74 @@ function bmp(c: HTMLCanvasElement): string {
   return btoa(bin);
 }
 const png = (c: HTMLCanvasElement) => c.toDataURL('image/png').split(',')[1];
+
+/**
+ * One key on the phone and iPad (decisions.md 112): what it types there if not what the computer types, and its
+ * place in the phone's rows.
+ */
+function drawTouchKey(code: string, tc: Touch, set: (patch: Partial<Touch>) => void) {
+  const names = [T('অক্ষর', 'Letter'), 'Shift', T('চেপে ধরলে', 'Held'), T('Shift-এ চেপে ধরলে', 'Held on Shift')];
+  const own = tc.text?.[code] ?? [];
+  const cells = h('div', { class: 'cells' });
+  names.forEach((name, i) => {
+    const box = h('input', { type: 'text', 'data-testid': 'lg-tcell-' + i, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: cell(code, i) ? show(cell(code, i)) : '—' }) as HTMLInputElement;
+    box.value = own[i] ?? '';
+    box.onchange = () => {
+      const text = { ...(tc.text ?? {}) };
+      const row = [...(text[code] ?? [])];
+      while (row.length <= i) row.push('');
+      row[i] = fromInput(box.value.trim());
+      while (row.length && !row[row.length - 1]) row.pop();
+      if (row.length) text[code] = row; else delete text[code];
+      set({ text: Object.keys(text).length ? text : undefined });
+    };
+    cells.append(h('label', { class: 'cell' }, name, box));
+  });
+  const reset = h('button', { type: 'button', class: 'btn', 'data-testid': 'lg-tcell-reset' }, T('কম্পিউটারের মতোই রাখুন', 'Same as the computer'));
+  reset.onclick = () => { const text = { ...(tc.text ?? {}) }; delete text[code]; set({ text: Object.keys(text).length ? text : undefined }); };
+
+  // its place among the phone's rows (the iPhone-like layout only)
+  let arrange: HTMLElement | string = '';
+  if ((tc.phone ?? 'iphone') === 'iphone') {
+    const rows = (tc.rows ?? PHONE_LETTER_ROWS).map((r) => [...r]);
+    const ri = rows.findIndex((r) => r.includes(code));
+    const put = (next: string[][]) => set({ rows: next });
+    const btn = (label: string, testid: string, title: string, fn: () => void, off = false) => {
+      const b = h('button', { type: 'button', class: 'btn', 'data-testid': testid, title, 'aria-label': title }, label) as HTMLButtonElement;
+      b.disabled = off; b.onclick = fn; return b;
+    };
+    let tools: HTMLElement;
+    if (ri >= 0) {
+      const ci = rows[ri].indexOf(code);
+      const swap = (d: number) => { const r = rows[ri]; [r[ci], r[ci + d]] = [r[ci + d], r[ci]]; put(rows); };
+      const shift = (d: number) => { rows[ri].splice(ci, 1); rows[ri + d].splice(Math.min(ci, rows[ri + d].length), 0, code); put(rows); };
+      tools = h('div', { class: 'bar' },
+        h('span', { class: 'note', 'data-testid': 'lg-place' }, T(`সারি ${N(ri + 1)}, ঘর ${N(ci + 1)}`, `Row ${ri + 1}, place ${ci + 1}`)),
+        btn('◀', 'lg-move-left', T('বাঁয়ে', 'Left'), () => swap(-1), ci === 0),
+        btn('▶', 'lg-move-right', T('ডানে', 'Right'), () => swap(1), ci === rows[ri].length - 1),
+        btn('▲', 'lg-move-up', T('উপরের সারিতে', 'To the row above'), () => shift(-1), ri === 0),
+        btn('▼', 'lg-move-down', T('নিচের সারিতে', 'To the row below'), () => shift(1), ri === rows.length - 1),
+        btn('✕', 'lg-move-out', T('ফোন থেকে সরান', 'Off the phone'), () => { rows[ri].splice(ci, 1); put(rows); }));
+    } else {
+      const to = h('select', { 'data-testid': 'lg-move-row', 'aria-label': T('কোন সারিতে', 'Which row') }) as HTMLSelectElement;
+      rows.forEach((_, i) => to.append(new Option(T(`সারি ${N(i + 1)}`, `Row ${i + 1}`), String(i))));
+      tools = h('div', { class: 'bar' },
+        h('span', { class: 'note', 'data-testid': 'lg-place' }, T('ফোনের সারিতে নেই।', 'Not on the phone’s rows.')),
+        to, btn(T('যোগ করুন', 'Add'), 'lg-move-in', T('সারির শেষে যোগ করুন', 'Add at the end of the row'), () => { rows[Number(to.value)].push(code); put(rows); }));
+    }
+    const counts = rows.map((r) => r.length);
+    const back = btn(T('সারিগুলো ProNotes-এর মতো', 'Rows as ProNotes’'), 'lg-rows-reset', T('সারিগুলো ProNotes-এর মতো', 'Rows as ProNotes’'), () => set({ rows: undefined }), !tc.rows);
+    arrange = h('div', { style: 'display:grid;gap:6px' },
+      h('h3', {}, T('ফোনে জায়গা', 'Place on the phone')), tools,
+      h('div', { class: 'bar' }, h('span', { class: 'note', 'data-testid': 'lg-row-counts' },
+        T('সারিতে কী: ', 'Keys per row: ') + counts.map(N).join(' · ') + T(' (চতুর্থটা ⇧ আর ⌫-এর মাঝে)', ' (the fourth between ⇧ and ⌫)') + (counts.some((n) => n > 11) ? T(' — ১১টার বেশি হলে ফোনে কী খুব সরু হয়।', ' — more than 11 makes the keys very narrow on a phone.') : '')), back));
+  }
+  return h('section', { class: 'tedit', 'data-testid': 'lg-tedit' },
+    h('h3', {}, T('ফোন/iPad-এ কী: ', 'Key on the phone/iPad: ') + [...(usLabel(code) ?? code)].join(' ')),
+    cells,
+    h('div', { class: 'bar' }, h('span', { class: 'note' }, T('খালি ঘরে কম্পিউটারের অক্ষরটাই (ধূসর লেখা)। এখানে লিখলে শুধু ফোন আর iPad-এ বদলায়।', 'An empty box types what the computer types (the grey text). What you type here changes the phone and iPad only.')), reset),
+    arrange);
+}
 
 // ---------------------------------------------------------------- export
 const fileBase = () => (cur.meta.name.trim() || 'layout').replace(/[\\/:*?"<>|]+/g, ' ').trim();
