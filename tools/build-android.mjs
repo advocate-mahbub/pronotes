@@ -13,6 +13,7 @@ const out = path.join(here, '..', 'dist-android');
 const input = { inheritance: path.join(site, 'inheritance/index.html'), hissa: path.join(site, 'hissa/index.html') };
 await build({ logLevel: 'warn', configFile: false, root: site, base: '/', publicDir: false, build: { outDir: out, emptyOutDir: true, rolldownOptions: { input } } });
 for (const f of ['kalpurush.woff2', 'Kalpurush-OFL.txt']) copyFileSync(path.join(here, '..', 'src', 'assets', 'fonts', f), path.join(out, f));
+for (const f of ['law.webmanifest', 'law-icon-180.png', 'law-icon-192.png', 'law-icon-512.png']) copyFileSync(path.join(site, 'public', f), path.join(out, f));
 // Capacitor starts at /index.html: straight on to the calculator
 writeFileSync(path.join(out, 'index.html'), `<!doctype html>
 <html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

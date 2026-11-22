@@ -1,0 +1,17 @@
+{
+  "id": "/inheritance/",
+  "name": "উত্তরাধিকার ও হিস্যা",
+  "short_name": "উত্তরাধিকার",
+  "description": "উত্তরাধিকারের অংশ আর জমির হিস্যা — ইন্টারনেট ছাড়াই",
+  "lang": "bn",
+  "start_url": "/inheritance/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1625",
+  "theme_color": "#0b1625",
+  "icons": [
+    { "src": "/law-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/law-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/law-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
