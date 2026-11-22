@@ -50,6 +50,20 @@ describe('layout writers', () => {
     expect(keymanId('আমার লেআউট 2')).toBe('kb_2');
     expect(keymanId('My Layout!')).toBe('my_layout');
   });
+  it('split for the iPad, cut like ProNotes\' own, the anna-ganda signs in the gap; the phone whole (decisions.md 108)', () => {
+    const t = JSON.parse(writeKeymanTouchLayout(map, { split: true, anna: true }));
+    const ids = (r: { key: { id: string }[] }) => r.key.map((k) => k.id);
+    const row0 = ids(t.tablet.layer[0].row[0]);
+    expect(row0.slice(6, 12)).toEqual(['K_6', 'U_09F4', 'U_09F5', 'U_09F6', 'U_09F7_09F9', 'K_7']);
+    const row1 = ids(t.tablet.layer[0].row[1]);
+    expect(row1[row1.indexOf('K_T') + 1]).toBe('U_09F7_09F4'); // 5 annas after T, then Y
+    expect(ids(t.tablet.layer[0].row[3])[0]).toBe('K_SHIFT');
+    expect(ids(t.tablet.layer[0].row[4])).toEqual(['T_ALTGR', 'K_LOPT', 'K_SPACE', 'U_09FB', 'U_09F9', 'U_0020', 'K_ENTER']);
+    expect(ids(t.phone.layer[0].row[0])).not.toContain('U_09F4');
+    const blank = JSON.parse(writeKeymanTouchLayout(map, { split: true }));
+    expect(blank.tablet.layer[0].row[0].key[7]).toMatchObject({ sp: 10, width: 400 });
+    expect(writeKeymanSource(map, meta)).toContain("store(&VERSION) '15.0'");
+  });
   it('the package Keyman\'s compiler built from these files opens in ProNotes with the same keys', async () => {
     // tests/fixtures/kmx/generated_pronotes.kmp: kmc 18 built it from writeKeymanSource/TouchLayout/Package(PRO_NOTES_LAYOUT)
     const buf = fs.readFileSync(path.join(__dirname, '../fixtures/kmx/generated_pronotes.kmp'));

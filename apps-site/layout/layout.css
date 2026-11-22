@@ -34,3 +34,11 @@
 .lg .say { min-height: 20px; font-size: 14px; color: var(--ok); }
 .lg .say.warn { color: var(--warn); }
 .lg code { font: 12px ui-monospace, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 5px; overflow-wrap: anywhere; }
+.lg .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.lg .chk input { width: 18px; height: 18px; }
+.kbd.split .gap { flex: 0 0 18%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.kbd.split .gap.anna span { display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 8px; font-size: 16px; color: var(--muted); }
+.kbd.split .r { padding-left: 0; }
+.kbd.split .r4 { display: flex; gap: 5px; }
+.kbd.split .r4 .sp { flex: 1; height: 40px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--sheet); color: var(--muted); font-size: 13px; }
+.kbd.split .r4 .gap { grid-template-columns: repeat(2, 1fr); }

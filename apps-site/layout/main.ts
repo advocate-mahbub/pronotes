@@ -7,7 +7,7 @@
 import JSZip from 'jszip';
 import legacy from '../../src/bornona-engine/builtin-layouts.json';
 import {
-  PRO_NOTES_LAYOUT, US, LAYOUT_KEYS, keymanId, keymanBuildCommand, writeAvroLayout, writeOpenBanglaLayout,
+  PRO_NOTES_LAYOUT, US, LAYOUT_KEYS, SPLIT_ANNA, splitRow, keymanId, keymanBuildCommand, writeAvroLayout, writeOpenBanglaLayout,
   writeKeymanSource, writeKeymanTouchLayout, writeKeymanPackage, type LayoutMap, type LayoutMeta,
 } from '../../src/bornona-engine';
 import { readLayoutFile } from '../../src/app/layout-files';
@@ -26,11 +26,14 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 };
 
 // ---------------------------------------------------------------- templates
-type Tpl = { id: string; bn: string; en: string; map: () => LayoutMap };
+type Tpl = { id: string; bn: string; en: string; map: () => LayoutMap; touch?: Touch };
+/** The iPad's keyboard in Keyman: split in two like ProNotes' own, with the anna-ganda signs in the gap (decisions.md 108). */
+type Touch = { split: boolean; anna: boolean };
 const old = (id: string) => (legacy as { id: string; map: LayoutMap }[]).find((l) => l.id === id)?.map ?? {};
 const qwerty = (): LayoutMap => Object.fromEntries(LAYOUT_KEYS.map((c) => [c, [US[c][0], US[c][1]]]));
 const TEMPLATES: Tpl[] = [
   { id: 'pronotes', bn: 'ProNotes (বর্ণনা + আনা-গণ্ডা)', en: 'ProNotes (Bornona + anna-ganda)', map: () => PRO_NOTES_LAYOUT.map },
+  { id: 'pronotes-split', bn: 'ProNotes Split (iPad-এ দুই ভাগ, মাঝে আনা-গণ্ডা)', en: 'ProNotes Split (iPad in two, anna-ganda between)', map: () => PRO_NOTES_LAYOUT.map, touch: { split: true, anna: true } },
   { id: 'bornona', bn: 'বর্ণনা', en: 'Bornona', map: () => old('bornona') },
   { id: 'national', bn: 'জাতীয় (বাংলাদেশ কম্পিউটার কাউন্সিল)', en: 'National (Bangladesh Computer Council)', map: () => old('national') },
   { id: 'probhat', bn: 'প্রভাত', en: 'Probhat', map: () => old('probhat') },
@@ -40,7 +43,7 @@ const TEMPLATES: Tpl[] = [
 const copy = (m: LayoutMap): LayoutMap => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v]]));
 
 // ---------------------------------------------------------------- drafts (this browser only)
-type Draft = { id: string; meta: LayoutMeta; map: LayoutMap; updated: number };
+type Draft = { id: string; meta: LayoutMeta; map: LayoutMap; updated: number; touch?: Touch };
 const KEY = 'pn-layout-drafts';
 let drafts: Draft[] = [];
 try { drafts = JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { /* storage off */ }
@@ -97,6 +100,7 @@ function drawStart() {
     const t = TEMPLATES.find((x) => x.id === tpl.value);
     if (!t) return;
     cur = newDraft({ name: (en ? t.en : t.bn).replace(/ \(.*\)$/, '') + T(' (নিজের)', ' (own)'), developer: '', version: '1.0', comment: T('ভিত্তি: ', 'Based on: ') + (en ? t.en : t.bn) }, t.map());
+    if (t.touch) cur.touch = { ...t.touch };
     drafts.unshift(cur); sel = null; touch(); draw();
     say(T('নতুন খসড়া: ', 'New draft: ') + cur.meta.name);
   };
@@ -152,9 +156,28 @@ function drawKeys() {
     b.onclick = () => { layer = i; draw(); };
     tabs.append(b);
   });
-  const kbd = h('div', { class: 'kbd', 'data-testid': 'lg-keyboard' }, ...ROWS.map((r, i) => h('div', { class: 'r r' + i }, ...r.map(keyButton))));
+  const tc = cur.touch ?? { split: false, anna: false };
+  // split (the iPad in Keyman): each row cut where ProNotes cuts its own split keyboard, the gap between
+  const gapEl = (ri: number) => h('div', { class: 'gap' + (tc.anna ? ' anna' : ''), 'aria-hidden': 'true' }, ...(tc.anna ? SPLIT_ANNA[ri].map((s) => h('span', {}, s)) : []));
+  const kbd = h('div', { class: 'kbd' + (tc.split ? ' split' : ''), 'data-testid': 'lg-keyboard' }, ...ROWS.map((r, i) => {
+    if (!tc.split) return h('div', { class: 'r r' + i }, ...r.map(keyButton));
+    const [l, rr] = splitRow(r, false);
+    return h('div', { class: 'r r' + i }, ...l.map(keyButton), gapEl(i), ...rr.map(keyButton));
+  }), ...(tc.split && tc.anna ? [h('div', { class: 'r r4' }, h('div', { class: 'sp' }, T('স্পেস', 'space')), gapEl(4), h('div', { class: 'sp' }, T('স্পেস', 'space')))] : []));
+  const check = (label: string, k: keyof Touch, testid: string, disabled = false) => {
+    const box = h('input', { type: 'checkbox', 'data-testid': testid }) as HTMLInputElement;
+    box.checked = tc[k];
+    box.disabled = disabled;
+    box.onchange = () => { cur.touch = { ...tc, [k]: box.checked }; touch(); draw(); };
+    return h('label', { class: 'chk' }, box, label);
+  };
+  const touchOpts = h('div', { class: 'bar' },
+    check(T('iPad-এ দুই ভাগ (Split)', 'iPad in two (split)'), 'split', 'lg-split'),
+    check(T('মাঝে আনা-গণ্ডা', 'Anna-ganda in the gap'), 'anna', 'lg-split-anna', !tc.split));
   const np = h('details', { class: 'card' }, h('summary', {}, T('নমপ্যাড', 'Numpad')), h('div', { class: 'np', 'data-testid': 'lg-numpad' }, ...NP_ROWS.flat().map(keyButton)));
-  return h('section', { class: 'card', style: 'display:grid;gap:10px' }, tabs, kbd,
+  return h('section', { class: 'card', style: 'display:grid;gap:10px' }, tabs, touchOpts, kbd,
+    tc.split ? h('p', { class: 'note' }, T('দুই ভাগ শুধু Keyman-এর iPad লেআউটে যায়, ProNotes-এর নিজের Split কিবোর্ডের মতো করে কাটা (৭, Y, H, B থেকে ডান হাত); ফোন পুরো কিবোর্ডই পায়। Avro আর OpenBangla কম্পিউটারের কিবোর্ড, সেখানে ভাগের প্রশ্ন নেই। নিচের সারিতে দুই হাতের কাছেই স্পেস।',
+      'The split goes into Keyman’s iPad layout only, cut like ProNotes’ own split keyboard (the right hand from 7, Y, H, B); the phone keeps the whole keyboard. Avro and OpenBangla are computer keyboards, so they have no split. The bottom row has a space under each thumb.')) : '',
     h('p', { class: 'note' }, T('বড় অক্ষর = এই লেয়ারে কী বসবে; কোণের ছোটটা = তার Shift; ডানে নিচে = ইংরেজি কিবোর্ডে কী-টার ছাপা অক্ষর। কী চাপলে নিচে বদলানো যাবে।',
       'Big = what this layer types; the small one in the corner = its Shift; bottom right = the letter printed on an English keyboard. Tap a key to change it below.')), np);
 }
@@ -255,7 +278,7 @@ function drawExport() {
     const id = keymanId(cur.meta.name);
     const zip = new JSZip();
     zip.file(id + '.kmn', writeKeymanSource(cur.map, cur.meta, id));
-    zip.file(id + '.keyman-touch-layout', writeKeymanTouchLayout(cur.map));
+    zip.file(id + '.keyman-touch-layout', writeKeymanTouchLayout(cur.map, cur.touch));
     zip.file(id + '.kps', writeKeymanPackage(cur.meta, id));
     zip.file('README.txt', [
       cur.meta.name + ' — Keyman',
@@ -266,6 +289,7 @@ function drawExport() {
       'Codespace-এ: zip-টা টেনে এনে `unzip` করুন, তারপর উপরের কমান্ড। Node থাকা যেকোনো কম্পিউটারেও চলে।',
       `${id}.kmp তৈরি হবে। Keyman (keyman.com) বসিয়ে সেটা খুললে Windows, Mac, Linux, Android, iPhone, iPad-এ চলবে।`,
       `ProNotes-এও: Settings → কিবোর্ড লেআউট → লেআউট যোগ করুন → ${id}.kmp।`,
+      ...(cur.touch?.split ? ['iPad-এ কিবোর্ড দুই ভাগে' + (cur.touch.anna ? ', মাঝে আনা-গণ্ডা' : '') + ' (Keyman 15 বা পরের)। / On the iPad the keyboard comes in two halves' + (cur.touch.anna ? ' with the anna-ganda signs between' : '') + ' (Keyman 15 or later).'] : []),
       '',
       `${id}.kmp is made. Open it in Keyman (keyman.com) on Windows, Mac, Linux, Android, iPhone or iPad,`,
       `or in ProNotes: Settings → Keyboard layout → Add a layout.`,
