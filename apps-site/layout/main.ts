@@ -358,7 +358,22 @@ function drawExport() {
     const json = writeOpenBanglaLayout(cur.map, cur.meta, { image0: png(await picture([0, 1])), image1: png(await picture([2, 3])) });
     download(fileBase() + '.json', new Blob([json], { type: 'application/json' }));
   };
-  const km = h('button', { type: 'button', class: 'btn primary', 'data-testid': 'lg-out-keyman' }, T('Keyman (zip, .kmp বানানোর জন্য)', 'Keyman (zip, to build a .kmp)'));
+  // the .kmp is made here by Keyman's own compiler, loaded on the first press (decisions.md 111)
+  const kmp = h('button', { type: 'button', class: 'btn primary', 'data-testid': 'lg-out-kmp' }, 'Keyman (.kmp)');
+  kmp.onclick = async () => {
+    const id = keymanId(cur.meta.name), label = kmp.textContent;
+    kmp.disabled = true; kmp.textContent = T('তৈরি হচ্ছে…', 'Making…');
+    say(T('Keyman-এর compiler চলছে (প্রথমবার কয়েক সেকেন্ড লাগে)…', 'Running Keyman’s compiler (the first time takes a few seconds)…'));
+    try {
+      const { buildKmp } = await import('./kmp');
+      const r = await buildKmp(id, { kmn: writeKeymanSource(cur.map, cur.meta, id), touch: writeKeymanTouchLayout(cur.map, touchOptions()), kps: writeKeymanPackage(cur.meta, id) });
+      if (r.ok) download(id + '.kmp', new Blob([r.kmp as BlobPart], { type: 'application/octet-stream' }));
+      else say(T('.kmp তৈরি হলো না। Keyman বলছে: ', 'The .kmp was not made. Keyman says: ') + (r.messages.map((m) => (m.line ? `(${T('লাইন', 'line')} ${m.line}) ` : '') + m.text).join(' · ') || '—'), true);
+    } catch (e) {
+      say(T('Keyman-এর compiler খোলা গেল না। প্রথমবার ইন্টারনেট লাগে; পরে আবার চেষ্টা করুন। ', 'Keyman’s compiler could not be loaded. The first time needs the internet; try again. ') + String((e as Error)?.message ?? e), true);
+    } finally { kmp.disabled = false; kmp.textContent = label; }
+  };
+  const km = h('button', { type: 'button', class: 'btn', 'data-testid': 'lg-out-keyman' }, T('Keyman সোর্স (zip)', 'Keyman source (zip)'));
   km.onclick = async () => {
     const id = keymanId(cur.meta.name);
     const zip = new JSZip();
@@ -384,11 +399,16 @@ function drawExport() {
   };
   return h('section', { class: 'card', style: 'display:grid;gap:10px' },
     h('h2', {}, T('নিন', 'Take it out')),
-    h('div', { class: 'bar' }, avro, ob, km),
+    h('div', { class: 'bar' }, avro, ob, kmp, km),
     h('p', { class: 'note', 'data-testid': 'lg-filled' }, T(`${filled()}টা কী-তে অক্ষর আছে।`, `${filled()} keys have characters.`)),
-    h('p', { class: 'note' }, T('Avro (Windows) আর OpenBangla (Linux) ফাইল সরাসরি খোলে, ProNotes-এও “লেআউট যোগ করুন”-এ চলে। Keyman-এর zip-এ ফাইল আর একটা কমান্ড আছে; সেটা চালালে (Codespace-এ বা Node থাকা কম্পিউটারে) .kmp তৈরি হয় — সেটাই ফোন, iPad, Mac আর Windows-এ Keyman দিয়ে বসে। ব্রাউজারে .kmp বানানো যায় না, কারণ সেটা Keyman-এর নিজের compiler বানায়।',
-      'Avro (Windows) and OpenBangla (Linux) files open directly, and in ProNotes under “Add a layout”. The Keyman zip holds the files and one command; run it (in a Codespace or on any computer with Node) to make the .kmp, which installs with Keyman on phones, iPads, Macs and Windows. A browser cannot make the .kmp: Keyman’s own compiler does.')),
-    h('p', { class: 'note' }, h('code', {}, keymanBuildCommand(keymanId(cur.meta.name)))));
+    h('p', { class: 'note' }, T('Avro (Windows) আর OpenBangla (Linux) ফাইল সরাসরি খোলে, ProNotes-এও “লেআউট যোগ করুন”-এ চলে। Keyman (.kmp) ফাইলটা Keyman অ্যাপে খুললে ফোন, iPad, Mac, Windows আর Linux-এ বসে।',
+      'Avro (Windows) and OpenBangla (Linux) files open directly, and in ProNotes under “Add a layout”. Open the Keyman (.kmp) file in the Keyman app to install it on phones, iPads, Macs, Windows and Linux.')),
+    h('details', { class: 'note', 'data-testid': 'lg-kmp-info' },
+      h('summary', {}, T('i — .kmp কিভাবে তৈরি হয়, আর zip কেন', 'i — how the .kmp is made, and why the zip')),
+      h('p', {}, T('.kmp বানায় Keyman-এর নিজের compiler; সেটা এই পাতাতেই চলে, ফাইল কোথাও পাঠানো হয় না। প্রথমবার চাপলে compiler নামে (প্রায় ২ MB), পরে আর লাগে না। Codespace-এ kmc চালালে যা হয়, ফাইল হুবহু সেটাই।',
+        'Keyman’s own compiler makes the .kmp, right in this page: nothing is sent anywhere. The first press loads the compiler (about 2 MB); after that it is not needed again. The file is exactly what kmc makes in a Codespace.')),
+      h('p', {}, T('zip-এ সোর্স ফাইলগুলো আছে, নিজে বদলে বানাতে চাইলে। zip খুলে এই কমান্ড চালান:', 'The zip holds the source files, for changing them yourself. Unzip it and run:')),
+      h('p', {}, h('code', {}, keymanBuildCommand(keymanId(cur.meta.name))))));
 }
 
 draw();

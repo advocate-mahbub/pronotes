@@ -18,7 +18,10 @@ const quiet = { logLevel: 'warn', configFile: false };
 // one page per app: the launcher at /, the inheritance calculator at /inheritance/, the hissa split at /hissa/
 const pages = { main: 'index.html', inheritance: 'inheritance/index.html', hissa: 'hissa/index.html', craft: 'craft/index.html', layout: 'layout/index.html' };
 const input = Object.fromEntries(Object.entries(pages).map(([k, f]) => [k, path.join(site, f)]));
-await build({ ...quiet, root: site, base: '/', publicDir: path.join(site, 'public'), build: { outDir: out, emptyOutDir: true, rolldownOptions: { input } } });
+// Keyman's compiler (the layout maker's .kmp button, decisions.md 111) runs in the page: its crash reporter
+// (@sentry/node) is swapped for a stand-in that sends nothing
+const resolve = { alias: { '@sentry/node': path.join(site, 'layout', 'no-sentry.ts') } };
+await build({ ...quiet, root: site, base: '/', publicDir: path.join(site, 'public'), resolve, build: { outDir: out, emptyOutDir: true, rolldownOptions: { input } } });
 for (const name of ['sw', 'bridge']) {
   await build({
     ...quiet, publicDir: false,
