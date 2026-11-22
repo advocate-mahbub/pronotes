@@ -5,13 +5,14 @@
  * gets when the total is given. Nothing leaves the device.
  */
 import { drawTabs } from '../law/nav';
+import { currentLang } from '../law/lang';
 import { islamic, bangladesh, type MuslimHeirs, type SiblingRoot, type Result, type HeirShare } from '../../src/inheritance/islamic';
 import { hindu, christian, type HinduHeirs, type ChristianHeirs } from '../../src/inheritance/others';
 import { Frac } from '../../src/inheritance/fraction';
 import { annaText, annaSigns } from '../../src/chart/model';
 
 const params = new URLSearchParams(location.search);
-const en = params.get('lang') === 'en';
+const en = currentLang() === 'en';
 const T = (bn: string, eng: string) => (en ? eng : bn);
 const tab = (['quran', 'bd', 'hindu', 'christian'].includes(params.get('tab') ?? '') ? params.get('tab') : 'quran') as 'quran' | 'bd' | 'hindu' | 'christian';
 document.documentElement.lang = en ? 'en' : 'bn';

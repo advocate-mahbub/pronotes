@@ -57,3 +57,9 @@ table.res .sign { font-size: 17px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 @media (max-width: 560px) { table.res .hide-s { display: none; } }
 @media print { .law-tabs, .inh > .in, .actions { display: none !important; } .inh { display: block; } }
+
+/* the language toggle (decisions.md 110): at the bar's right end, staying there while the tabs scroll */
+.lang-toggle { position: sticky; right: 0; margin-left: auto; flex: none; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--sheet); color: var(--fg); font: inherit; font-size: 14px; cursor: pointer; box-shadow: -10px 0 10px var(--bg); }
+.lang-toggle:hover { border-color: var(--accent); }
+.lg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lg-head .lang-toggle { position: static; box-shadow: none; }
