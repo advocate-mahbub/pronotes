@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">উত্তরাধিকার ও হিস্যা</string>
+    <string name="title_activity_main">উত্তরাধিকার ও হিস্যা</string>
+    <string name="package_name">bd.mahbuburrahman.uttoradhikar</string>
+    <string name="custom_url_scheme">bd.mahbuburrahman.uttoradhikar</string>
+</resources>

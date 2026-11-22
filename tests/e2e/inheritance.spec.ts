@@ -131,3 +131,9 @@ test('one toggle in the bar: English ⇄ বাংলা, the form kept, the cho
   const b = (await page.getByTestId('lang-toggle').boundingBox())!;
   expect(b.x + b.width).toBeGreaterThan(370);
 });
+
+test('the Android app\'s privacy policy is on the apps site (decisions.md 114)', async ({ page }) => {
+  await page.goto(APPS + '/privacy/');
+  await expect(page.getByTestId('privacy')).toContainText('কোনো তথ্য সংগ্রহ করে না');
+  await expect(page.getByTestId('privacy')).toContainText('collects no data');
+});
