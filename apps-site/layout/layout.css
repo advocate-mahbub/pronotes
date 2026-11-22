@@ -42,3 +42,14 @@
 .kbd.split .r4 { display: flex; gap: 5px; }
 .kbd.split .r4 .sp { flex: 1; height: 40px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--sheet); color: var(--muted); font-size: 13px; }
 .kbd.split .r4 .gap { grid-template-columns: repeat(2, 1fr); }
+.phone { display: grid; gap: 6px; padding: 10px 8px 14px; background: #1f2023; border-radius: 22px; max-width: 420px; }
+.phone.tablet { max-width: 100%; border-radius: 16px; }
+.phone .pr { display: flex; gap: 5px; }
+.phone .pk { min-width: 0; height: 40px; display: grid; place-items: center; background: #46474a; color: #fff; border-radius: 6px; font-size: 18px; overflow: hidden; white-space: nowrap; position: relative; }
+.phone .pk.fn { background: #2c2d30; font-size: 14px; }
+.phone .pk.blank { background: transparent; }
+.phone .pk.has-sk::after { content: ''; position: absolute; right: 4px; top: 4px; width: 4px; height: 4px; border-radius: 50%; background: #c8a45d; }
+.phone.tablet .pk { height: 46px; }
+.sgrid { display: grid; gap: 5px; }
+.sgrid .sr { display: flex; gap: 5px; flex-wrap: wrap; }
+.sgrid input { width: 44px; min-height: 40px; text-align: center; font-size: 18px; padding: 0; }
