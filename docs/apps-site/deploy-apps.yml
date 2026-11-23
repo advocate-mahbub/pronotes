@@ -1,12 +1,14 @@
 # Copy this file into the repository advocate-mahbub/pronotes-apps as .github/workflows/deploy-apps.yml
 # (decisions.md 81, docs/APPS.md). It needs no token or secret: it reads the public pronotes repository,
 # builds the apps site (npm run build:apps) and publishes it on GitHub Pages at apps.mahbuburrahman.bd.
-# Runs every day by itself, and at once from Actions → "Deploy apps site" → Run workflow.
+# Every 15 minutes it asks whether ProNotes' main has moved past the commit the site was built from
+# (apps.mahbuburrahman.bd/version.txt, decisions.md 122); only then does it build and publish. So a merged change
+# is live in about 15–30 minutes (GitHub sometimes starts scheduled runs late). "Run workflow" builds at once.
 # One-time setup there: Settings → Pages → Source: "GitHub Actions"; Custom domain: apps.mahbuburrahman.bd.
 name: Deploy apps site
 on:
   schedule:
-    - cron: '17 21 * * *' # every day, 03:17 in Dhaka
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +18,24 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.cmp.outputs.build }}
+    steps:
+      - id: cmp
+        run: |
+          main=$(git ls-remote https://github.com/advocate-mahbub/pronotes refs/heads/main | cut -f1)
+          live=$(curl -fsS --max-time 20 https://apps.mahbuburrahman.bd/version.txt || true)
+          echo "main=$main live=$live"
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ -z "$main" ] || [ "$main" != "$(echo "$live" | tr -d '[:space:]')" ]; then
+            echo build=yes >> "$GITHUB_OUTPUT"
+          else
+            echo build=no >> "$GITHUB_OUTPUT"
+          fi
   build:
+    needs: check
+    if: needs.check.outputs.build == 'yes'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
