@@ -220,6 +220,10 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
             <AppIcon testid="craft-inheritance" name={t('উত্তরাধিকার')} glyph={LAW_GLYPH}
               about={t('মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্যা অনুযায়ী জমি ভাগ — নতুন ট্যাবে')}
               onOpen={() => window.open(`${appsOrigin()}/inheritance/?lang=${lang}`, '_blank', 'noopener')} />
+            {/* the law book (decisions.md 119): every law of Bangladesh, in force or repealed, on the apps address */}
+            <AppIcon testid="craft-laws" name={t('আইনের বই')} glyph={BOOK_GLYPH}
+              about={t('বাংলাদেশের সব আইন — কোনটা চালু, কোনটা রহিত; নাম বা সন লিখে খুঁজুন — নতুন ট্যাবে')}
+              onOpen={() => window.open(`${appsOrigin()}/laws/?lang=${lang}`, '_blank', 'noopener')} />
             {/* the Custom Layout Generator (decisions.md 107), on the apps address too */}
             <AppIcon testid="craft-layout" name={t('লেআউট বানান')} glyph={KBD_GLYPH}
               about={t('নিজের কিবোর্ড লেআউট সাজান, Avro, OpenBangla বা Keyman ফাইল নিন — নতুন ট্যাবে')}
@@ -321,6 +325,14 @@ const KBD_GLYPH = (
     {[[11, 17], [16, 17], [21, 17], [26, 17], [31, 17], [11, 22], [16, 22], [21, 22], [26, 22], [31, 22]].map(([x, y], i) =>
       <rect key={i} x={x} y={y} width="4" height="3.4" rx=".8" fill={i === 2 ? '#c8a45d' : '#28324a'} />)}
     <rect x="15" y="27.5" width="18" height="3.4" rx=".8" fill="#28324a" />
+  </svg>
+);
+const BOOK_GLYPH = (
+  <svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">
+    <rect width="48" height="48" rx="11" fill="#0b1f4b" />
+    <path d="M13 12h17a4 4 0 0 1 4 4v20H17a4 4 0 0 1-4-4z" fill="#f1e6cf" />
+    <path d="M13 32a4 4 0 0 1 4-4h17v8H17a4 4 0 0 1-4-4z" fill="#c8a45d" />
+    <path d="M18 17h11M18 21h8" stroke="#0b1f4b" strokeWidth="2" strokeLinecap="round" />
   </svg>
 );
 const APK_GLYPH = (

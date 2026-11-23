@@ -32,6 +32,8 @@ export const TABS: { id: string; bn: string; en: string; href: string }[] = [
   { id: 'hindu', bn: 'হিন্দু', en: 'Hindu', href: page('/inheritance/') + keep({ tab: 'hindu' }) },
   { id: 'christian', bn: 'খ্রিস্টান', en: 'Christian', href: page('/inheritance/') + keep({ tab: 'christian' }) },
   { id: 'hissa', bn: 'হিস্যা ভাগ', en: 'Hissa', href: page('/hissa/') + keep({}) },
+  // the law book is a web page only, not in the Android app (decisions.md 119)
+  ...('Capacitor' in window ? [] : [{ id: 'laws', bn: 'আইনের বই', en: 'Law book', href: '/laws/' + keep({}) }]),
 ];
 export function drawTabs(active: string): void {
   const nav = document.getElementById('law-tabs');
