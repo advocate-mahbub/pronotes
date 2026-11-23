@@ -3,6 +3,10 @@
  * কোরআনিক · বাংলাদেশের আইন · হিন্দু · খ্রিস্টান · হিস্যা ভাগ. The query (lang, host) goes along.
  */
 import { currentLang, langButton } from './lang';
+import { applySize, sizeButtons } from './size';
+
+// the chosen text size first, before the page is drawn (decisions.md 118)
+applySize();
 
 // offline after the first visit, also from the Home Screen (decisions.md 115): the site's service worker keeps both
 // calculators. In the Android app there is no /sw.js (and no need): the failure is ignored.
@@ -39,7 +43,14 @@ export function drawTabs(active: string): void {
     a.dataset.testid = 'law-tab-' + t.id;
     if (t.id === active) a.setAttribute('aria-current', 'page');
     return a;
-  }), langButton());
+  }), tools());
+}
+/** the bar's right end: text size, then the language toggle, staying there while the tabs scroll */
+function tools(): HTMLSpanElement {
+  const box = document.createElement('span');
+  box.className = 'law-tools';
+  box.append(sizeButtons(), langButton());
+  return box;
 }
 const nav = document.getElementById('law-tabs');
 if (nav?.dataset.active) drawTabs(nav.dataset.active);
