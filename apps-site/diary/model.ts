@@ -23,6 +23,8 @@ export interface Case {
   status?: Status;
   /** দেওয়ানি, ফৌজদারি, রিট …: free text, with the usual kinds offered */
   kind?: string;
+  /** where the file is kept: rack, shelf, file number (decisions.md 129) */
+  file?: string;
   /** which tier the case is in (decisions.md 126); unset: guessed from the court's name */
   level?: Level;
   /** the other side's advocate, for the bar association search */
@@ -36,8 +38,6 @@ export const STATUSES: [Status, string, string][] = [
   ['open', 'চলমান', 'Ongoing'], ['disposed', 'নিষ্পত্তি', 'Disposed'], ['withdrawn', 'প্রত্যাহার', 'Withdrawn'], ['appeal', 'আপিলে', 'On appeal'],
 ];
 export const statusOf = (c: Pick<Case, 'status' | 'closed'>): Status => c.status ?? (c.closed ? 'disposed' : 'open');
-/** the kinds offered in the form (free text too); the diary's own kinds are added to the list as they are used */
-export const KINDS = ['দেওয়ানি', 'ফৌজদারি', 'পারিবারিক', 'রিট', 'ভূমি', 'অর্থঋণ', 'নারী ও শিশু', 'এন.আই. অ্যাক্ট (চেক)', 'শ্রম', 'প্রশাসনিক', 'দেওয়ানি রিভিশন', 'আপিল'].map((k) => k.replace(/\u09af\u09bc/g, '\u09df'));
 /** the tier, as set, or as the court's name says: হাইকোর্ট / High Court, আপিল বিভাগ / Appellate Division */
 export function levelOf(c: Pick<Case, 'level' | 'court'>): Level {
   if (c.level) return c.level;
@@ -110,8 +110,9 @@ export const PURPOSES = [
   'প্রতিবেদন দাখিল', 'ডিক্রি জারি', 'নথি তলব',
 ];
 
-export interface Backup { app: 'pronotes-diary'; version: 1; saved: number; cases: Case[]; hearings: Hearing[] }
-export const toBackup = (cases: Case[], hearings: Hearing[]): Backup => ({ app: 'pronotes-diary', version: 1, saved: Date.now(), cases, hearings });
+/** a backup file; `courts` (the lawyer's own courts) since decisions.md 129 */
+export interface Backup { app: 'pronotes-diary'; version: 1; saved: number; cases: Case[]; hearings: Hearing[]; courts?: { name: string; tier: Level }[] }
+export const toBackup = (cases: Case[], hearings: Hearing[], courts?: Backup['courts']): Backup => ({ app: 'pronotes-diary', version: 1, saved: Date.now(), cases, hearings, ...(courts?.length ? { courts } : {}) });
 /** a backup merged in: the newer copy of each case and date wins, nothing is deleted */
 export function merge(cur: { cases: Case[]; hearings: Hearing[] }, b: Backup): { cases: Case[]; hearings: Hearing[] } {
   if (b?.app !== 'pronotes-diary' || !Array.isArray(b.cases) || !Array.isArray(b.hearings)) throw new Error('not a diary backup');

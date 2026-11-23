@@ -51,6 +51,13 @@ test('case diary: English page has English menus', async ({ page }) => {
   await expect(page.getByTestId('dy-heads')).toContainText('8 Agrahayan 1433');
   await expect(page.getByRole('columnheader')).toHaveText(['Previous date', 'Court', 'Case no. / Parties', 'Step', 'Next date']);
   await expect(page.locator('.dy-tab')).toHaveText(['Diary', 'Cases', 'Time limits']);
+  // the cases page, with My courts, has no Bangla letter in English (decisions.md 129)
+  await page.getByTestId('dy-tab-cases').click();
+  await page.getByTestId('dy-ct').selectOption({ label: 'Joint District Judge' });
+  await page.getByTestId('dy-cn').fill('1');
+  await page.getByTestId('dy-add-court').click();
+  await expect(page.getByTestId('dy-my-court')).toContainText('Joint District Judge, 1st Court, Dhaka');
+  expect(await page.locator('#dy').innerText()).not.toMatch(/[\u0980-\u09ff]/);
 });
 
 // decisions.md 126: counting a time limit with the Supreme Court's calendar
@@ -225,4 +232,55 @@ test('case diary: cases at a glance — status, kind, countdown, next date missi
   await page.getByTestId('dy-tab-cases').click();
   await expect(page.getByTestId('dy-glance-disposed')).toContainText('১');
   await expect(page.getByTestId('dy-glance-open')).toContainText('২');
+});
+
+// decisions.md 129: আমার আদালত, kinds by tier, file location, the day in two parts, the printed list
+test('case diary: my courts, kinds by tier, where the file is, two parts of the day, a printable list', async ({ page }) => {
+  await page.goto(APPS + '/diary/?day=2026-11-24');
+  await page.getByTestId('dy-tab-cases').click();
+  await page.getByTestId('dy-ct').selectOption({ label: 'যুগ্ম জেলা জজ আদালত' });
+  await page.getByTestId('dy-cn').fill('2');
+  await page.getByTestId('dy-cp').fill('ঢাকা');
+  await page.getByTestId('dy-add-court').click();
+  await page.getByTestId('dy-ct').selectOption({ label: 'হাইকোর্ট বিভাগ' });
+  await page.getByTestId('dy-add-court').click();
+  await expect(page.getByTestId('dy-my-court')).toHaveCount(2);
+  await expect(page.getByTestId('dy-my-court').first()).toContainText('যুগ্ম জেলা জজ, ২য় আদালত, ঢাকা');
+
+  // the form offers my courts; the kinds follow the court's tier
+  await page.getByTestId('dy-new-case').click();
+  await expect(page.locator('#dy-courts option[value="যুগ্ম জেলা জজ, ২য় আদালত, ঢাকা"]')).toHaveCount(1);
+  await page.getByTestId('dy-f-court').fill('হাইকোর্ট বিভাগ');
+  await expect(page.locator('#dy-kinds option[value="রিট পিটিশন"]')).toHaveCount(1);
+  await expect(page.locator('#dy-kinds option[value="স্বত্ব মোকদ্দমা"]')).toHaveCount(0);
+  await page.getByTestId('dy-f-no').fill('৪২৯২/২০১৭');
+  await page.getByTestId('dy-f-parties').fill('রহিম বনাম করিম');
+  await page.getByTestId('dy-f-kind').fill('দেওয়ানি রিভিশন');
+  await page.getByTestId('dy-f-file').fill('র‍্যাক ৩, ফাইল ১২');
+  await page.getByTestId('dy-f-date').fill('2026-11-24');
+  await page.getByTestId('dy-f-purpose').fill('শুনানি');
+  await page.getByTestId('dy-save').click();
+  await page.getByTestId('dy-new-case').click();
+  await page.getByTestId('dy-f-court').fill('যুগ্ম জেলা জজ, ২য় আদালত, ঢাকা');
+  await expect(page.locator('#dy-kinds option[value="স্বত্ব মোকদ্দমা"]')).toHaveCount(1);
+  await page.getByTestId('dy-f-no').fill('স্বত্ব ১০/২০২৫');
+  await page.getByTestId('dy-f-parties').fill('ক বনাম খ');
+  await page.getByTestId('dy-f-date').fill('2026-11-24');
+  await page.getByTestId('dy-f-purpose').fill('সাক্ষ্য');
+  await page.getByTestId('dy-save').click();
+
+  // the day: জজ কোর্ট and সুপ্রীম কোর্ট apart
+  await page.getByTestId('dy-tab-day').click();
+  await expect(page.getByTestId('dy-part-lower')).toContainText('জজ কোর্ট (১)');
+  await expect(page.getByTestId('dy-part-upper')).toContainText('সুপ্রীম কোর্ট (১)');
+  // the cases: filter by tier, the file shown, a list made for print
+  await page.getByTestId('dy-tab-cases').click();
+  await page.getByTestId('dy-tier-upper').click();
+  await expect(page.getByTestId('dy-case')).toHaveCount(1);
+  await expect(page.getByTestId('dy-case')).toContainText('র‍্যাক ৩, ফাইল ১২');
+  await expect(page.getByTestId('dy-print-list')).toBeHidden();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByTestId('dy-print-list')).toBeVisible();
+  await expect(page.getByTestId('dy-print-list').locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByTestId('dy-glance')).toBeHidden();
 });

@@ -45,11 +45,13 @@ export function numberOf(caseNo: string): { no: number; year: number; type: stri
   return { no: +m[1], year: y < 100 ? (y > 50 ? 1900 + y : 2000 + y) : y, type: TYPES.find(([re]) => re.test(caseNo))?.[1] ?? '' };
 }
 /** does a row of the list look like this case: same number and year; and the type, when the case names one */
-export function matchRow(c: Pick<Case, 'caseNo'>, r: Row): { match: boolean; sure: boolean } {
+export function matchRow(c: Pick<Case, 'caseNo'> & Partial<Pick<Case, 'kind'>>, r: Row): { match: boolean; sure: boolean } {
   const n = numberOf(c.caseNo);
   if (!n || n.no !== r.no || n.year !== r.year) return { match: false, sure: false };
-  if (!n.type) return { match: true, sure: false };
-  return { match: typeKey(r.type) === n.type, sure: true };
+  // the type, from the case number, or else from the case's kind (decisions.md 129)
+  const type = n.type || (c.kind ? TYPES.find(([re]) => re.test(c.kind!))?.[1] ?? '' : '');
+  if (!type) return { match: true, sure: false };
+  return { match: typeKey(r.type) === type, sure: true };
 }
 
 // ── names, spelled many ways in the lists ─────────────────────────────────────────────────────────────────────

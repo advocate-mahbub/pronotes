@@ -94,3 +94,17 @@ table.dy-mini { width: 100%; border-collapse: collapse; margin-top: 4px; }
 .dy-chip { border: 1px solid var(--line); border-radius: 999px; background: var(--sheet); color: var(--fg); font: inherit; font-size: 14px; padding: 4px 12px; cursor: pointer; }
 .dy-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .dy-case .warn { color: var(--warn); }
+/* আমার আদালত, the day's two parts, the printed list (decisions.md 129) */
+.dy-part { font-size: 15px; margin: 12px 0 4px; color: var(--accent); }
+.dy-x { border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0 0 0 4px; }
+.dy-chip:has(.dy-x) { cursor: default; }
+.dy-printonly { display: none; }
+@media print {
+  @page { margin: 10mm; }
+  #dy[data-view="cases"] > :not(.dy-printonly) { display: none !important; }
+  .dy-printonly { display: block; }
+  .dy-printonly h2 { font-size: 14px; margin: 0 0 6px; }
+  .dy-table { font-size: 11px; }
+  .dy-table td, .dy-table th { padding: 3px 4px; line-height: 1.3; }
+  .dy-part { color: #000; }
+}
