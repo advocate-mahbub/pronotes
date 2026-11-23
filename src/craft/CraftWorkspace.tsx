@@ -220,6 +220,10 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
             <AppIcon testid="craft-inheritance" name={t('উত্তরাধিকার')} glyph={LAW_GLYPH}
               about={t('মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্যা অনুযায়ী জমি ভাগ — নতুন ট্যাবে')}
               onOpen={() => window.open(`${appsOrigin()}/inheritance/?lang=${lang}`, '_blank', 'noopener')} />
+            {/* the case diary (decisions.md 121): on the apps address; its data stays on the device */}
+            <AppIcon testid="craft-diary" name={t('কেস ডায়েরি')} glyph={DIARY_GLYPH}
+              about={t('আদালতের দৈনিক ডায়েরি: আগের ও পরের তারিখ, পদক্ষেপ — তথ্য শুধু এই ডিভাইসে — নতুন ট্যাবে')}
+              onOpen={() => window.open(`${appsOrigin()}/diary/?lang=${lang}`, '_blank', 'noopener')} />
             {/* the law book (decisions.md 119): every law of Bangladesh, in force or repealed, on the apps address */}
             <AppIcon testid="craft-laws" name={t('আইনের বই')} glyph={BOOK_GLYPH}
               about={t('বাংলাদেশের সব আইন — কোনটা চালু, কোনটা রহিত; নাম বা সন লিখে খুঁজুন — নতুন ট্যাবে')}
@@ -325,6 +329,14 @@ const KBD_GLYPH = (
     {[[11, 17], [16, 17], [21, 17], [26, 17], [31, 17], [11, 22], [16, 22], [21, 22], [26, 22], [31, 22]].map(([x, y], i) =>
       <rect key={i} x={x} y={y} width="4" height="3.4" rx=".8" fill={i === 2 ? '#c8a45d' : '#28324a'} />)}
     <rect x="15" y="27.5" width="18" height="3.4" rx=".8" fill="#28324a" />
+  </svg>
+);
+const DIARY_GLYPH = (
+  <svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">
+    <rect width="48" height="48" rx="11" fill="#5a2a1e" />
+    <rect x="12" y="11" width="24" height="27" rx="3" fill="#f1e6cf" />
+    <rect x="12" y="11" width="24" height="7" rx="3" fill="#c8a45d" />
+    <path d="M17 23h14M17 28h14M17 33h9" stroke="#5a2a1e" strokeWidth="2" strokeLinecap="round" />
   </svg>
 );
 const BOOK_GLYPH = (

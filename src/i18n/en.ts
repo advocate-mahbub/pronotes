@@ -1302,6 +1302,8 @@ export const EN: Record<string, string> = {
   "নির্বাচিত ইউনিকোড লেখায় বিজয় (ANSI) ফন্ট দিলে, বা উল্টোটা, অক্ষরগুলোই বদলে যায়। চালু থাকলে আগে জিজ্ঞেস করে (কতটা লেখা বদলাবে, পুরো ডকুমেন্ট কি না)। বন্ধ থাকলে সঙ্গে সঙ্গে বদলায়; ↶ দিয়ে ফেরানো যায়।": "Giving selected Unicode text a Bijoy (ANSI) font, or the other way round, changes the letters themselves. On: it asks first (how much changes, whether it is the whole document). Off: it changes at once; ↶ brings it back.",
   "উত্তরাধিকার": "Inheritance",
   "আইনের বই": "Law book",
+  "কেস ডায়েরি": "Case diary",
+  "আদালতের দৈনিক ডায়েরি: আগের ও পরের তারিখ, পদক্ষেপ — তথ্য শুধু এই ডিভাইসে — নতুন ট্যাবে": "Daily court diary: previous and next dates, steps — data on this device only — in a new tab",
   "বাংলাদেশের সব আইন — কোনটা চালু, কোনটা রহিত; নাম বা সন লিখে খুঁজুন — নতুন ট্যাবে": "Every law of Bangladesh — in force or repealed; search by name or year — in a new tab",
   "মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্যা অনুযায়ী জমি ভাগ — নতুন ট্যাবে": "Muslim, Hindu and Christian inheritance shares, and land split by hissa — in a new tab",
 };

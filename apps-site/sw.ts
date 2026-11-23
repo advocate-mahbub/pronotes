@@ -13,7 +13,7 @@ const SHELL = 'pn-apps-shell-v1';
 
 // the inheritance and hissya calculators work offline from the first visit (decisions.md 115): their pages, and the
 // files those pages name, are kept at install; later visits refresh them (network first)
-const LAW_PAGES = ['/inheritance/', '/hissa/', '/laws/'];
+const LAW_PAGES = ['/inheritance/', '/hissa/', '/laws/', '/diary/'];
 async function keepLaw(): Promise<void> {
   const cache = await caches.open(SHELL);
   const urls = new Set<string>(['/kalpurush.woff2', '/law.webmanifest', '/law-icon-180.png', '/law-icon-192.png']);
