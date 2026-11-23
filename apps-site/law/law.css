@@ -74,3 +74,15 @@ table.res .sign { font-size: 17px; }
 .size-btns button + button { border-left: 1px solid var(--line); }
 .size-btns button:disabled { opacity: .35; cursor: default; }
 @media print { .law-tools { display: none !important; } }
+
+/* phones (decisions.md 124): the language button shrinks to বা / E; the tabs show where more are hidden */
+@media (max-width: 640px) {
+  .law-tools .lang-toggle[data-short] { font-size: 0; padding: 7px 0; min-width: 38px; }
+  .law-tools .lang-toggle[data-short]::after { content: attr(data-short); font-size: 15px; font-weight: 600; }
+}
+.tab-cue { display: none; flex: none; width: 30px; height: 34px; border: 0; border-radius: 999px; background: var(--sheet); color: var(--accent); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+.tab-cue-left { position: sticky; left: -10px; margin-left: -10px; z-index: 1; box-shadow: 10px 0 10px var(--bg); }
+.law-tabs.more-left .tab-cue-left { display: block; }
+.law-tabs.more-right .tab-cue-right { display: block; }
+.law-tabs.more-right .law-tools { box-shadow: -18px 0 14px var(--bg); }
+@media print { .tab-cue { display: none !important; } }

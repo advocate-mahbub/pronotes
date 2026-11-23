@@ -46,6 +46,48 @@ export function drawTabs(active: string): void {
     if (t.id === active) a.setAttribute('aria-current', 'page');
     return a;
   }), tools());
+  scrollCue(nav);
+}
+/**
+ * The tabs scroll sideways on a phone, which nothing showed (decisions.md 124): a fade and a ‹ or › at an edge
+ * where more tabs are hidden; tapping it scrolls that way. The open tab is brought into view.
+ */
+function scrollCue(nav: HTMLElement): void {
+  const left = document.createElement('button');
+  left.type = 'button';
+  left.className = 'tab-cue tab-cue-left';
+  left.textContent = '‹';
+  left.setAttribute('aria-label', en ? 'More tabs to the left' : 'বাঁয়ে আরও ট্যাব');
+  left.dataset.testid = 'tab-cue-left';
+  const right = document.createElement('button');
+  right.type = 'button';
+  right.className = 'tab-cue tab-cue-right';
+  right.textContent = '›';
+  right.setAttribute('aria-label', en ? 'More tabs to the right' : 'ডানে আরও ট্যাব');
+  right.dataset.testid = 'tab-cue-right';
+  nav.prepend(left);
+  nav.querySelector('.law-tools')?.prepend(right);
+  const step = () => Math.max(120, nav.clientWidth * 0.6);
+  left.onclick = () => nav.scrollBy({ left: -step(), behavior: 'smooth' });
+  right.onclick = () => nav.scrollBy({ left: step(), behavior: 'smooth' });
+  const update = () => {
+    const max = nav.scrollWidth - nav.clientWidth;
+    nav.classList.toggle('more-left', nav.scrollLeft > 4);
+    nav.classList.toggle('more-right', nav.scrollLeft < max - 4);
+  };
+  nav.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+  // the open tab in the middle of the room the tools leave; again once the Bangla font has set the widths
+  const centre = () => {
+    const a = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+    const tools = nav.querySelector<HTMLElement>('.law-tools');
+    if (!a) return update();
+    const room = nav.clientWidth - (tools?.offsetWidth ?? 0);
+    nav.scrollLeft = Math.max(0, a.offsetLeft - nav.offsetLeft - (room - a.offsetWidth) / 2);
+    update();
+  };
+  centre();
+  void document.fonts?.ready.then(centre);
 }
 /** the bar's right end: text size, then the language toggle, staying there while the tabs scroll */
 function tools(): HTMLSpanElement {

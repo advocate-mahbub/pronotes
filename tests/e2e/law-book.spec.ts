@@ -8,14 +8,14 @@ test('law book: opens on the practice laws; search finds the family courts law w
   await expect(page.getByTestId('law-tab-laws')).toHaveAttribute('aria-current', 'page');
   await page.getByTestId('lb-search').fill('পারিবারিক আদালত');
   const item = page.getByTestId('lb-item').filter({ hasText: 'পারিবারিক আদালত আইন, ২০২৩' });
-  await expect(item).toContainText('চালু');
+  await expect(item).toContainText('বলবৎ');
   await expect(item).toContainText('২০২৩ সনের ২৬ নং');
   await expect(item).toContainText('উত্তরাধিকার ও পারিবারিক');
-  await expect(item.getByRole('link', { name: /পাঠ/ })).toHaveAttribute('href', 'https://bdlaws.minlaw.gov.bd/act-1444.html');
-  // the repealed 1985 ordinance is not a practice law; under সব আইন → রহিত it is
+  await expect(item.getByTestId('lb-link')).toHaveAttribute('href', 'https://bdlaws.minlaw.gov.bd/act-1444.html');
+  // the repealed 1985 ordinance is not a practice law; under রহিত আইন it is
   await expect(page.getByTestId('lb-item').filter({ hasText: 'Family Courts Ordinance' })).toHaveCount(0);
-  await page.getByTestId('lb-view').getByText('সব আইন').click();
-  await page.getByTestId('lb-all-filters').getByText('রহিত', { exact: true }).click();
+  await page.getByTestId('lb-view').getByText('রহিত আইন').click();
+  await expect(page).toHaveURL(/view=repealed/);
   await page.getByTestId('lb-search').fill('family courts');
   await expect(page.getByTestId('lb-item').filter({ hasText: 'The Family Courts Ordinance, 1985' })).toContainText('রহিত');
 });
