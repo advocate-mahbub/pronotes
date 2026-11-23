@@ -86,3 +86,4 @@ table.res .sign { font-size: 17px; }
 .law-tabs.more-right .tab-cue-right { display: block; }
 .law-tabs.more-right .law-tools { box-shadow: -18px 0 14px var(--bg); }
 @media print { .tab-cue { display: none !important; } }
+.law-bar-title { flex: none; align-self: center; margin: 0; padding: 6px 4px; font-weight: 700; font-size: 17px; color: var(--fg); }

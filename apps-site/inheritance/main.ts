@@ -268,7 +268,7 @@ function resultCard(r: Result | null): HTMLElement {
 
 // ---------------------------------------------------------------- the page
 const TITLE: Record<typeof tab, [string, string, string, string]> = {
-  quran: ['মুসলিম উত্তরাধিকার — কোরআনিক (হানাফি ফিকহ)', 'Muslim inheritance — classical Hanafi', 'কোরআন, হাদিস, ইজমা ও কিয়াসের ভিত্তিতে হানাফি মাজহাবের হিসাব: অংশীদার, আসাবা, আউল, রদ্দ ও যাবিল আরহাম।', 'Hanafi rules from the Quran, Hadith, Ijma and Qiyas: sharers, residuaries, aul, radd and distant kindred.'],
+  quran: ['মুসলিম উত্তরাধিকার — শরীয়াহ (হানাফি)', 'Muslim inheritance — Sharia (Hanafi)', 'কোরআন, হাদিস, ইজমা ও কিয়াসের ভিত্তিতে হানাফি মাজহাবের হিসাব: অংশীদার, আসাবা, আউল, রদ্দ ও যাবিল আরহাম।', 'Hanafi rules from the Quran, Hadith, Ijma and Qiyas: sharers, residuaries, aul, radd and distant kindred.'],
   bd: ['মুসলিম উত্তরাধিকার — বাংলাদেশের আইন', 'Muslim inheritance — Bangladesh law', 'বাংলাদেশের আদালতে প্রযোজ্য হানাফি আইন, সাথে মুসলিম পারিবারিক আইন অধ্যাদেশ ১৯৬১-র ৪ ধারা (আগে মৃত সন্তানের সন্তান)।', 'Hanafi law as Bangladesh courts apply it, with s. 4 of the Muslim Family Laws Ordinance 1961 (children of a predeceased child).'],
   hindu: ['হিন্দু উত্তরাধিকার', 'Hindu inheritance', 'দায়ভাগ (বাংলাদেশে প্রযোজ্য), তুলনার জন্য মিতাক্ষরা।', 'Dayabhaga (applies in Bangladesh), Mitakshara to compare.'],
   christian: ['খ্রিস্টান উত্তরাধিকার', 'Christian inheritance', 'উত্তরাধিকার আইন ১৯২৫, ধারা ৩২–৪৮।', 'Succession Act 1925, ss. 32–48.'],

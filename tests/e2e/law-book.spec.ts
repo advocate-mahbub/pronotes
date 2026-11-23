@@ -5,7 +5,9 @@ const APPS = 'http://localhost:4174';
 
 test('law book: opens on the practice laws; search finds the family courts law with its link', async ({ page }) => {
   await page.goto(APPS + '/laws/');
-  await expect(page.getByTestId('law-tab-laws')).toHaveAttribute('aria-current', 'page');
+  // its own bar: no inheritance tabs (decisions.md 125)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('আইনের বই');
+  await expect(page.locator('#law-tabs a')).toHaveCount(0);
   await page.getByTestId('lb-search').fill('পারিবারিক আদালত');
   const item = page.getByTestId('lb-item').filter({ hasText: 'পারিবারিক আদালত আইন, ২০২৩' });
   await expect(item).toContainText('বলবৎ');
@@ -13,7 +15,7 @@ test('law book: opens on the practice laws; search finds the family courts law w
   await expect(item).toContainText('উত্তরাধিকার ও পারিবারিক');
   await expect(item.getByTestId('lb-link')).toHaveAttribute('href', 'https://bdlaws.minlaw.gov.bd/act-1444.html');
   // the repealed 1985 ordinance is not a practice law; under রহিত আইন it is
-  await expect(page.getByTestId('lb-item').filter({ hasText: 'Family Courts Ordinance' })).toHaveCount(0);
+  await expect(page.locator('[data-testid=lb-link][href$="/act-682.html"]')).toHaveCount(0);
   await page.getByTestId('lb-view').getByText('রহিত আইন').click();
   await expect(page).toHaveURL(/view=repealed/);
   await page.getByTestId('lb-search').fill('family courts');
@@ -44,4 +46,25 @@ test('law book: year in English digits finds Bangla years; English page has Engl
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Law book');
   await expect(page.getByTestId('lb-branches')).not.toContainText(/[ঀ-৿]/);
   await expect(page.getByTestId('lb-subject')).not.toContainText(/[ঀ-৿]/);
+});
+
+test('law book: spelling-forgiving search, other names, nothing-here help, sorting, repealed by', async ({ page }) => {
+  // decisions.md 125: বারি / ভারী find বাড়ী ভাড়া; দণ্ডবিধি finds the Penal Code; থামাধি finds তামাদি
+  for (const q of ['বারি ভারা', 'ভারী']) {
+    await page.goto(APPS + '/laws/?q=' + encodeURIComponent(q));
+    await expect(page.locator('[data-testid=lb-link][href$="/act-748.html"]')).toBeVisible();
+  }
+  await page.goto(APPS + '/laws/?q=' + encodeURIComponent('দণ্ডবিধি'));
+  await expect(page.getByTestId('lb-item').first()).toContainText('The Penal Code, 1860');
+  await page.goto(APPS + '/laws/?q=' + encodeURIComponent('থামাধি'));
+  await expect(page.getByTestId('lb-item').first()).toContainText('The Limitation Act, 1908');
+  // not a practice law: the page says where it is and goes there
+  await page.goto(APPS + '/laws/?q=' + encodeURIComponent('Warehouses Ordinance'));
+  await page.getByTestId('lb-elsewhere').getByRole('button', { name: /রহিত আইনে/ }).click();
+  const wh = page.getByTestId('lb-item').filter({ hasText: 'The Warehouses Ordinance, 1959' });
+  await expect(wh.getByTestId('lb-repealed-by')).toContainText('কৃষি বিপণন আইন, ২০১৮');
+  // oldest first
+  await page.goto(APPS + '/laws/?view=all&sort=old');
+  await expect(page.getByTestId('lb-sort')).toHaveValue('old');
+  await expect(page.getByTestId('lb-item').first()).toContainText('17');
 });

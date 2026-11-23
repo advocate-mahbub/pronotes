@@ -1,6 +1,7 @@
 /**
  * The tab bar shared by the inheritance calculator and the hissa calculator (decisions.md 96):
- * কোরআনিক · বাংলাদেশের আইন · হিন্দু · খ্রিস্টান · হিস্যা ভাগ. The query (lang, host) goes along.
+ * শরীয়াহ (হানাফি) · বাংলাদেশের আইন · হিন্দু · খ্রিস্টান · হিস্যা ভাগ. The query (lang, host) goes along.
+ * The law book has a bar of its own (decisions.md 125): it is not an inheritance tool.
  */
 import { currentLang, langButton } from './lang';
 import { applySize, sizeButtons } from './size';
@@ -27,13 +28,11 @@ const keep = (extra: Record<string, string>) => {
 // index.html, which sent it back here: a loop and a black screen. There the pages are named in full (decisions.md 117).
 const page = (dir: string) => dir + ('Capacitor' in window ? 'index.html' : '');
 export const TABS: { id: string; bn: string; en: string; href: string }[] = [
-  { id: 'quran', bn: 'কোরআনিক', en: 'Islamic (fiqh)', href: page('/inheritance/') + keep({ tab: 'quran' }) },
+  { id: 'quran', bn: 'শরীয়াহ (হানাফি)', en: 'Sharia (Hanafi)', href: page('/inheritance/') + keep({ tab: 'quran' }) },
   { id: 'bd', bn: 'বাংলাদেশের মুসলিম আইন', en: 'Bangladesh Muslim law', href: page('/inheritance/') + keep({ tab: 'bd' }) },
   { id: 'hindu', bn: 'হিন্দু', en: 'Hindu', href: page('/inheritance/') + keep({ tab: 'hindu' }) },
   { id: 'christian', bn: 'খ্রিস্টান', en: 'Christian', href: page('/inheritance/') + keep({ tab: 'christian' }) },
   { id: 'hissa', bn: 'হিস্যা ভাগ', en: 'Hissa', href: page('/hissa/') + keep({}) },
-  // the law book is a web page only, not in the Android app (decisions.md 119)
-  ...('Capacitor' in window ? [] : [{ id: 'laws', bn: 'আইনের বই', en: 'Law book', href: '/laws/' + keep({}) }]),
 ];
 export function drawTabs(active: string): void {
   const nav = document.getElementById('law-tabs');
@@ -88,6 +87,15 @@ function scrollCue(nav: HTMLElement): void {
   };
   centre();
   void document.fonts?.ready.then(centre);
+}
+/** a page's own bar with just its name and the tools: the law book (decisions.md 125) */
+export function drawTitleBar(bn: string, english: string): void {
+  const nav = document.getElementById('law-tabs');
+  if (!nav) return;
+  const title = document.createElement('h1');
+  title.className = 'law-bar-title';
+  title.textContent = en ? english : bn;
+  nav.replaceChildren(title, tools());
 }
 /** the bar's right end: text size, then the language toggle, staying there while the tabs scroll */
 function tools(): HTMLSpanElement {
