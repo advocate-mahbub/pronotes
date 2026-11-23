@@ -1,7 +1,9 @@
 // Builds apps-site/laws/laws-data.json from bdlaws' chronological index (decisions.md 119).
-// Run by hand when laws change: node tools/build-laws-index.mjs  (needs network access to bdlaws.minlaw.gov.bd)
+// Run by hand, or every week by .github/workflows/laws-update.yml (decisions.md 120):
+//   node tools/build-laws-index.mjs  (needs network access to bdlaws.minlaw.gov.bd)
+// The file is rewritten only when a law is added, repealed or renamed, so the date shows the last real change.
 // The file is committed, so the site builds offline. Public data only: names, numbers, years, repealed or not.
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const URL_INDEX = 'https://bdlaws.minlaw.gov.bd/laws-of-bangladesh-chronological-index.html';
 const res = await fetch(URL_INDEX);
@@ -25,5 +27,20 @@ export function parse(page) {
 const kind = (t) => /Amendment|Amending|সংশোধন/i.test(t) ? 'a' : /Appropriation|Finance (Act|Ordinance)|Vote on Account|নির্দিষ্টকরণ|^অর্থ (\(|আইন|অধ্যাদেশ)/.test(t) ? 'b' : 'l';
 const rows = parse(html).map((r) => ({ ...r, k: kind(r.t) }));
 if (rows.length < 1500) throw new Error('only ' + rows.length + ' rows: has the page changed?');
-writeFileSync(new URL('../apps-site/laws/laws-data.json', import.meta.url), JSON.stringify({ source: URL_INDEX, fetched: new Date().toISOString().slice(0, 10), laws: rows }) + '\n');
-console.log(rows.length, 'laws,', rows.filter((r) => r.r).length, 'repealed');
+const OUT = new URL('../apps-site/laws/laws-data.json', import.meta.url);
+const before = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')).laws : [];
+const was = new Map(before.map((l) => [l.id, l]));
+const added = rows.filter((r) => !was.has(r.id));
+const repealed = rows.filter((r) => r.r && was.get(r.id) && !was.get(r.id).r);
+const renamed = rows.filter((r) => was.get(r.id) && was.get(r.id).t !== r.t);
+const gone = before.filter((l) => !rows.some((r) => r.id === l.id));
+const changed = added.length + repealed.length + renamed.length + gone.length > 0 || JSON.stringify(before) !== JSON.stringify(rows);
+const line = (l) => `- ${l.t} (${l.n} / ${l.y}) — https://bdlaws.minlaw.gov.bd/act-${l.id}.html`;
+const part = (title, list) => (list.length ? `### ${title} (${list.length})\n${list.slice(0, 50).map(line).join('\n')}${list.length > 50 ? '\n- …' : ''}\n` : '');
+const summary = changed
+  ? [part('New', added), part('Now repealed', repealed), part('Name changed', renamed), part('No longer in the index', gone)].join('\n') || 'Other small changes (number, year or kind).'
+  : 'No change.';
+if (changed) writeFileSync(OUT, JSON.stringify({ source: URL_INDEX, fetched: new Date().toISOString().slice(0, 10), laws: rows }) + '\n');
+console.log(rows.length, 'laws,', rows.filter((r) => r.r).length, 'repealed;', changed ? 'changed' : 'no change');
+console.log(summary);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `summary<<EOF_SUMMARY\n${summary}\nEOF_SUMMARY\n`);

@@ -1,0 +1,33 @@
+# Every week: checks bdlaws' chronological index for new, repealed or renamed laws and opens a pull request
+# with the changed list for the law book (apps-site/laws/laws-data.json, decisions.md 120).
+# Nothing goes live until the owner merges it and runs "Deploy apps site". Public data only, no secrets.
+# Uses the same one-time setting as Craft apps update: "Allow GitHub Actions to create and approve pull requests".
+name: Law book update
+on:
+  schedule:
+    - cron: '41 20 * * 5' # Saturday 02:41 Dhaka time
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - id: check
+        run: node tools/build-laws-index.mjs
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: law-book-update
+          commit-message: 'Law book: changes from bdlaws'
+          title: 'Law book: changes from bdlaws'
+          body: |
+            ${{ steps.check.outputs.summary }}
+
+            Before merging: open two or three of the links above and check the name and status on bdlaws. After merging, run "Deploy apps site".
+          add-paths: apps-site/laws/laws-data.json
