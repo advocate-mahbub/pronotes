@@ -132,6 +132,32 @@ test('one toggle in the bar: English ⇄ বাংলা, the form kept, the cho
   expect(b.x + b.width).toBeGreaterThan(370);
 });
 
+test('text size: A− A+ beside the language toggle, the choice kept across pages (decisions.md 118)', async ({ page }) => {
+  await page.goto(APPS + '/inheritance/?tab=quran');
+  const zoom = () => page.evaluate(() => document.documentElement.dataset.textSize);
+  await expect(page.getByTestId('size-up')).toHaveText('অ+');
+  expect(await zoom()).toBe('1');
+  await page.getByTestId('size-up').click();
+  await page.getByTestId('size-up').click();
+  expect(await zoom()).toBe('1.3');
+  // kept on the hissa page and after a reload, English labels have no Bangla letters
+  await page.goto(APPS + '/hissa/?lang=en');
+  expect(await zoom()).toBe('1.3');
+  await expect(page.getByTestId('size-down')).toHaveText('A−');
+  for (let i = 0; i < 6; i++) await page.getByTestId('size-down').click({ force: true });
+  expect(await zoom()).toBe('0.9');
+  await expect(page.getByTestId('size-down')).toBeDisabled();
+  await page.reload();
+  expect(await zoom()).toBe('0.9');
+  // on a phone the buttons and the toggle stay at the bar's right end
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByTestId('size-up').click();
+  const b = (await page.getByTestId('lang-toggle').boundingBox())!;
+  const u = (await page.getByTestId('size-up').boundingBox())!;
+  expect(u.x + u.width).toBeLessThanOrEqual(b.x + 1);
+  await expect(page.getByTestId('lang-toggle')).toBeInViewport();
+});
+
 test('the Android app\'s privacy policy is on the apps site (decisions.md 114)', async ({ page }) => {
   await page.goto(APPS + '/privacy/');
   await expect(page.getByTestId('privacy')).toContainText('কোনো তথ্য সংগ্রহ করে না');
