@@ -1,0 +1,67 @@
+/* global Response, fetch, URL, caches, Request, Headers -- a Cloudflare Worker: these are its built-ins */
+/**
+ * pronotes-court (decisions.md 127): a small Cloudflare Worker that reads the Supreme Court's public cause lists
+ * for the case diary. A browser page cannot read supremecourt.gov.bd itself (the site sends no CORS header), so the
+ * Worker fetches the page, turns it into JSON and keeps it for a while. It never receives the user's cases: the
+ * diary asks for whole lists and looks for its cases on the device. Nothing is stored but the public lists, in the
+ * Worker's cache. Only the two pages below can be fetched: it is not an open proxy.
+ *   GET /sc/benches?div=2&date=2026-11-24          → the benches (High Court Division) or courts (div=1, Appellate)
+ *   GET /sc/list?div=2&court=42&bench=10478&date=… → the cases on that list
+ */
+import { parseBenches, parseList } from './parse.js';
+
+const SC = 'https://supremecourt.gov.bd/web/';
+const ORIGINS = ['https://apps.mahbuburrahman.bd', 'http://localhost:4174', 'http://localhost:5173'];
+
+function headers(req, extra = {}) {
+  const o = req.headers.get('Origin');
+  return { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': ORIGINS.includes(o) ? o : ORIGINS[0], Vary: 'Origin', ...extra };
+}
+const bad = (req, msg, status = 400) => new Response(JSON.stringify({ error: msg }), { status, headers: headers(req) });
+
+async function page(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': 'pronotes-court/1 (case diary; reads public cause lists)' }, cf: { cacheTtl: 300 } });
+  if (!r.ok) throw new Error('supremecourt.gov.bd ' + r.status);
+  return r.text();
+}
+
+export default {
+  async fetch(req, _env, ctx) {
+    if (req.method === 'OPTIONS') return new Response(null, { headers: { ...headers(req), 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' } });
+    if (req.method !== 'GET') return bad(req, 'GET only', 405);
+    const url = new URL(req.url);
+    const q = url.searchParams;
+    const div = q.get('div');
+    const date = q.get('date') ?? '';
+    if (!['1', '2'].includes(div) || !/^\d{4}-\d\d-\d\d$/.test(date)) return bad(req, 'div=1|2 and date=YYYY-MM-DD');
+    const [y, m, d] = date.split('-');
+    const scDate = `${d}/${m}/${y}`;
+
+    const cache = caches.default;
+    const key = new Request(url.toString(), { method: 'GET' });
+    const hit = await cache.match(key);
+    if (hit) { const h = new Headers(hit.headers); for (const [k, v] of Object.entries(headers(req))) h.set(k, v); return new Response(hit.body, { status: hit.status, headers: h }); }
+
+    let body;
+    try {
+      if (url.pathname === '/sc/benches') {
+        const p = div === '2' ? `?page=bench_list.php&menu=00&div_id=2&date1=${scDate}` : `?page=bench_list_app.php&menu=01&div_id=1&date1=${scDate}`;
+        body = { div: +div, date, benches: parseBenches(await page(SC + p), +div) };
+      } else if (url.pathname === '/sc/list') {
+        const court = q.get('court') ?? '';
+        const bench = q.get('bench') ?? '0';
+        if (!/^\d{1,5}$/.test(court) || !/^\d{1,7}$/.test(bench)) return bad(req, 'court and bench are numbers');
+        const p = `?page=cause_list.php&menu=00&div_id=${div}&court_id=${court}&date1=${scDate}` + (div === '2' ? `&bench_id=${bench}` : '');
+        body = { div: +div, date, court: +court, bench: +bench, source: SC + p, rows: parseList(await page(SC + p)) };
+      } else return bad(req, 'not found', 404);
+    } catch (e) {
+      return bad(req, String(e.message ?? e), 502);
+    }
+    // a list for today or later can still change (results are added); a past one does not
+    const today = new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
+    const ttl = date >= today ? 900 : 86400;
+    const res = new Response(JSON.stringify(body), { headers: headers(req, { 'Cache-Control': `public, max-age=${ttl}` }) });
+    ctx.waitUntil(cache.put(key, res.clone()));
+    return res;
+  },
+};

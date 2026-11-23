@@ -62,3 +62,12 @@ table.dy-table { width: 100%; border-collapse: collapse; font-size: 15px; }
   .dy-page { border: 0; padding: 0; }
   .dy-table td, .dy-table th { border: 1px solid #000; }
 }
+/* time limits, tiers and links (decisions.md 126) */
+.dy-result { margin-top: 12px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); line-height: 1.8; }
+.dy-result .warn { color: var(--warn); }
+.dy-links { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
+.dy-link { color: var(--accent); font-size: 14px; }
+.dy-sc { margin-top: 14px; }
+.dy-sc-list { list-style: none; padding: 0; margin: 8px 0; }
+.dy-sc-hit { padding: 10px 0; border-top: 1px solid var(--line); line-height: 1.6; }
+.dy-sc .warn { color: var(--warn); }

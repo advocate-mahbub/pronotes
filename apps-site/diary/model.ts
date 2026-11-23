@@ -19,8 +19,20 @@ export interface Case {
   notes?: string;
   /** closed cases stay, out of the day lists */
   closed?: boolean;
+  /** which tier the case is in (decisions.md 126); unset: guessed from the court's name */
+  level?: Level;
+  /** the other side's advocate, for the bar association search */
+  counsel?: string;
   created: number;
   updated: number;
+}
+export type Level = 'lower' | 'hcd' | 'ad';
+/** the tier, as set, or as the court's name says: হাইকোর্ট / High Court, আপিল বিভাগ / Appellate Division */
+export function levelOf(c: Pick<Case, 'level' | 'court'>): Level {
+  if (c.level) return c.level;
+  if (/আপিল বিভাগ|আপীল বিভাগ|appellate division/i.test(c.court)) return 'ad';
+  if (/হাইকোর্ট|হাই কোর্ট|high court/i.test(c.court)) return 'hcd';
+  return 'lower';
 }
 export interface Hearing {
   id: string;
