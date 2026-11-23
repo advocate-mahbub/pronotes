@@ -57,9 +57,10 @@ export default {
     } catch (e) {
       return bad(req, String(e.message ?? e), 502);
     }
-    // a list for today or later can still change (results are added); a past one does not
+    // a list for today or later can still change (results are added); a past one does not, so it is kept a month
+    // (the diary's advanced search reads many past days, and asks the court's site for each only once)
     const today = new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
-    const ttl = date >= today ? 900 : 86400;
+    const ttl = date >= today ? 900 : 30 * 86400;
     const res = new Response(JSON.stringify(body), { headers: headers(req, { 'Cache-Control': `public, max-age=${ttl}` }) });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;

@@ -19,7 +19,11 @@ export function parseBenches(html, div) {
       const after = html.slice(m.index, m.index + 2500);
       const total = after.match(/Total cases\s*:\s*(\d+)/);
       const judges = after.match(/<td align="left" valign="top" class="font_e_14">([\s\S]*?)(?:<strong>|<a )/);
-      out.push({ court: +m[1], bench: +m[2], name: oneLine(m[3]), judges: judges ? text(judges[1]).split(/\n|\bAnd\b/).map((x) => x.trim()).filter(Boolean) : [], total: total ? +total[1] : null });
+      const lines = judges ? text(judges[1]).split(/\n|\bAnd\b/).map((x) => x.trim()).filter(Boolean) : [];
+      // a bench that sits for part of a day carries its hours, in Bangla and in brackets, under the judges' names
+      const isNote = (x) => /^\(/.test(x) || (/[\u0980-\u09ff]/.test(x) && !/^(justice|registrar)/i.test(x));
+      const note = lines.filter(isNote).map((x) => x.replace(/^\(\s*|\s*\)$/g, '')).join(' ');
+      out.push({ court: +m[1], bench: +m[2], name: oneLine(m[3]), judges: lines.filter((x) => !isNote(x)), ...(note ? { note } : {}), total: total ? +total[1] : null });
     }
   } else {
     const seen = new Set();
