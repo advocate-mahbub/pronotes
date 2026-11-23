@@ -667,10 +667,10 @@ export function Settings(p: Props) {
             <FontSample font={p.appFonts.kbEn || p.appFonts.en || 'device'} kind="en" className="kb-font-sample" testid="kb-font-en-sample" />
             <Check testid="kb-split-anna" checked={splitAnna} onChange={(v) => { setSplitAnna(v); save('kb.splitAnna', v); }} label={t('স্প্লিট কিবোর্ডের মাঝে আনা-গণ্ডা')}
               info="কিবোর্ড দুই ভাগ (Split) করলে মাঝের ফাঁকা জায়গায় আনা-গণ্ডার চিহ্ন (৴ ৵ ৶ … ১৲, ৻, ৹) থাকবে, ১২৩ না খুলেই লেখা যাবে।" />
-            <Check testid="kb-haptic" checked={haptic} onChange={(v) => { setHaptic(v); save('device.haptic', v); }} label={t('বোতামে হালকা কাঁপুনি (haptic)')}
-              info="প্রতিটা বোতাম চাপলে ফোন হালকা কাঁপে। Android-এ সরাসরি চলে। iPhone-এর Safari ওয়েব অ্যাপকে কাঁপানোর সুযোগ দেয় না; iOS 18 থেকে একটা কৌশলে হালকা “টিক” পাওয়া যায়, পুরোনো iOS-এ কিছু হয় না, আর Apple কৌশলটা যেকোনো সময় বন্ধ করতে পারে। শুধু এই ডিভাইসে।" />
-            <Check testid="kb-click" checked={click} onChange={(v) => { setClick(v); save('device.keyClick', v); }} label={t('বোতামের শব্দ')}
-              info="প্রতিটা বোতাম চাপলে ছোট একটা ক্লিক শব্দ। ফোন সাইলেন্টে থাকলে বাজবে কি না, সেটা iOS ঠিক করে। শুধু এই ডিভাইসে।" />
+            <Check testid="kb-haptic" checked={haptic} onChange={(v) => { setHaptic(v); save('device.haptic', v); }} label={t('কী-তে হালকা কাঁপুনি (haptic)')}
+              info="প্রতিটা কী চাপলে ফোন হালকা কাঁপে। Android-এ সরাসরি চলে। iPhone-এর Safari ওয়েব অ্যাপকে কাঁপানোর সুযোগ দেয় না; iOS 18 থেকে একটা কৌশলে হালকা “টিক” পাওয়া যায়, পুরোনো iOS-এ কিছু হয় না, আর Apple কৌশলটা যেকোনো সময় বন্ধ করতে পারে। শুধু এই ডিভাইসে।" />
+            <Check testid="kb-click" checked={click} onChange={(v) => { setClick(v); save('device.keyClick', v); }} label={t('কী-এর শব্দ')}
+              info="প্রতিটা কী চাপলে ছোট একটা ক্লিক শব্দ। ফোন সাইলেন্টে থাকলে বাজবে কি না, সেটা iOS ঠিক করে। শুধু এই ডিভাইসে।" />
             <KbLookFields />
           </Group>
           <Group title={t('শর্টকাট key')} fold={{ id: 'kb-shortcuts' }} info="iPad-এ Ctrl+Space অনেক সময় iPad নিজেই ভাষা বদলাতে নিয়ে নেয়; তখন F12 বা Ctrl+M বেছে নিন। ফিজিক্যাল কিবোর্ডেই কাজ করে; অন-স্ক্রিন কিবোর্ডে EN/বাং বাটন আছে।">
@@ -753,7 +753,7 @@ export function Settings(p: Props) {
             </Line>
             <Check testid="vcmd" checked={p.voice.commands} onChange={(v) => sv({ commands: v })} label={t('বলা যতিচিহ্ন বসাও')} info="“দাঁড়ি”, “কমা”, “নতুন লাইন” বললে চিহ্ন বসে — রেকর্ড আর Live দুটোতেই। Live নিজেও চিহ্ন দিলে একই জায়গায় দুটো হয় না, একটা থাকে।" />
             <Check testid="vdig" checked={p.voice.banglaDigits} onChange={(v) => sv({ banglaDigits: v })} label={t('সংখ্যা বাংলা অঙ্কে')} />
-            <Check testid="vfloat" checked={Boolean(p.voice.float)} onChange={(v) => sv({ float: v })} label={t('ভাসমান রেকর্ডার')} info="চালু থাকলে রেকর্ডের বোতামগুলো (● সময়, বিরতি, থামুন) কিবোর্ডের ফিতার বদলে পাতার নিচে ডান দিকে ভেসে থাকে, কিবোর্ডের ঠিক উপরে। বন্ধ থাকলে (সাধারণ): iPhone-এ কিবোর্ডের পাশে, iPad split-এ পাশে।" />
+            <Check testid="vfloat" checked={Boolean(p.voice.float)} onChange={(v) => sv({ float: v })} label={t('ভাসমান রেকর্ডার')} info="চালু থাকলে রেকর্ডের বাটনগুলো (● সময়, বিরতি, থামুন) কিবোর্ডের ফিতার বদলে পাতার নিচে ডান দিকে ভেসে থাকে, কিবোর্ডের ঠিক উপরে। বন্ধ থাকলে (সাধারণ): iPhone-এ কিবোর্ডের পাশে, iPad split-এ পাশে।" />
             <details className="srow-more" open={!!p.corrections.trim() || undefined}>
               <summary data-testid="corr-open">{t('ভয়েসের ভুল সংশোধন')}</summary>
               <Line info="প্রতি লাইনে একটা: ভুল = ঠিক। যেমন: এক্তিয়ার = এখতিয়ার">
@@ -894,7 +894,7 @@ export function Settings(p: Props) {
 
       {tab === 'app' && (
         <>
-          <Group title={t('মেনুর ভাষা')} info="শুধু মেনু ও বাটনের লেখা বদলায়। টাইপিং-এর ভাষা (উপরের বা/e বোতাম) আর ডকুমেন্ট আলাদা।">
+          <Group title={t('মেনুর ভাষা')} info="শুধু মেনু ও বাটনের লেখা বদলায়। টাইপিং-এর ভাষা (উপরের বা/e কী) আর ডকুমেন্ট আলাদা।">
             <div className="seg small" role="group" aria-label={t('মেনুর ভাষা')}>
               <button type="button" aria-pressed={p.uiLang === 'bn'} data-testid="ui-bn" onClick={() => p.setUiLang('bn')}>{en ? 'Bangla' : 'বাংলা'}</button>
               <button type="button" aria-pressed={p.uiLang === 'en'} data-testid="ui-en" onClick={() => p.setUiLang('en')}>English</button>
@@ -1172,10 +1172,10 @@ function KbLookFields() {
   const c = colorsOf(look);
   const setC = (k: keyof KbColors, v: string) => put({ ...look, custom: { ...look.custom, [k]: v } });
   const low = c ? contrast(c.fg, c.key) < 4.5 : false;
-  const COLOR_FIELDS: [keyof KbColors, string][] = [['bg', 'পটভূমি'], ['key', 'বোতাম'], ['fg', 'অক্ষর'], ['active', 'চাপা বা চালু বোতাম']];
+  const COLOR_FIELDS: [keyof KbColors, string][] = [['bg', 'পটভূমি'], ['key', 'কী'], ['fg', 'অক্ষর'], ['active', 'চাপা বা চালু কী']];
   return (
     <>
-      <Line info="ProNotes-এর কিবোর্ডের বোতাম কতটা উঁচু হবে। ১০০% = আগের মাপ। এটা শুধু এই ডিভাইসের জন্য, কারণ প্রতিটা পর্দা আলাদা।">
+      <Line info="ProNotes-এর কিবোর্ডের কী কতটা উঁচু হবে। ১০০% = আগের মাপ। এটা শুধু এই ডিভাইসের জন্য, কারণ প্রতিটা পর্দা আলাদা।">
         <label className="srow"><span>{t('কিবোর্ডের উচ্চতা')} (%)</span>
           <NumberField min={KB_H_MIN} max={KB_H_MAX} step={5} steppers testid="kb-height" value={h} onChange={(n) => { setH(n); saveKbHeight(n); }} />
         </label>
@@ -1202,12 +1202,12 @@ function KbLookFields() {
           <span style={{ background: c.active, color: textOn(c.active) }}>⇧</span>
         </div>
       )}
-      <Line info="কিবোর্ডের পেছনটা কতটা স্বচ্ছ হবে — পেছনের লেখা আবছা দেখা যায়, বোতামগুলো শক্তই থাকে। ০% = আগের মতো। চেহারায় “স্বচ্ছ” বাছলে নিজে থেকে ৪০% হয়।">
+      <Line info="কিবোর্ডের পেছনটা কতটা স্বচ্ছ হবে — পেছনের লেখা আবছা দেখা যায়, কী-গুলো শক্তই থাকে। ০% = আগের মতো। চেহারায় “স্বচ্ছ” বাছলে নিজে থেকে ৪০% হয়।">
         <label className="srow"><span>{t('কিবোর্ডের স্বচ্ছতা')} (%)</span>
           <NumberField min={0} max={KB_CLEAR_MAX} step={10} steppers testid="kb-clear" value={look.clear ?? 0} onChange={(n) => put({ ...look, clear: n })} />
         </label>
       </Line>
-      {low && <p className="state-line warn" data-testid="kb-contrast-warn">{t('অক্ষর আর বোতামের রং খুব কাছাকাছি — পড়তে কষ্ট হতে পারে।')}</p>}
+      {low && <p className="state-line warn" data-testid="kb-contrast-warn">{t('অক্ষর আর কী-এর রং খুব কাছাকাছি — পড়তে কষ্ট হতে পারে।')}</p>}
     </>
   );
 }
