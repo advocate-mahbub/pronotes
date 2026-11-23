@@ -71,3 +71,26 @@ table.dy-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .dy-sc-list { list-style: none; padding: 0; margin: 8px 0; }
 .dy-sc-hit { padding: 10px 0; border-top: 1px solid var(--line); line-height: 1.6; }
 .dy-sc .warn { color: var(--warn); }
+/* advanced search, counts, the cases at a glance (decisions.md 128) */
+.dy-adv { margin-top: 4px; }
+.dy-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 8px; }
+.dy-inline { display: flex; gap: 6px; }
+.dy-inline input { flex: 1; min-width: 0; }
+.dy-inline select { width: auto; }
+.dy-sel { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 15px; padding: 0 8px; }
+.dy-adv summary { cursor: pointer; color: var(--accent); font-size: 15px; padding: 4px 0; }
+.dy-counts { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.dy-counts p { margin: 0 0 6px; }
+.dy-count-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; font-size: 14px; }
+table.dy-mini { width: 100%; border-collapse: collapse; margin-top: 4px; }
+.dy-mini td { padding: 2px 4px; border-bottom: 1px solid var(--line); }
+.dy-mini td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.dy-glance { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.dy-card { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.dy-card b { font-size: 22px; color: var(--fg); }
+.dy-card.warn b { color: var(--warn); }
+.dy-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.dy-kinds { margin-bottom: 8px; }
+.dy-chip { border: 1px solid var(--line); border-radius: 999px; background: var(--sheet); color: var(--fg); font: inherit; font-size: 14px; padding: 4px 12px; cursor: pointer; }
+.dy-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dy-case .warn { color: var(--warn); }

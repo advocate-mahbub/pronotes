@@ -123,3 +123,106 @@ test('case diary: a lower-court case opens the Dhaka Bar search with the advocat
   await expect(page.getByTestId('dy-bar-search')).toHaveAttribute('href', /dhakabarassociation\.com\/site\/member-find\/\?name=Abul\+Kashem/);
   await expect(page.getByTestId('dy-upper-links')).toHaveCount(0);
 });
+
+// decisions.md 128: advanced search over a range of days, with counts; the user's finds kept in the archive
+test('case diary: advanced search — my cases over 30 days with counts, the archive, a judge’s benches', async ({ page }) => {
+  const asked: string[] = [];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    asked.push(u.pathname + u.search);
+    const date = u.searchParams.get('date')!;
+    const div = u.searchParams.get('div');
+    const body = u.pathname === '/sc/benches'
+      ? { benches: div === '1' ? [] : [{ court: 42, bench: 10478, name: 'Annex Building Court No. 18', judges: ['Justice Md. Ruhul Quddus'], total: 2 },
+        { court: 9, bench: 10487, name: 'Main Building Court No. 7', judges: ['Justice Rezaul Karim'], note: 'দুপুর ০২:০০ হইতে', total: 1 }] }
+      : { source: 'https://supremecourt.gov.bd/web/?page=cause_list.php', rows: u.searchParams.get('court') === '42'
+        ? [{ sl: 3, type: 'Civil Revision', no: 77, year: 2024, district: 'Dhaka', first: 'Rahima Begum', second: 'Govt.', advocates: ['Mr. Mahbubor Rahaman'], result: date === '2026-11-03' ? 'Rule issued' : '', heading: 'Motion' }]
+        : [{ sl: 1, type: 'Writ Petition', no: 5, year: 2026, district: 'Khulna', first: 'X', second: 'Y', advocates: ['Mr. Z'], result: '', heading: 'For Hearing' }] };
+    await route.fulfill({ json: body, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  await page.goto(APPS + '/diary/?day=2026-11-24');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /অ্যাডভান্সড সার্চ/ })).toBeVisible();
+  await expect(page.locator('[data-print]')).toHaveText('প্রিন্ট');
+  await page.getByTestId('dy-sc-name').fill('Mahbubur Rahman');
+  await page.getByTestId('dy-sc-30').click();
+  await expect(page.getByTestId('dy-sc-from')).toHaveValue('2026-10-25');
+  await page.getByTestId('dy-sc-go').click();
+  await expect(page.getByTestId('dy-sc-go')).toBeEnabled({ timeout: 20_000 });
+  // 23 working days from 25 Oct to 24 Nov; the same case every day: one separate case
+  await expect(page.getByTestId('dy-sc-counts')).toContainText('১টা আলাদা মামলা');
+  await expect(page.getByTestId('dy-sc-counts')).toContainText('তালিকায় ২৩ বার');
+  await expect(page.getByTestId('dy-sc-hit')).toHaveCount(23);
+  expect(asked.some((a) => /Mahbub|Rahman/i.test(a))).toBe(false); // the name never leaves the device
+  // narrow by result
+  await page.getByTestId('dy-sc-more').click();
+  await page.getByTestId('dy-sc-result').fill('rule');
+  await page.getByTestId('dy-sc-go').click();
+  await expect(page.getByTestId('dy-sc-go')).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByTestId('dy-sc-hit')).toHaveCount(1);
+  await expect(page.getByTestId('dy-sc-hit')).toContainText('Rule issued');
+  // the archive keeps what was found for my cases
+  await page.getByTestId('dy-sc-archive').click();
+  await expect(page.getByTestId('dy-sc-archive-view')).toContainText('২৩ দিন আপনার মামলার জন্য খোঁজা হয়েছে');
+  await expect(page.getByTestId('dy-sc-archive-view').getByTestId('dy-sc-hit')).toHaveCount(23);
+  // a judge alone: the bench list only, no cause lists read
+  await page.getByTestId('dy-sc-mine').uncheck();
+  await page.getByTestId('dy-sc-result').fill('');
+  await page.getByTestId('dy-sc-judge').fill('Rezaul Karim');
+  const before = asked.length;
+  await page.getByTestId('dy-sc-go').click();
+  await expect(page.getByTestId('dy-sc-go')).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByTestId('dy-sc-bench')).toHaveCount(23);
+  await expect(page.getByTestId('dy-sc-bench').first()).toContainText('Main Building Court No. 7');
+  await expect(page.getByTestId('dy-sc-bench').first()).toContainText('দুপুর ০২:০০ হইতে');
+  expect(asked.slice(before).every((a) => a.startsWith('/sc/benches'))).toBe(true);
+});
+
+test('case diary: cases at a glance — status, kind, countdown, next date missing; phone check', async ({ page }) => {
+  const t = new Date();
+  const day = (n: number) => { const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  await page.goto(APPS + '/diary/');
+  const add = async (no: string, kind: string, date: string) => {
+    await page.getByTestId('dy-new-case').click();
+    await page.getByTestId('dy-f-court').fill('যুগ্ম জেলা জজ, ১ম আদালত, ঢাকা');
+    await page.getByTestId('dy-f-no').fill(no);
+    await page.getByTestId('dy-f-parties').fill('ক বনাম খ');
+    await page.getByTestId('dy-f-kind').fill(kind);
+    await page.getByTestId('dy-f-date').fill(date);
+    await page.getByTestId('dy-f-purpose').fill('শুনানি');
+    await page.getByTestId('dy-save').click();
+  };
+  await add('দেওয়ানি ১/২০২৬', 'দেওয়ানি', day(3));
+  await add('দেওয়ানি ২/২০২৬', 'দেওয়ানি', day(-2));
+  // a wrong phone number stops the form
+  await page.getByTestId('dy-new-case').click();
+  await page.getByTestId('dy-f-court').fill('চীফ জুডিশিয়াল ম্যাজিস্ট্রেট আদালত, ঢাকা');
+  await page.getByTestId('dy-f-no').fill('সি.আর. ৯/২০২৬');
+  await page.getByTestId('dy-f-parties').fill('গ বনাম ঘ');
+  await page.getByTestId('dy-f-kind').fill('ফৌজদারি');
+  await page.getByTestId('dy-f-phone').fill('12345');
+  await page.getByTestId('dy-save').click();
+  await expect(page.locator('#dy-dlg')).toBeVisible();
+  await page.getByTestId('dy-f-phone').fill('০১৭১২৩৪৫৬৭৮');
+  await page.getByTestId('dy-save').click();
+  await expect(page.locator('#dy-dlg')).toBeHidden();
+
+  await page.getByTestId('dy-tab-cases').click();
+  await expect(page.getByTestId('dy-glance-all')).toContainText('৩');
+  await expect(page.getByTestId('dy-glance-week')).toContainText('১');
+  await expect(page.getByTestId('dy-glance-late')).toContainText('১');
+  await expect(page.getByTestId('dy-until')).toContainText('৩ দিন বাকি');
+  await expect(page.getByTestId('dy-late-mark')).toHaveCount(1);
+  await page.getByTestId('dy-kind').filter({ hasText: 'ফৌজদারি' }).click();
+  await expect(page.getByTestId('dy-case')).toHaveCount(1);
+  // disposed: out of the ongoing count
+  await page.getByTestId('dy-case').first().click();
+  await page.getByTestId('dy-edit-case').click();
+  await page.getByTestId('dy-f-status').selectOption('disposed');
+  await page.getByTestId('dy-save').click();
+  await expect(page.getByTestId('dy-status')).toHaveText('নিষ্পত্তি');
+  await page.getByTestId('dy-tab-cases').click();
+  await expect(page.getByTestId('dy-glance-disposed')).toContainText('১');
+  await expect(page.getByTestId('dy-glance-open')).toContainText('২');
+});

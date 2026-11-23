@@ -17,8 +17,12 @@ export interface Case {
   client?: string;
   phone?: string;
   notes?: string;
-  /** closed cases stay, out of the day lists */
+  /** closed cases stay, out of the day lists; kept in step with status (older diaries have only this) */
   closed?: boolean;
+  /** চলমান / নিষ্পত্তি / প্রত্যাহার / আপিলে (decisions.md 128); unset: from closed */
+  status?: Status;
+  /** দেওয়ানি, ফৌজদারি, রিট …: free text, with the usual kinds offered */
+  kind?: string;
   /** which tier the case is in (decisions.md 126); unset: guessed from the court's name */
   level?: Level;
   /** the other side's advocate, for the bar association search */
@@ -27,6 +31,13 @@ export interface Case {
   updated: number;
 }
 export type Level = 'lower' | 'hcd' | 'ad';
+export type Status = 'open' | 'disposed' | 'withdrawn' | 'appeal';
+export const STATUSES: [Status, string, string][] = [
+  ['open', 'চলমান', 'Ongoing'], ['disposed', 'নিষ্পত্তি', 'Disposed'], ['withdrawn', 'প্রত্যাহার', 'Withdrawn'], ['appeal', 'আপিলে', 'On appeal'],
+];
+export const statusOf = (c: Pick<Case, 'status' | 'closed'>): Status => c.status ?? (c.closed ? 'disposed' : 'open');
+/** the kinds offered in the form (free text too); the diary's own kinds are added to the list as they are used */
+export const KINDS = ['দেওয়ানি', 'ফৌজদারি', 'পারিবারিক', 'রিট', 'ভূমি', 'অর্থঋণ', 'নারী ও শিশু', 'এন.আই. অ্যাক্ট (চেক)', 'শ্রম', 'প্রশাসনিক', 'দেওয়ানি রিভিশন', 'আপিল'].map((k) => k.replace(/\u09af\u09bc/g, '\u09df'));
 /** the tier, as set, or as the court's name says: হাইকোর্ট / High Court, আপিল বিভাগ / Appellate Division */
 export function levelOf(c: Pick<Case, 'level' | 'court'>): Level {
   if (c.level) return c.level;
@@ -110,4 +121,28 @@ export function merge(cur: { cases: Case[]; hearings: Hearing[] }, b: Backup): {
     return [...m.values()];
   };
   return { cases: pick(cur.cases, b.cases), hearings: pick(cur.hearings, b.hearings) };
+}
+
+// ── the cases at a glance (decisions.md 128) ───────────────────────────────────────────────────────────────
+/** how far a date is from today: 0 today, 1 tomorrow, negative if passed */
+export const daysTo = (day: Day, from: Day) => Math.round((Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8)) - Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8))) / 86_400_000);
+export interface Glance { all: number; open: number; disposed: number; withdrawn: number; appeal: number; week: number; late: number; kinds: [string, number][] }
+/** counts for the cases page: by status, dates in the coming seven days, open cases whose next date is not written */
+export function glance(asOf: Day, cases: Case[], hs: Hearing[]): Glance {
+  const g: Glance = { all: cases.length, open: 0, disposed: 0, withdrawn: 0, appeal: 0, week: 0, late: missingNext(asOf, cases, hs).length, kinds: [] };
+  const kinds = new Map<string, number>();
+  const open = new Set<string>();
+  for (const c of cases) {
+    g[statusOf(c)]++;
+    if (statusOf(c) === 'open') open.add(c.id);
+    if (c.kind) kinds.set(c.kind, (kinds.get(c.kind) ?? 0) + 1);
+  }
+  g.week = new Set(hs.filter((h) => open.has(h.caseId) && daysTo(h.date, asOf) >= 0 && daysTo(h.date, asOf) < 7).map((h) => h.caseId)).size;
+  g.kinds = [...kinds].sort((a, b) => b[1] - a[1]);
+  return g;
+}
+/** a Bangladeshi mobile number, in either script, with or without +88 and spaces: 01[3-9] and eight digits */
+export function mobileOk(s: string): boolean {
+  const d = s.replace(/[০-৯]/g, (x) => String('০১২৩৪৫৬৭৮৯'.indexOf(x))).replace(/[\s\-()]/g, '').replace(/^\+?88/, '');
+  return /^01[3-9]\d{8}$/.test(d);
 }
