@@ -7,7 +7,8 @@
 import { build } from 'vite';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, writeFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 import { fetchApps } from './fetch-craft-apps.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -34,4 +35,9 @@ for (const f of ['kalpurush.woff2', 'Kalpurush-OFL.txt']) copyFileSync(path.join
 // the Craft apps (decisions.md 105): official web builds, checked against their SHA-256, into dist-apps/apps/.
 // `--no-craft` leaves them out (the browser tests use stand-ins, so nothing is downloaded)
 if (!process.argv.includes('--no-craft')) await fetchApps(out);
+// which ProNotes commit this site was built from (decisions.md 122): the apps-site workflow compares it with main
+// every 15 minutes and builds again only when main has moved
+let commit = '';
+try { commit = execSync('git rev-parse HEAD', { cwd: path.join(here, '..') }).toString().trim(); } catch { /* not a git checkout */ }
+writeFileSync(path.join(out, 'version.txt'), commit + '\n');
 console.log('dist-apps ready');
