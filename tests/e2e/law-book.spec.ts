@@ -63,6 +63,11 @@ test('law book: spelling-forgiving search, other names, nothing-here help, sorti
   await page.getByTestId('lb-elsewhere').getByRole('button', { name: /রহিত আইনে/ }).click();
   const wh = page.getByTestId('lb-item').filter({ hasText: 'The Warehouses Ordinance, 1959' });
   await expect(wh.getByTestId('lb-repealed-by')).toContainText('কৃষি বিপণন আইন, ২০১৮');
+  // the law in force now, where bdlaws' repeal line names a lapsed ordinance (decisions.md 130)
+  await page.goto(APPS + '/laws/?view=repealed&q=' + encodeURIComponent('মানিলণ্ডারিং প্রতিরোধ আইন ২০০২'));
+  const ml = page.getByTestId('lb-item').filter({ hasText: 'মানিলণ্ডারিং প্রতিরোধ আইন, ২০০২' });
+  await expect(ml.getByTestId('lb-now')).toContainText('মানিলন্ডারিং প্রতিরোধ আইন, ২০১২');
+  await expect(ml.getByTestId('lb-now').locator('a')).toHaveAttribute('href', /1088\.html$/);
   // oldest first
   await page.goto(APPS + '/laws/?view=all&sort=old');
   await expect(page.getByTestId('lb-sort')).toHaveValue('old');
