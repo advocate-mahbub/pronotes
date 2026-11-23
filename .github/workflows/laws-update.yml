@@ -21,6 +21,8 @@ jobs:
           node-version-file: .nvmrc
       - id: check
         run: node tools/build-laws-index.mjs
+      # the Supreme Court's calendar for the diary's time limits (decisions.md 126); a failure does not stop the law book
+      - run: node tools/build-court-calendar.mjs || echo "court calendar not read this week"
       - uses: peter-evans/create-pull-request@v7
         with:
           branch: law-book-update
@@ -29,7 +31,8 @@ jobs:
           body: |
             ${{ steps.check.outputs.summary }}
 
-            Before merging: open two or three of the links above and check the name and status on bdlaws. After merging, run "Deploy apps site".
+            Before merging: open two or three of the links above and check the name and status on bdlaws. After merging, the apps site updates within about half an hour.
           add-paths: |
             apps-site/laws/laws-data.json
             apps-site/laws/laws-repeal.json
+            apps-site/diary/court-calendar.json

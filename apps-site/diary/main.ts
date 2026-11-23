@@ -8,7 +8,10 @@
 import { currentLang, langButton } from '../law/lang';
 import { applySize, sizeButtons } from '../law/size';
 import { addDays, heads, short, today } from './dates';
-import { type Case, type Hearing, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, toBackup, uid, upcoming } from './model';
+import { deadline, type Forum } from './deadline';
+import { upperLinks, barSearch } from './links';
+import { COURT_API, search as searchLists, type Hit } from './causelist';
+import { type Case, type Hearing, type Level, levelOf, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, toBackup, uid, upcoming } from './model';
 import * as db from './db';
 
 applySize();
@@ -21,7 +24,7 @@ const N = (n: number) => (en ? String(n) : String(n).replace(/\d/g, (d) => '০�
 const params = new URLSearchParams(location.search);
 const st = {
   cases: [] as Case[], hearings: [] as Hearing[],
-  view: (params.get('view') === 'cases' ? 'cases' : 'day') as 'day' | 'cases' | 'case',
+  view: (['cases', 'count'].includes(params.get('view') ?? '') ? params.get('view') : 'day') as 'day' | 'cases' | 'case' | 'count',
   day: /^\d{4}-\d\d-\d\d$/.test(params.get('day') ?? '') ? params.get('day')! : today(),
   caseId: '', q: '',
 };
@@ -31,20 +34,21 @@ const dlg = document.getElementById('dy-dlg') as HTMLDialogElement;
 const caseOf = (id: string) => st.cases.find((c) => c.id === id);
 
 function drawBar(): void {
-  const tab = (id: 'day' | 'cases', bn: string, e: string) =>
+  const tab = (id: 'day' | 'cases' | 'count', bn: string, e: string) =>
     `<button class="dy-tab" data-tab="${id}" data-testid="dy-tab-${id}" ${st.view === id || (id === 'cases' && st.view === 'case') ? 'aria-current="page"' : ''}>${L(bn, e)}</button>`;
-  bar.innerHTML = tab('day', 'ডায়েরি', 'Diary') + tab('cases', 'মামলা', 'Cases');
+  bar.innerHTML = tab('day', 'ডায়েরি', 'Diary') + tab('cases', 'মামলা', 'Cases') + tab('count', 'সময় গণনা', 'Time limits');
   const tools = document.createElement('span');
   tools.className = 'law-tools';
   tools.append(sizeButtons(), langButton());
   bar.append(tools);
-  bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { st.view = b.dataset.tab as 'day' | 'cases'; draw(); }));
+  bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { st.view = b.dataset.tab as 'day' | 'cases' | 'count'; draw(); }));
 }
 
 function draw(): void {
   drawBar();
   if (st.view === 'day') drawDay();
   else if (st.view === 'case') drawCase();
+  else if (st.view === 'count') drawCount();
   else drawCases();
 }
 
@@ -87,6 +91,8 @@ function drawDay(): void {
       <table class="dy-table dy-noprint" data-testid="dy-late"><tbody>${late.map(tr).join('')}</tbody></table>` : ''}
     ${soon.length ? `<h2 class="dy-h2 dy-noprint">${L('সামনের তারিখগুলো', 'Coming days')}</h2>
       <div class="dy-strip">${soon.map((s) => `<button data-day="${s.day}">${short(s.day, en)}<b>${N(s.count)}</b></button>`).join('')}</div>` : ''}`;
+  if (COURT_API) root.insertAdjacentHTML('beforeend', scSection());
+  wireSc();
   root.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => (b.onclick = () => { st.day = addDays(st.day, +b.dataset.go!); draw(); }));
   root.querySelector<HTMLButtonElement>('[data-today]')?.addEventListener('click', () => { st.day = today(); draw(); });
   root.querySelector<HTMLInputElement>('input[type=date]')!.onchange = (e) => { const v = (e.target as HTMLInputElement).value; if (v) { st.day = v; draw(); } };
@@ -137,6 +143,10 @@ function drawCase(): void {
       <div>${esc(c.parties)}</div>
       <div class="dy-note">${esc(c.court)}${c.side ? ' · ' + esc(c.side) : ''}${c.client ? ' · ' + L('মক্কেল', 'Client') + ': ' + esc(c.client) : ''}${c.phone ? ' · ' + esc(c.phone) : ''}${c.closed ? ' · ' + L('নিষ্পন্ন', 'Closed') : ''}</div>
       ${c.notes ? `<p style="white-space:pre-wrap">${esc(c.notes)}</p>` : ''}
+      ${c.counsel ? `<div class="dy-note">${L('প্রতিপক্ষের আইনজীবী', 'Other side’s advocate')}: ${esc(c.counsel)}
+        <a class="dy-link" href="${barSearch(levelOf(c), c.counsel)}" target="_blank" rel="noopener" data-testid="dy-bar-search">${levelOf(c) === 'lower' ? L('ঢাকা বারে খুঁজুন', 'Find in Dhaka Bar') : L('সুপ্রীম কোর্ট বারে দেখুন', 'See Supreme Court Bar')} ↗</a></div>` : ''}
+      ${levelOf(c) !== 'lower' ? `<div class="dy-links" data-testid="dy-upper-links">${upperLinks(levelOf(c), en).map((x) =>
+        `<a class="dy-link" href="${x.href}" target="_blank" rel="noopener">${esc(x.label)} ↗</a>`).join('')}</div>` : ''}
       <div class="dy-row" style="margin-top:8px"><button class="dy-btn" data-edit data-testid="dy-edit-case">${L('সম্পাদনা', 'Edit')}</button>
         <button class="dy-btn main" data-add data-testid="dy-add-date">＋ ${L('তারিখ যোগ', 'Add date')}</button></div>
       <h3 class="dy-h2">${L('তারিখগুলো', 'Dates')}</h3>
@@ -148,6 +158,94 @@ function drawCase(): void {
   root.querySelector<HTMLButtonElement>('[data-edit]')!.onclick = () => caseForm(c);
   root.querySelector<HTMLButtonElement>('[data-add]')!.onclick = () => dateForm(c);
   root.querySelectorAll<HTMLButtonElement>('[data-h]').forEach((b) => (b.onclick = () => hearingForm(b.dataset.h!)));
+}
+
+// ── the Supreme Court's cause lists for the day (decisions.md 127) ─────────────────────────────────────────────
+const NAME_KEY = 'pn-diary-cl-name';
+const sc = { day: '', busy: false, done: 0, all: 0, hits: [] as Hit[], failed: 0, error: '', ran: false };
+const myName = () => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } };
+const upperCases = () => st.cases.filter((c) => !c.closed && levelOf(c) !== 'lower');
+function scSection(): string {
+  const ups = upperCases();
+  if (sc.day !== st.day) Object.assign(sc, { day: st.day, busy: false, hits: [], failed: 0, error: '', ran: false });
+  const list = sc.hits.map((h) => `<li class="dy-sc-hit" data-testid="dy-sc-hit">
+      <b>${h.kase ? esc(h.kase.caseNo) : L('আপনার নামে', 'In your name')}</b> — ${esc(h.row.type)} ${N(h.row.no)}${h.row.mark ? `(${esc(h.row.mark)})` : ''}/${N(h.row.year)}${h.sure ? '' : ` <span class="warn">${L('(শুধু নম্বর মিলেছে)', '(number only)')}</span>`}
+      <div class="dy-note">${esc(h.bench.name)}${h.bench.judges.length ? ' · ' + esc(h.bench.judges.join(', ')) : ''} · ${L('ক্রমিক', 'Item')} ${N(h.row.sl)}${h.row.heading ? ' · ' + esc(h.row.heading) : ''}</div>
+      <div class="dy-note">${esc(h.row.first)} ${L('বনাম', 'vs')} ${esc(h.row.second)}</div>
+      ${h.row.result ? `<div class="res">${L('ফল', 'Result')}: ${esc(h.row.result)}</div>` : ''}
+      <a class="dy-link" href="${h.source}" target="_blank" rel="noopener">${L('পুরো তালিকা', 'Whole list')} ↗</a></li>`).join('');
+  return `<section class="dy-page dy-noprint dy-sc" data-testid="dy-sc">
+    <h2 class="dy-h2" style="margin-top:0">${L('সুপ্রীম কোর্টের কার্যতালিকায় খুঁজুন', 'Look in the Supreme Court’s cause lists')} — ${short(st.day, en)}</h2>
+    <div class="dy-row">
+      <input class="dy-search" data-sc-name value="${esc(myName())}" placeholder="${L('তালিকায় আপনার নাম, ইংরেজিতে (যেমন Mahbubur Rahman) — না দিলেও চলে', 'Your name as in the lists (optional)')}" data-testid="dy-sc-name" />
+      <button class="dy-btn main" data-sc-go data-testid="dy-sc-go" ${sc.busy ? 'disabled' : ''}>${sc.busy ? L(`দেখা হচ্ছে ${N(sc.done)}/${N(sc.all)}`, `Reading ${sc.done}/${sc.all}`) : L('খুঁজুন', 'Look')}</button>
+    </div>
+    <p class="dy-note">${L(`উচ্চ আদালতের ${N(ups.length)}টা মামলা আর আপনার নাম মেলানো হবে। মামলার নম্বর কোথাও পাঠানো হয় না: সার্ভার শুধু সুপ্রীম কোর্টের পাবলিক তালিকা এনে দেয়, মেলানো হয় এই ডিভাইসে।`, `Your ${ups.length} Supreme Court cases and your name are matched here on the device; no case number is sent anywhere.`)}</p>
+    ${sc.error ? `<p class="dy-note warn">${esc(sc.error)}</p>` : ''}
+    ${sc.ran && !sc.busy ? (list ? `<ul class="dy-sc-list">${list}</ul>` : `<p class="dy-empty" data-testid="dy-sc-none">${L('এই দিনের তালিকায় আপনার কোনো মামলা পাওয়া যায়নি।', 'None of your cases is in this day’s lists.')}</p>`) : ''}
+    ${sc.failed ? `<p class="dy-note warn">${L(`${N(sc.failed)}টা বেঞ্চের তালিকা আনা যায়নি; পরে আবার চেষ্টা করুন।`, `${sc.failed} lists could not be read; try again later.`)}</p>` : ''}
+  </section>`;
+}
+function wireSc(): void {
+  const go = root.querySelector<HTMLButtonElement>('[data-sc-go]');
+  if (!go) return;
+  go.onclick = async () => {
+    const name = root.querySelector<HTMLInputElement>('[data-sc-name]')!.value.trim();
+    try { localStorage.setItem(NAME_KEY, name); } catch { /* storage off */ }
+    const ups = upperCases();
+    const divs = [...new Set(ups.map((c) => (levelOf(c) === 'ad' ? 1 : 2)))] as (1 | 2)[];
+    if (name) for (const d of [1, 2] as const) if (!divs.includes(d)) divs.push(d);
+    if (!divs.length) { sc.error = L('উচ্চ আদালতের কোনো মামলা নেই, নামও দেওয়া হয়নি।', 'No Supreme Court cases and no name given.'); return redraw(); }
+    Object.assign(sc, { busy: true, done: 0, all: 0, hits: [], failed: 0, error: '', ran: true });
+    redraw();
+    try {
+      const r = await searchLists(st.day, divs, ups, name, (done, all) => { sc.done = done; sc.all = all; redrawButton(); });
+      sc.hits = r.hits; sc.failed = r.failed;
+    } catch {
+      sc.error = L('কার্যতালিকা আনা যায়নি — ইন্টারনেট বা সুপ্রীম কোর্টের সাইট বন্ধ থাকতে পারে, অথবা এই দিনের তালিকা এখনো প্রকাশ হয়নি।', 'Could not read the cause lists — the internet or the court’s site may be down, or this day’s lists are not out yet.');
+    }
+    sc.busy = false;
+    redraw();
+  };
+}
+function redraw(): void { if (st.view !== 'day') return; root.querySelector('.dy-sc')?.remove(); root.insertAdjacentHTML('beforeend', scSection()); wireSc(); }
+function redrawButton(): void { const b = root.querySelector<HTMLButtonElement>('[data-sc-go]'); if (b) b.textContent = L(`দেখা হচ্ছে ${N(sc.done)}/${N(sc.all)}`, `Reading ${sc.done}/${sc.all}`); }
+
+// ── counting a time limit (decisions.md 126) ──────────────────────────────────────────────────────────────
+const cnt = { start: today(), days: 30, copy: 0, forum: 'lower' as Forum };
+function drawCount(): void {
+  const d = deadline(cnt.start, cnt.days, cnt.copy, cnt.forum, en);
+  const hd = (x: string) => { const h = heads(x, en); return `${h.weekday}, ${h.english}`; };
+  root.innerHTML = `
+    <section class="dy-page dy-count" data-testid="dy-count">
+      <h2 style="margin:0 0 8px">${L('সময়সীমা গণনা', 'Count a time limit')}</h2>
+      <div class="dy-form">
+        <label>${L('যেদিন থেকে গোনা হবে (রায়, আদেশ বা নোটিশের তারিখ)', 'Counted from (date of judgment, order or notice)')}<input type="date" name="start" value="${cnt.start}" data-testid="dy-c-start" /></label>
+        <label>${L('কত দিন', 'Days allowed')}<input type="number" min="1" max="3650" name="days" value="${cnt.days}" data-testid="dy-c-days" /></label>
+        <label>${L('নকল তুলতে লাগা দিন (বাদ যাবে; থাকলে)', 'Days spent getting a certified copy (excluded; if any)')}<input type="number" min="0" max="3650" name="copy" value="${cnt.copy}" data-testid="dy-c-copy" /></label>
+        <label>${L('কোন আদালতে দাখিল', 'Filed in')}<select name="forum" data-testid="dy-c-forum">
+          <option value="lower" ${cnt.forum === 'lower' ? 'selected' : ''}>${L('জেলা ও নিম্ন আদালত', 'District and lower courts')}</option>
+          <option value="supreme" ${cnt.forum === 'supreme' ? 'selected' : ''}>${L('সুপ্রীম কোর্ট (হাইকোর্ট / আপিল বিভাগ)', 'Supreme Court (High Court / Appellate Division)')}</option></select></label>
+      </div>
+      <div class="dy-result" data-testid="dy-c-result">
+        <div>${L('শেষ দিন', 'Last day')}: <b>${hd(d.last)}</b>${d.lastClosed.closed ? ` — <span class="warn">${L('আদালত বন্ধ', 'court closed')} (${esc(d.lastClosed.why ?? '')})</span>` : ''}</div>
+        ${d.lastClosed.closed ? `<div>${L('দাখিল করা যাবে আদালত খোলার দিন', 'Can be filed on the day the court reopens')}: <b data-testid="dy-c-open">${hd(d.open)}</b> <span class="dy-note">(${L('তামাদি আইন, ধারা ৪', 'Limitation Act, s.4')})</span></div>` : ''}
+        ${d.skipped.length > 1 ? `<div class="dy-note">${L('বন্ধের দিন', 'Closed days')}: ${d.skipped.map((x) => `${short(x.day, en)} (${esc(x.why)})`).join(', ')}</div>` : ''}
+        <p class="dy-note">${cnt.forum === 'supreme'
+          ? (d.known ? L(`সুপ্রীম কোর্টের প্রকাশিত ক্যালেন্ডার ধরে (ছুটি ও অবকাশ), শুক্র-শনি সহ।`, 'By the Supreme Court’s published calendar (holidays and vacations), Fridays and Saturdays included.')
+            : L('⚠ এই সনের সুপ্রীম কোর্টের ক্যালেন্ডার এখনো প্রকাশ হয়নি; শুধু শুক্র-শনি ধরা হয়েছে।', '⚠ The Supreme Court’s calendar for this year is not published yet; only Fridays and Saturdays are counted.'))
+          : L('⚠ নিম্ন আদালতের ছুটি ও অবকাশের তালিকা এখানে নেই; শুধু শুক্র-শনি ধরা হয়েছে। আদালতের নিজের ছুটির তালিকা মিলিয়ে নিন।', '⚠ The lower courts’ holidays and vacations are not here yet; only Fridays and Saturdays are counted. Check the court’s own list.')}
+          ${L('যেদিন থেকে গোনা হয় সেদিন বাদ (ধারা ১২(১)); নকলের দিন বাদ (ধারা ১২(২))। কোন আইনে কত দিন, সেটা আইনটাই বলে।', 'The first day is not counted (s.12(1)); copy days are excluded (s.12(2)). The law that gives the remedy sets the number of days.')}</p>
+      </div>
+    </section>`;
+  root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.dy-count input, .dy-count select').forEach((x) => (x.onchange = () => {
+    const v = x.value;
+    if (x.name === 'start' && v) cnt.start = v;
+    if (x.name === 'days') cnt.days = Math.max(1, Math.min(3650, +v || 1));
+    if (x.name === 'copy') cnt.copy = Math.max(0, Math.min(3650, +v || 0));
+    if (x.name === 'forum') cnt.forum = v as Forum;
+    drawCount();
+  }));
 }
 
 // ── the forms ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -182,7 +280,10 @@ function caseForm(c?: Case): void {
     ${field('court', L('আদালতের নাম', 'Court'), c?.court, 'required list="dy-courts" data-testid="dy-f-court"')}
     ${field('caseNo', L('মামলা নং', 'Case no.'), c?.caseNo, 'required data-testid="dy-f-no"')}
     ${field('parties', L('পক্ষগণের নাম', 'Parties'), c?.parties, 'required data-testid="dy-f-parties"')}
+    <label>${L('আদালতের স্তর', 'Tier')}<select name="level" data-testid="dy-f-level">${([['', L('আদালতের নাম দেখে', 'From the court’s name')], ['lower', L('জেলা ও নিম্ন আদালত', 'District and lower courts')], ['hcd', L('হাইকোর্ট বিভাগ', 'High Court Division')], ['ad', L('আপিল বিভাগ', 'Appellate Division')]] as [string, string][]).map(([v, t]) =>
+      `<option value="${v}" ${(c?.level ?? '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     ${field('side', L('আমরা কার পক্ষে (বাদী / বিবাদী / আসামি …)', 'We act for (plaintiff / defendant / accused …)'), c?.side)}
+    ${field('counsel', L('প্রতিপক্ষের আইনজীবী', 'Other side’s advocate'), c?.counsel, 'data-testid="dy-f-counsel"')}
     ${field('client', L('মক্কেল', 'Client'), c?.client)}
     ${field('phone', L('মক্কেলের ফোন', "Client's phone"), c?.phone, 'type="tel"')}
     <label>${L('নোট', 'Notes')}<textarea name="notes">${esc(c?.notes)}</textarea></label>
@@ -193,6 +294,7 @@ function caseForm(c?: Case): void {
   async (f) => {
     const now = Date.now();
     const v: Case = { ...(c ?? { id: uid(), created: now }), court: get(f, 'court'), caseNo: get(f, 'caseNo'), parties: get(f, 'parties'),
+      level: (get(f, 'level') || undefined) as Level | undefined, counsel: get(f, 'counsel') || undefined,
       side: get(f, 'side') || undefined, client: get(f, 'client') || undefined, phone: get(f, 'phone') || undefined, notes: get(f, 'notes') || undefined,
       closed: isNew ? false : f.get('closed') === 'on', updated: now } as Case;
     await db.putCase(v);
