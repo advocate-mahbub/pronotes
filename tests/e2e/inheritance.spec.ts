@@ -116,7 +116,7 @@ test('one toggle in the bar: English ⇄ বাংলা, the form kept, the cho
   await toggle.click();
   await expect(page).toHaveURL(/lang=en/);
   await expect(page.getByTestId('lang-toggle')).toHaveText('বাংলা');
-  await expect(page.getByTestId('law-tab-quran')).toHaveText('Islamic (fiqh)');
+  await expect(page.getByTestId('law-tab-quran')).toHaveText('Sharia (Hanafi)');
   await expect(page.getByTestId('inh-son')).toHaveValue('1');
   await expect(page.getByTestId('inh-total')).toContainText('✓');
   // another tab, then the page opened afresh without ?lang: still English

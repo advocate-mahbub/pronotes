@@ -21,6 +21,8 @@ export function langButton(): HTMLButtonElement {
   b.dataset.testid = 'lang-toggle';
   b.lang = en ? 'bn' : 'en';
   b.textContent = en ? 'বাংলা' : 'English';
+  // on a phone the bar is short of room: just বা or E, as on the ProNotes keyboard (decisions.md 124)
+  b.dataset.short = en ? 'বা' : 'E';
   b.setAttribute('aria-label', en ? 'বাংলায় দেখুন' : 'Show in English');
   b.onclick = () => {
     const next = en ? 'bn' : 'en';

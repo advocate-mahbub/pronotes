@@ -30,4 +30,6 @@ jobs:
             ${{ steps.check.outputs.summary }}
 
             Before merging: open two or three of the links above and check the name and status on bdlaws. After merging, run "Deploy apps site".
-          add-paths: apps-site/laws/laws-data.json
+          add-paths: |
+            apps-site/laws/laws-data.json
+            apps-site/laws/laws-repeal.json

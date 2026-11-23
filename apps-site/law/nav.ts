@@ -1,6 +1,7 @@
 /**
  * The tab bar shared by the inheritance calculator and the hissa calculator (decisions.md 96):
- * কোরআনিক · বাংলাদেশের আইন · হিন্দু · খ্রিস্টান · হিস্যা ভাগ. The query (lang, host) goes along.
+ * শরীয়াহ (হানাফি) · বাংলাদেশের আইন · হিন্দু · খ্রিস্টান · হিস্যা ভাগ. The query (lang, host) goes along.
+ * The law book has a bar of its own (decisions.md 125): it is not an inheritance tool.
  */
 import { currentLang, langButton } from './lang';
 import { applySize, sizeButtons } from './size';
@@ -27,13 +28,11 @@ const keep = (extra: Record<string, string>) => {
 // index.html, which sent it back here: a loop and a black screen. There the pages are named in full (decisions.md 117).
 const page = (dir: string) => dir + ('Capacitor' in window ? 'index.html' : '');
 export const TABS: { id: string; bn: string; en: string; href: string }[] = [
-  { id: 'quran', bn: 'কোরআনিক', en: 'Islamic (fiqh)', href: page('/inheritance/') + keep({ tab: 'quran' }) },
+  { id: 'quran', bn: 'শরীয়াহ (হানাফি)', en: 'Sharia (Hanafi)', href: page('/inheritance/') + keep({ tab: 'quran' }) },
   { id: 'bd', bn: 'বাংলাদেশের মুসলিম আইন', en: 'Bangladesh Muslim law', href: page('/inheritance/') + keep({ tab: 'bd' }) },
   { id: 'hindu', bn: 'হিন্দু', en: 'Hindu', href: page('/inheritance/') + keep({ tab: 'hindu' }) },
   { id: 'christian', bn: 'খ্রিস্টান', en: 'Christian', href: page('/inheritance/') + keep({ tab: 'christian' }) },
   { id: 'hissa', bn: 'হিস্যা ভাগ', en: 'Hissa', href: page('/hissa/') + keep({}) },
-  // the law book is a web page only, not in the Android app (decisions.md 119)
-  ...('Capacitor' in window ? [] : [{ id: 'laws', bn: 'আইনের বই', en: 'Law book', href: '/laws/' + keep({}) }]),
 ];
 export function drawTabs(active: string): void {
   const nav = document.getElementById('law-tabs');
@@ -46,6 +45,57 @@ export function drawTabs(active: string): void {
     if (t.id === active) a.setAttribute('aria-current', 'page');
     return a;
   }), tools());
+  scrollCue(nav);
+}
+/**
+ * The tabs scroll sideways on a phone, which nothing showed (decisions.md 124): a fade and a ‹ or › at an edge
+ * where more tabs are hidden; tapping it scrolls that way. The open tab is brought into view.
+ */
+function scrollCue(nav: HTMLElement): void {
+  const left = document.createElement('button');
+  left.type = 'button';
+  left.className = 'tab-cue tab-cue-left';
+  left.textContent = '‹';
+  left.setAttribute('aria-label', en ? 'More tabs to the left' : 'বাঁয়ে আরও ট্যাব');
+  left.dataset.testid = 'tab-cue-left';
+  const right = document.createElement('button');
+  right.type = 'button';
+  right.className = 'tab-cue tab-cue-right';
+  right.textContent = '›';
+  right.setAttribute('aria-label', en ? 'More tabs to the right' : 'ডানে আরও ট্যাব');
+  right.dataset.testid = 'tab-cue-right';
+  nav.prepend(left);
+  nav.querySelector('.law-tools')?.prepend(right);
+  const step = () => Math.max(120, nav.clientWidth * 0.6);
+  left.onclick = () => nav.scrollBy({ left: -step(), behavior: 'smooth' });
+  right.onclick = () => nav.scrollBy({ left: step(), behavior: 'smooth' });
+  const update = () => {
+    const max = nav.scrollWidth - nav.clientWidth;
+    nav.classList.toggle('more-left', nav.scrollLeft > 4);
+    nav.classList.toggle('more-right', nav.scrollLeft < max - 4);
+  };
+  nav.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+  // the open tab in the middle of the room the tools leave; again once the Bangla font has set the widths
+  const centre = () => {
+    const a = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+    const tools = nav.querySelector<HTMLElement>('.law-tools');
+    if (!a) return update();
+    const room = nav.clientWidth - (tools?.offsetWidth ?? 0);
+    nav.scrollLeft = Math.max(0, a.offsetLeft - nav.offsetLeft - (room - a.offsetWidth) / 2);
+    update();
+  };
+  centre();
+  void document.fonts?.ready.then(centre);
+}
+/** a page's own bar with just its name and the tools: the law book (decisions.md 125) */
+export function drawTitleBar(bn: string, english: string): void {
+  const nav = document.getElementById('law-tabs');
+  if (!nav) return;
+  const title = document.createElement('h1');
+  title.className = 'law-bar-title';
+  title.textContent = en ? english : bn;
+  nav.replaceChildren(title, tools());
 }
 /** the bar's right end: text size, then the language toggle, staying there while the tabs scroll */
 function tools(): HTMLSpanElement {
