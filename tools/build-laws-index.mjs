@@ -11,7 +11,7 @@ if (!res.ok) throw new Error('bdlaws ' + res.status);
 const buf = Buffer.from(await res.arrayBuffer());
 // the page is UTF-16 (with a byte-order mark); fall back to UTF-8
 const html = buf[0] === 0xfe || buf[0] === 0xff ? new TextDecoder('utf-16be').decode(buf.subarray(buf[0] === 0xfe ? 2 : 0)) : buf.toString('utf8');
-const decode = (s) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+const decode = (s) => s.replace(/<[^>]+>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function parse(page) {
   const rows = [];
