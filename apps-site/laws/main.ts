@@ -13,6 +13,7 @@ import data from './laws-data.json';
 import catsData from './laws-cats.json';
 import aliasData from './laws-aliases.json';
 import repealData from './laws-repeal.json';
+import { nowInForce, type Repeal } from './repeal';
 import { sound } from './search';
 
 export interface Law { id: number; t: string; n: string; y: string; r: boolean; k: 'l' | 'a' | 'b' }
@@ -35,7 +36,7 @@ const ALIASES = (aliasData as { aliases: Record<string, string[]> }).aliases;
 /** what a search compares: the name, its other names and short forms, the year and number, as sounds (search.ts) */
 const KEY = new Map(LAWS.map((l) => [l.id, sound(`${l.t} ${l.y} ${l.n} ${(ALIASES[String(l.id)] ?? []).join(' ')}`)]));
 /** which law repealed it (decisions.md 125), and the other way: what a law repealed */
-const REPEAL = (repealData as { repealed: Record<string, { by?: number; note?: string }> }).repealed;
+const REPEAL = (repealData as { repealed: Record<string, Repeal> }).repealed;
 const BYID = new Map(LAWS.map((l) => [l.id, l]));
 const REPEALED_BY_IT = new Map<number, Law[]>();
 for (const [id, r] of Object.entries(REPEAL)) if (r.by && BYID.has(+id)) REPEALED_BY_IT.set(r.by, [...(REPEALED_BY_IT.get(r.by) ?? []), BYID.get(+id)!]);
@@ -142,6 +143,9 @@ function item(l: Law): string {
   const rep = l.r ? REPEAL[String(l.id)] : undefined;
   const repBy = rep?.by ? BYID.get(rep.by) : undefined;
   const did = REPEALED_BY_IT.get(l.id) ?? [];
+  // the law in force now in its place, when that is not the law that repealed it (decisions.md 130)
+  const now = l.r ? nowInForce(l.id, REPEAL, BYID) : undefined;
+  const nowLine = now && now.id !== repBy?.id ? `<div class="lb-repby" data-testid="lb-now">${L('বর্তমানে বলবৎ', 'In force now')}: <a href="${link(now)}" target="_blank" rel="noopener">${esc(now.t)} ↗</a></div>` : '';
   const latest = am.length ? am[0] : undefined;
   return `
     <li class="lb-item ${l.r ? 'off' : ''}" data-testid="lb-item">
@@ -155,6 +159,7 @@ function item(l: Law): string {
         ${c || l.r || l.k === 'b' ? '' : `<span class="lb-chip">${L('শ্রেণি বাকি', 'Not yet sorted')}</span>`}</div>
       ${repBy ? `<div class="lb-repby" data-testid="lb-repealed-by">${L('রহিত করেছে', 'Repealed by')}: <a href="${link(repBy)}" target="_blank" rel="noopener">${esc(repBy.t)} ↗</a></div>`
         : rep?.note ? `<div class="lb-repby" data-testid="lb-repealed-by">${esc(rep.note)}</div>` : ''}
+      ${nowLine}
       ${latest ? `<div class="lb-repby">${L('সর্বশেষ সংশোধন', 'Last amended')}: ${N(toLatin(latest.y))}</div>` : ''}
       ${did.length ? `<details class="lb-amends"><summary>${L(`এই আইন যেগুলো রহিত করেছে (${N(did.length)}টা)`, `Laws it repealed (${did.length})`)}</summary><ul>${did.map((a) =>
         `<li><a href="${link(a)}" target="_blank" rel="noopener">${esc(a.t)}</a></li>`).join('')}</ul></details>` : ''}

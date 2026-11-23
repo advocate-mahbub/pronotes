@@ -11,7 +11,8 @@ import { addDays, heads, short, today } from './dates';
 import { deadline, type Forum } from './deadline';
 import { upperLinks, barSearch } from './links';
 import { COURT_API, MAX_DAYS, counts, emptyQuery, rowConditions, run as runSearch, searchDays, type Hit, type Progress, type Query, type Result } from './causelist';
-import { type Case, type Hearing, type Level, type Status, KINDS, STATUSES, daysTo, glance, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
+import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName, typesFor, type MyCourt } from './courts';
+import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
 import * as db from './db';
 
 applySize();
@@ -29,7 +30,10 @@ const st = {
   caseId: '', q: '',
   /** the cases page's filters (decisions.md 128): a status, or the coming week, or next date not written; a kind */
   fStatus: '' as '' | Status | 'week' | 'late', fKind: '',
+  /** the lawyer's own courts (decisions.md 129), and the cases page's tier filter */
+  courts: loadMyCourts(), fTier: '' as '' | 'lower' | 'upper', addCourt: false,
 };
+const isUpper = (c: Case) => levelOf(c) !== 'lower';
 const root = document.getElementById('dy')!;
 const bar = document.getElementById('dy-bar')!;
 const dlg = document.getElementById('dy-dlg') as HTMLDialogElement;
@@ -48,6 +52,7 @@ function drawBar(): void {
 
 function draw(): void {
   drawBar();
+  root.dataset.view = st.view;
   if (st.view === 'day') drawDay();
   else if (st.view === 'case') drawCase();
   else if (st.view === 'count') drawCount();
@@ -86,8 +91,17 @@ function drawDay(): void {
         <span>${esc(h.bangla)}</span>
         ${h.hijri ? `<span title="${L('চাঁদ দেখার উপর এক দিন এদিক-ওদিক হতে পারে', 'May differ by a day with moon sighting')}">${esc(h.hijri)}</span>` : ''}
       </div>
-      <table class="dy-table"><thead><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(tr).join('') || `<tr><td colspan="5" class="dy-empty" data-testid="dy-empty">${L('এই দিনে কোনো তারিখ নেই', 'No case on this day')}</td></tr>`}</tbody></table>
+      ${(() => {
+        // জজ কোর্ট and সুপ্রীম কোর্ট in two parts of the page, when the day has both (decisions.md 129)
+        const lower = rows.filter((r) => !isUpper(r.case));
+        const upper = rows.filter((r) => isUpper(r.case));
+        const table = (rs: typeof rows) => `<table class="dy-table"><thead><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr></thead>
+          <tbody>${rs.map(tr).join('') || `<tr><td colspan="5" class="dy-empty" data-testid="dy-empty">${L('এই দিনে কোনো তারিখ নেই', 'No case on this day')}</td></tr>`}</tbody></table>`;
+        return lower.length && upper.length
+          ? `<h3 class="dy-part" data-testid="dy-part-lower">${L('জজ কোর্ট', 'Judge Court')} (${N(lower.length)})</h3>${table(lower)}
+             <h3 class="dy-part" data-testid="dy-part-upper">${L('সুপ্রীম কোর্ট', 'Supreme Court')} (${N(upper.length)})</h3>${table(upper)}`
+          : table(rows);
+      })()}
     </section>
     ${late.length ? `<h2 class="dy-h2 dy-noprint">${L('পরের তারিখ বসানো বাকি', 'Next date not written yet')} (${N(late.length)})</h2>
       <table class="dy-table dy-noprint" data-testid="dy-late"><tbody>${late.map(tr).join('')}</tbody></table>` : ''}
@@ -112,6 +126,59 @@ function until(day: string): string {
   const d = daysTo(day, today());
   return d === 0 ? L('আজ', 'today') : d === 1 ? L('আগামীকাল', 'tomorrow') : d > 1 ? L(`${N(d)} দিন বাকি`, `in ${d} days`) : L(`${N(-d)} দিন আগে`, `${-d} days ago`);
 }
+/** the cases as one printed list: many to a page (decisions.md 129) */
+function printList(list: Case[]): string {
+  const t = today();
+  return `<section class="dy-printonly" data-testid="dy-print-list">
+    <h2>${L('মামলার তালিকা', 'List of cases')} — ${short(t, en)} (${N(list.length)})</h2>
+    <table class="dy-table dy-compact"><thead><tr><th>#</th><th>${L('মামলা নং / পক্ষগণ', 'Case no. / Parties')}</th><th>${L('আদালত', 'Court')}</th><th>${L('পরবর্তী তারিখ ও পদক্ষেপ', 'Next date and step')}</th><th>${L('ফাইল', 'File')}</th></tr></thead>
+    <tbody>${list.map((c, i) => { const n = nextOf(c); return `<tr><td>${N(i + 1)}</td><td><b>${esc(c.caseNo)}</b><br>${esc(c.parties)}</td><td>${esc(c.court)}</td>
+      <td>${n ? `${short(n.date, en)} — ${esc(n.purpose)}` : statusOf(c) !== 'open' ? statusName(statusOf(c)) : '—'}</td><td>${esc(c.file)}</td></tr>`; }).join('')}</tbody></table></section>`;
+}
+
+// ── আমার আদালত: the courts the lawyer practises in (decisions.md 129) ────────────────────────────────────────────
+const PLACE_KEY = 'pn-diary-place';
+const lastPlace = () => { try { return localStorage.getItem(PLACE_KEY) ?? (en ? 'Dhaka' : 'ঢাকা'); } catch { return 'ঢাকা'; } };
+function myCourtsHtml(): string {
+  const groups = Object.keys(GROUPS) as (keyof typeof GROUPS)[];
+  return `<h2 class="dy-h2">${L('আমার আদালত', 'My courts')}</h2>
+    <p class="dy-note">${L('যেসব আদালতে আপনি মামলা করেন, সেগুলো এখানে রাখুন। নতুন মামলার ফর্মে শুধু এগুলোই আসবে (অন্য নামও লেখা যায়)।', 'Keep the courts you practise in here. The new-case form offers only these (any other name can still be typed).')}</p>
+    <div class="dy-row" data-testid="dy-my-courts">${st.courts.map((c, i) => `<span class="dy-chip" data-testid="dy-my-court">${esc(c.name)} <button class="dy-x" data-rm-court="${i}" aria-label="${L('সরান', 'Remove')}">✕</button></span>`).join('')
+      || `<span class="dy-note">${L('এখনো কোনো আদালত বাছা হয়নি।', 'No courts chosen yet.')}</span>`}</div>
+    <div class="dy-form dy-add-court" style="margin-top:8px">
+      <div class="dy-two">
+        <label>${L('আদালতের ধরন', 'Kind of court')}<select data-ct data-testid="dy-ct">${groups.map((g) => `<optgroup label="${L(...GROUPS[g])}">${COURT_TYPES.map((t, i) => t.group === g ? `<option value="${i}">${L(t.bn, t.en)}</option>` : '').join('')}</optgroup>`).join('')}</select></label>
+        <label>${L('নম্বর (১ম, ২য় … হলে)', 'Number (1st, 2nd … if any)')}<input type="number" min="0" max="99" data-cn data-testid="dy-cn" placeholder="${L('যেমন ১', 'e.g. 1')}" /></label>
+        <label>${L('জেলা বা স্থান', 'District or place')}<input data-cp value="${esc(lastPlace())}" data-testid="dy-cp" /></label>
+      </div>
+      <div class="dy-row"><button class="dy-btn" data-add-court data-testid="dy-add-court">＋ ${L('আদালত যোগ করুন', 'Add court')}</button>
+        <span class="dy-note" data-court-preview></span></div>
+    </div>`;
+}
+function wireMyCourts(): void {
+  const ct = root.querySelector<HTMLSelectElement>('[data-ct]');
+  if (!ct) return;
+  const cn = root.querySelector<HTMLInputElement>('[data-cn]')!;
+  const cp = root.querySelector<HTMLInputElement>('[data-cp]')!;
+  const preview = root.querySelector<HTMLElement>('[data-court-preview]')!;
+  const name = () => courtName(COURT_TYPES[+ct.value], +cn.value || 0, nfc(cp.value), en);
+  const show = () => { const t = COURT_TYPES[+ct.value]; cn.disabled = !t.n; cp.disabled = t.tier !== 'lower'; preview.textContent = name(); };
+  ct.onchange = show; cn.oninput = show; cp.oninput = show;
+  show();
+  root.querySelector<HTMLButtonElement>('[data-add-court]')!.onclick = () => {
+    const n = name();
+    if (!st.courts.some((c) => c.name === n)) st.courts = [...st.courts, { name: n, tier: COURT_TYPES[+ct.value].tier }];
+    saveMyCourts(st.courts);
+    try { if (cp.value.trim()) localStorage.setItem(PLACE_KEY, nfc(cp.value)); } catch { /* storage off */ }
+    drawCases();
+  };
+  root.querySelectorAll<HTMLButtonElement>('[data-rm-court]').forEach((b) => (b.onclick = () => {
+    st.courts = st.courts.filter((_, i) => i !== +b.dataset.rmCourt!);
+    saveMyCourts(st.courts);
+    drawCases();
+  }));
+}
+
 function drawCases(): void {
   const t = today();
   const g = glance(t, st.cases, st.hearings);
@@ -121,6 +188,7 @@ function drawCases(): void {
   const list = findCases(st.q, st.cases)
     .filter((c) => !f || (f === 'late' ? late.has(c.id) : f === 'week' ? week(c) : statusOf(c) === f))
     .filter((c) => !st.fKind || c.kind === st.fKind)
+    .filter((c) => !st.fTier || (st.fTier === 'upper') === isUpper(c))
     .sort((a, b) => Number(statusOf(a) !== 'open') - Number(statusOf(b) !== 'open') || (nextOf(a)?.date ?? '9').localeCompare(nextOf(b)?.date ?? '9') || b.updated - a.updated);
   const card = (key: typeof f, n: number, bn: string, e: string, cls = '') =>
     `<button class="dy-card ${cls} ${f === key ? 'on' : ''}" data-fs="${key}" data-testid="dy-glance-${key || 'all'}"><b>${N(n)}</b>${L(bn, e)}</button>`;
@@ -132,19 +200,24 @@ function drawCases(): void {
     </div>
     ${g.kinds.length ? `<div class="dy-row dy-kinds">${[['', L('সব ধরন', 'All kinds')] as [string, string], ...g.kinds.map(([k, n]) => [k, `${k} (${N(n)})`] as [string, string])].map(([k, t]) =>
       `<button class="dy-chip ${st.fKind === k ? 'on' : ''}" data-fk="${esc(k)}" data-testid="dy-kind">${esc(t)}</button>`).join('')}</div>` : ''}
-    <div class="dy-row">
-      <input class="dy-search" type="search" value="${esc(st.q)}" data-testid="dy-search" placeholder="${L('মামলা নং, পক্ষ, আদালত বা মক্কেল', 'Case no., party, court or client')}" />
+    <div class="dy-row dy-kinds dy-noprint">${([['', L('সব আদালত', 'All courts')], ['lower', L('জজ কোর্ট', 'Judge Court')], ['upper', L('সুপ্রীম কোর্ট', 'Supreme Court')]] as [string, string][]).map(([k, t]) =>
+      `<button class="dy-chip ${st.fTier === k ? 'on' : ''}" data-ft="${k}" data-testid="dy-tier-${k || 'all'}">${t}</button>`).join('')}</div>
+    <div class="dy-row dy-noprint">
+      <input class="dy-search" type="search" value="${esc(st.q)}" data-testid="dy-search" placeholder="${L('মামলা নং, পক্ষ, আদালত, মক্কেল বা ফাইল', 'Case no., party, court, client or file')}" />
       <button class="dy-btn main" data-new data-testid="dy-new-case">＋ ${L('নতুন মামলা', 'New case')}</button>
+      <button class="dy-btn" data-print-list data-testid="dy-cases-print">${L('প্রিন্ট', 'Print')}</button>
     </div>
-    <ul class="dy-cases">${list.map((c) => {
+    ${printList(list)}
+    <ul class="dy-cases dy-noprint">${list.map((c) => {
       const n = nextOf(c);
       const s = statusOf(c);
       return `<li class="dy-case ${s !== 'open' ? 'closed' : ''}" data-case="${c.id}" data-testid="dy-case">
         <div><b>${esc(c.caseNo)}</b> — ${esc(c.parties)}</div>
-        <div class="meta">${esc(c.court)}${c.kind ? ' · ' + esc(c.kind) : ''}${s !== 'open' ? ' · ' + statusName(s)
+        <div class="meta">${esc(c.court)}${c.kind ? ' · ' + esc(c.kind) : ''}${c.file ? ' · ' + L('ফাইল', 'File') + ': ' + esc(c.file) : ''}${s !== 'open' ? ' · ' + statusName(s)
           : late.has(c.id) ? ` · <span class="warn" data-testid="dy-late-mark">${L('তারিখ পেরিয়ে গেছে — পরের তারিখ বসানো বাকি', 'Date passed — next date not written')}</span>`
           : n ? ` · ${L('পরবর্তী', 'Next')} ${short(n.date, en)} <b data-testid="dy-until">(${until(n.date)})</b> ${esc(n.purpose)}` : ''}</div></li>`;
     }).join('') || `<li class="dy-empty">${st.cases.length ? L('মিলল না', 'No match') : L('এখনো কোনো মামলা নেই — “নতুন মামলা” চাপুন', 'No cases yet — tap “New case”')}</li>`}</ul>
+    ${myCourtsHtml()}
     <h2 class="dy-h2">${L('ব্যাকআপ', 'Backup')}</h2>
     <div class="dy-row">
       <button class="dy-btn" data-export data-testid="dy-export">${L('ফাইলে রাখুন', 'Save to a file')}</button>
@@ -157,6 +230,9 @@ function drawCases(): void {
   root.querySelectorAll<HTMLLIElement>('[data-case]').forEach((li) => (li.onclick = () => { st.caseId = li.dataset.case!; st.view = 'case'; draw(); }));
   root.querySelectorAll<HTMLButtonElement>('[data-fs]').forEach((b) => (b.onclick = () => { st.fStatus = b.dataset.fs as typeof st.fStatus; drawCases(); }));
   root.querySelectorAll<HTMLButtonElement>('[data-fk]').forEach((b) => (b.onclick = () => { st.fKind = b.dataset.fk ?? ''; drawCases(); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-ft]').forEach((b) => (b.onclick = () => { st.fTier = b.dataset.ft as typeof st.fTier; drawCases(); }));
+  root.querySelector<HTMLButtonElement>('[data-print-list]')!.onclick = () => window.print();
+  wireMyCourts();
   root.querySelector<HTMLButtonElement>('[data-export]')!.onclick = exportFile;
   root.querySelector<HTMLInputElement>('[data-import]')!.onchange = (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void importFile(f); };
 }
@@ -171,7 +247,7 @@ function drawCase(): void {
     <section class="dy-page" data-testid="dy-case-page">
       <h2 style="margin:0 0 4px">${esc(c.caseNo)}</h2>
       <div>${esc(c.parties)}</div>
-      <div class="dy-note">${esc(c.court)}${c.kind ? ' · ' + esc(c.kind) : ''}${c.side ? ' · ' + esc(c.side) : ''}${c.client ? ' · ' + L('মক্কেল', 'Client') + ': ' + esc(c.client) : ''}${c.phone ? ' · ' + esc(c.phone) : ''} · <b data-testid="dy-status">${statusName(statusOf(c))}</b></div>
+      <div class="dy-note">${esc(c.court)}${c.kind ? ' · ' + esc(c.kind) : ''}${c.side ? ' · ' + esc(c.side) : ''}${c.client ? ' · ' + L('মক্কেল', 'Client') + ': ' + esc(c.client) : ''}${c.phone ? ' · ' + esc(c.phone) : ''}${c.file ? ' · ' + L('ফাইল', 'File') + ': <span data-testid="dy-file">' + esc(c.file) + '</span>' : ''} · <b data-testid="dy-status">${statusName(statusOf(c))}</b></div>
       ${c.notes ? `<p style="white-space:pre-wrap">${esc(c.notes)}</p>` : ''}
       ${c.counsel ? `<div class="dy-note">${L('প্রতিপক্ষের আইনজীবী', 'Other side’s advocate')}: ${esc(c.counsel)}
         <a class="dy-link" href="${barSearch(levelOf(c), c.counsel)}" target="_blank" rel="noopener" data-testid="dy-bar-search">${levelOf(c) === 'lower' ? L('ঢাকা বারে খুঁজুন', 'Find in Dhaka Bar') : L('সুপ্রীম কোর্ট বারে দেখুন', 'See Supreme Court Bar')} ↗</a></div>` : ''}
@@ -414,9 +490,13 @@ function drawCount(): void {
 }
 
 // ── the forms ──────────────────────────────────────────────────────────────────────────────────────────────
-const courtList = () => [...new Set(st.cases.map((c) => c.court).filter(Boolean))];
+/** the court names offered: the lawyer's own courts first, then the ones already in the diary */
+const courtList = () => [...new Set([...st.courts.map((c) => c.name), ...st.cases.map((c) => c.court).filter(Boolean)])];
+/** the kinds offered for a tier (decisions.md 129), and any the diary already uses */
+const kindOptions = (tier: Level) => [...new Set([...(en ? [] : typesFor(tier).map((t) => t.bn)), ...st.cases.filter((c) => levelOf(c) === tier).map((c) => c.kind).filter(Boolean) as string[]])]
+  .map((k) => `<option value="${esc(k)}">${en ? '' : esc(typesFor(tier).find((t) => t.bn === k)?.law ?? '')}</option>`).join('');
 const lists = () => `<datalist id="dy-courts">${courtList().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-  <datalist id="dy-kinds">${[...new Set([...(en ? [] : KINDS), ...st.cases.map((c) => c.kind).filter(Boolean) as string[]])].map((k) => `<option value="${esc(k)}">`).join('')}</datalist>
+  <datalist id="dy-kinds">${kindOptions('lower')}</datalist>
   <datalist id="dy-purposes">${[...new Set([...(en ? [] : PURPOSES), ...st.hearings.map((h) => h.purpose)])].map((p) => `<option value="${esc(p)}">`).join('')}</datalist>`;
 function open(html: string, onSubmit: (f: FormData) => Promise<void> | void, extra?: (d: HTMLDialogElement) => void): void {
   dlg.innerHTML = `<form class="dy-form" method="dialog">${html}${lists()}</form>`;
@@ -451,6 +531,7 @@ function caseForm(c?: Case): void {
       `<option value="${v}" ${(c?.level ?? '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     ${field('side', L('আমরা কার পক্ষে (বাদী / বিবাদী / আসামি …)', 'We act for (plaintiff / defendant / accused …)'), c?.side)}
     ${field('counsel', L('প্রতিপক্ষের আইনজীবী', 'Other side’s advocate'), c?.counsel, 'data-testid="dy-f-counsel"')}
+    ${field('file', L('ফাইল কোথায় (র‍্যাক / ফাইল নং)', 'Where the file is (rack / file no.)'), c?.file, 'data-testid="dy-f-file"')}
     ${field('client', L('মক্কেল', 'Client'), c?.client)}
     ${field('phone', L('মক্কেলের ফোন', "Client's phone"), c?.phone, 'type="tel" data-testid="dy-f-phone"')}
     <label>${L('নোট', 'Notes')}<textarea name="notes">${esc(c?.notes)}</textarea></label>
@@ -464,7 +545,7 @@ function caseForm(c?: Case): void {
     const v: Case = { ...(c ?? { id: uid(), created: now }), court: get(f, 'court'), caseNo: get(f, 'caseNo'), parties: get(f, 'parties'),
       level: (get(f, 'level') || undefined) as Level | undefined, counsel: get(f, 'counsel') || undefined,
       side: get(f, 'side') || undefined, client: get(f, 'client') || undefined, phone: get(f, 'phone') || undefined, notes: get(f, 'notes') || undefined,
-      kind: get(f, 'kind') || undefined, status: (isNew ? 'open' : get(f, 'status') || 'open') as Status, updated: now } as Case;
+      kind: get(f, 'kind') || undefined, file: get(f, 'file') || undefined, status: (isNew ? 'open' : get(f, 'status') || 'open') as Status, updated: now } as Case;
     v.closed = v.status !== 'open';
     await db.putCase(v);
     st.cases = [...st.cases.filter((x) => x.id !== v.id), v];
@@ -478,6 +559,16 @@ function caseForm(c?: Case): void {
     const check = () => ph.setCustomValidity(!ph.value.trim() || mobileOk(ph.value) ? '' : L('মোবাইল নম্বর ঠিক নেই: ০১ দিয়ে শুরু, ১১ অঙ্ক (যেমন ০১৭১২৩৪৫৬৭৮)', 'Not a mobile number: 11 digits starting 01 (e.g. 01712345678)'));
     ph.oninput = check;
     check();
+    // the kinds offered follow the court's tier: set, or read from the court's name
+    const court = d.querySelector<HTMLInputElement>('[name=court]')!;
+    const level = d.querySelector<HTMLSelectElement>('[name=level]')!;
+    const kinds = () => {
+      const tier = (level.value || st.courts.find((x) => x.name === nfc(court.value))?.tier || tierOfName(nfc(court.value)) || levelOf({ court: court.value })) as Level;
+      d.querySelector('#dy-kinds')!.innerHTML = kindOptions(tier);
+    };
+    court.addEventListener('input', kinds);
+    level.addEventListener('change', kinds);
+    kinds();
     twoStep(d, async () => {
     await db.deleteCase(c!.id);
     st.cases = st.cases.filter((x) => x.id !== c!.id);
@@ -522,7 +613,7 @@ function hearingForm(id: string): void {
 
 // ── backup to a file (Drive backup comes next) ────────────────────────────────────────────────────────────────
 function exportFile(): void {
-  const blob = new Blob([JSON.stringify(toBackup(st.cases, st.hearings), null, 1)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(toBackup(st.cases, st.hearings, st.courts), null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `case-diary-${today()}.json`;
@@ -531,7 +622,12 @@ function exportFile(): void {
 }
 async function importFile(f: File): Promise<void> {
   try {
-    const m = merge({ cases: st.cases, hearings: st.hearings }, JSON.parse(await f.text()));
+    const b = JSON.parse(await f.text());
+    const m = merge({ cases: st.cases, hearings: st.hearings }, b);
+    if (Array.isArray(b.courts)) {
+      for (const c of b.courts as MyCourt[]) if (c && typeof c.name === 'string' && !st.courts.some((x) => x.name === c.name)) st.courts.push({ name: c.name, tier: c.tier });
+      saveMyCourts(st.courts);
+    }
     await db.putAll(m.cases, m.hearings);
     Object.assign(st, m);
     draw();
