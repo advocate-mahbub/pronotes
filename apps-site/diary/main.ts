@@ -10,7 +10,7 @@ import { applySize, sizeButtons } from '../law/size';
 import { addDays, heads, short, today } from './dates';
 import { deadline, type Forum } from './deadline';
 import { upperLinks, barSearch } from './links';
-import { COURT_API, MAX_DAYS, counts, emptyQuery, rowConditions, run as runSearch, searchDays, type Hit, type Progress, type Query, type Result } from './causelist';
+import { COURT_API, MAX_DAYS, counts, emptyQuery, nameIn, rowConditions, run as runSearch, searchDays, type Hit, type Progress, type Query, type Result } from './causelist';
 import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName, typesFor, type MyCourt } from './courts';
 import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
 import * as db from './db';
@@ -96,7 +96,7 @@ function drawDay(): void {
         const lower = rows.filter((r) => !isUpper(r.case));
         const upper = rows.filter((r) => isUpper(r.case));
         const table = (rs: typeof rows) => `<table class="dy-table"><thead><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr></thead>
-          <tbody>${rs.map(tr).join('') || `<tr><td colspan="5" class="dy-empty" data-testid="dy-empty">${L('এই দিনে কোনো তারিখ নেই', 'No case on this day')}</td></tr>`}</tbody></table>`;
+          <tbody>${rs.map(tr).join('') || `<tr><td colspan="5" class="dy-empty" data-testid="dy-empty">${L('এই দিনে কোনো মামলা নেই', 'No case on this day')}</td></tr>`}</tbody></table>`;
         return lower.length && upper.length
           ? `<h3 class="dy-part" data-testid="dy-part-lower">${L('জজ কোর্ট', 'Judge Court')} (${N(lower.length)})</h3>${table(lower)}
              <h3 class="dy-part" data-testid="dy-part-upper">${L('সুপ্রীম কোর্ট', 'Supreme Court')} (${N(upper.length)})</h3>${table(upper)}`
@@ -311,7 +311,7 @@ function resultsHtml(): string {
     const all = searchDays(q.from, q.to, 10_000).length;
     return `<div data-testid="dy-sc-archive-view">
       <h3 class="dy-h2">${L('আর্কাইভ', 'Archive')} — ${short(q.from, en)} ${L('থেকে', 'to')} ${short(q.to, en)}</h3>
-      <p class="dy-note">${L(`এই সময়ের ${N(all)} কর্মদিবসের ${N(scanned)} দিন আপনার মামলার জন্য খোঁজা হয়েছে। বাকি দিনগুলো “আমার মামলা” দিয়ে খুঁজলে আর্কাইভে যোগ হবে।`, `${scanned} of the ${all} working days in this range were searched for your cases. Search the rest with “My cases” to add them.`)}</p>
+      <p class="dy-note">${L(`এই সময়ের ${N(all)} কর্মদিবসের ${N(scanned)} দিন ডায়েরিভুক্ত মামলার জন্য খোঁজা হয়েছে। বাকি দিনগুলো “ডায়েরিভুক্ত মামলা” দিয়ে খুঁজলে আর্কাইভে যোগ হবে।`, `${scanned} of the ${all} working days in this range were searched for the diary’s cases. Search the rest with “Diary cases” to add them.`)}</p>
       ${hits.length ? countsHtml(hits, true) + `<ul class="dy-sc-list">${hits.slice(0, 300).map((h) => `<li class="dy-sc-hit" data-testid="dy-sc-hit">${rowLine(h, true)}</li>`).join('')}</ul>`
         : `<p class="dy-empty">${L('এই সময়ের আর্কাইভে কিছু নেই।', 'Nothing archived for this range.')}</p>`}
       <div class="dy-row"><button class="dy-btn" data-arch-close>${L('আর্কাইভ বন্ধ', 'Close archive')}</button>
@@ -334,7 +334,7 @@ function resultsHtml(): string {
   if (!r.hits.length) return notes + `<p class="dy-empty" data-testid="dy-sc-none">${adv.q.mine ? L('এই তালিকায় আপনার কোনো মামলা পাওয়া যায়নি।', 'None of your cases is in these lists.') : L('কিছু মেলেনি।', 'Nothing matched.')}</p>`;
   const hits = [...r.hits].sort((a, b) => a.date.localeCompare(b.date) || a.bench.name.localeCompare(b.bench.name) || a.row.sl - b.row.sl);
   return notes + countsHtml(hits, range) + `<ul class="dy-sc-list">${hits.slice(0, 300).map((h) => `<li class="dy-sc-hit" data-testid="dy-sc-hit">
-      ${h.mine ? `<b>${h.kase ? esc(h.kase.caseNo) : L('আপনার নামে', 'In your name')}</b>${h.sure ? '' : ` <span class="warn">${L('(শুধু নম্বর মিলেছে)', '(number only)')}</span>`} — ` : ''}${rowLine(h, range)}
+      ${h.mine ? `<b>${h.kase ? esc(h.kase.caseNo) : (h.row.advocates.find((a) => nameIn(adv.q.myName, a)) ? L(`আইনজীবী ${esc(adv.q.myName)}`, `Advocate ${esc(adv.q.myName)}`) : L('আইনজীবীর নামে', 'By advocate’s name'))}</b>${h.sure ? '' : ` <span class="warn">${L('(শুধু নম্বর মিলেছে)', '(number only)')}</span>`} — ` : ''}${rowLine(h, range)}
       <a class="dy-link" href="${h.source}" target="_blank" rel="noopener">${L('পুরো তালিকা', 'Whole list')} ↗</a></li>`).join('')}</ul>
     ${hits.length > 300 ? `<p class="dy-note">${L(`প্রথম ৩০০টা দেখানো হলো; গণনা সবগুলোর।`, 'The first 300 are shown; the counts are of all.')}</p>` : ''}`;
 }
@@ -347,8 +347,8 @@ function scSection(): string {
   return `<section class="dy-page dy-noprint dy-sc" data-testid="dy-sc">
     <h2 class="dy-h2" style="margin-top:0">${L('অ্যাডভান্সড সার্চ — সুপ্রীম কোর্টের কার্যতালিকা', 'Advanced search — Supreme Court cause lists')}</h2>
     <div class="dy-form dy-adv">
-      <label class="chk"><input type="checkbox" data-a="mine" ${q.mine ? 'checked' : ''} data-testid="dy-sc-mine" /> ${L(`আমার মামলা — ডায়েরির উচ্চ আদালতের ${N(ups.length)}টা মামলা আর তালিকায় আমার নাম`, `My cases — the diary’s ${ups.length} Supreme Court cases and my name in the lists`)}</label>
-      <label>${L('তালিকায় আমার নাম, ইংরেজিতে', 'My name as in the lists')}<input data-a="myName" value="${esc(q.myName || myName())}" placeholder="Mahbubur Rahman" data-testid="dy-sc-name" /></label>
+      <label class="chk"><input type="checkbox" data-a="mine" ${q.mine ? 'checked' : ''} data-testid="dy-sc-mine" /> <span data-mine-text>${mineText(ups.length, q.myName || myName())}</span></label>
+      <label>${L('আইনজীবীর নাম (কজ লিস্টে যেভাবে আছে)', 'Advocate’s name (as in the cause list)')}<input data-a="myName" value="${esc(q.myName || myName())}" placeholder="Mahbubur Rahman" data-testid="dy-sc-name" /></label>
       <div class="dy-two">
         <label>${L('যেদিন থেকে', 'From')}<input type="date" data-a="from" value="${q.from}" data-testid="dy-sc-from" /></label>
         <label>${L('যেদিন পর্যন্ত', 'To')}<input type="date" data-a="to" value="${q.to}" data-testid="dy-sc-to" /></label>
@@ -362,13 +362,13 @@ function scSection(): string {
           <option value="2" ${divSel === '2' ? 'selected' : ''}>${L('হাইকোর্ট বিভাগ', 'High Court Division')}</option>
           <option value="1" ${divSel === '1' ? 'selected' : ''}>${L('আপিল বিভাগ', 'Appellate Division')}</option></select>
       </div>
-      <details ${extra ? 'open' : ''} data-more><summary data-testid="dy-sc-more">${L('আরও শর্ত — পক্ষ, আইনজীবী, বিচারপতি, কোর্ট, মামলা নং, ফলাফল', 'More conditions — party, advocate, judge, court, case no., result')}</summary>
+      <details ${extra ? 'open' : ''} data-more><summary data-testid="dy-sc-more">${L('অ্যাডভান্সড সার্চ', 'Advanced search')} <button type="button" class="dy-i" data-i aria-expanded="false" aria-label="${L('বিস্তারিত', 'About')}" data-testid="dy-sc-i">i</button></summary>
         <div class="dy-two">${FIELDS.map(([k, bn, e, ph]) => `<label>${L(bn, e)}${k === 'party' ? `<span class="dy-inline"><input data-a="party" value="${esc(q.party)}" placeholder="${ph}" data-testid="dy-sc-party" />
           <select data-a="side" class="dy-sel" aria-label="${L('কোন পক্ষ', 'Which side')}">${([['any', L('যেকোনো পক্ষ', 'Either side')], ['first', L('প্রথম পক্ষ', 'First party')], ['second', L('দ্বিতীয় পক্ষ', 'Second party')]] as [string, string][]).map(([v, t]) =>
             `<option value="${v}" ${q.side === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span>`
           : `<input data-a="${k}" value="${esc(String(q[k]))}" placeholder="${ph}" data-testid="dy-sc-${k}" />`}</label>`).join('')}</div>
-        <p class="dy-note">${L('শর্তগুলো একসাথে মেলানো হয়। তালিকা ইংরেজিতে, তাই নাম ইংরেজিতে লিখুন; Rahman/Rahaman, Md./Mohammad, Hossain/Hossen — বানান যেভাবেই থাকুক মিলবে। শুধু বিচারপতি বা কোর্ট দিলে বেঞ্চের তালিকা দেখাবে (খুব দ্রুত)।', 'All conditions must hold. The lists are in English, so write names in English; Rahman/Rahaman, Md./Mohammad, Hossain/Hossen all match. A judge or court alone lists the benches (very quick).')}</p>
       </details>
+        <p class="dy-note dy-i-text" data-i-text hidden data-testid="dy-sc-i-text">${L('পক্ষ, আইনজীবী, বিচারপতি, কোর্ট, মামলা নং, জেলা, তালিকার শিরোনাম ও ফলাফল দিয়ে খোঁজা যায়। শর্তগুলো একসাথে মেলানো হয়। তালিকা ইংরেজিতে, তাই নাম ইংরেজিতে লিখুন; Rahman/Rahaman, Md./Mohammad, Hossain/Hossen — বানান যেভাবেই থাকুক মিলবে। শুধু বিচারপতি বা কোর্ট দিলে বেঞ্চের তালিকা দেখাবে (খুব দ্রুত)।', 'Search by party, advocate, judge, court, case no., district, list heading and result. All conditions must hold. The lists are in English, so write names in English; Rahman/Rahaman, Md./Mohammad, Hossain/Hossen all match. A judge or court alone lists the benches (very quick).')}</p>
     </div>
     <div class="dy-row" style="margin-top:8px">
       <button class="dy-btn main" data-sc-go data-testid="dy-sc-go" ${adv.busy ? 'disabled' : ''}>${adv.busy ? L('খোঁজা হচ্ছে…', 'Searching…') : L('খুঁজুন', 'Search')}</button>
@@ -376,7 +376,7 @@ function scSection(): string {
       <button class="dy-btn" data-sc-arch data-testid="dy-sc-archive" ${adv.busy ? 'disabled' : ''}>${L('আর্কাইভ', 'Archive')}</button>
       <span class="dy-note" data-sc-prog data-testid="dy-sc-prog">${adv.busy ? progText() : ''}</span>
     </div>
-    <p class="dy-note">${L('নাম বা মামলার নম্বর কোথাও পাঠানো হয় না: সার্ভার শুধু সুপ্রীম কোর্টের পাবলিক তালিকা এনে দেয়, মেলানো হয় এই ডিভাইসে। “আমার মামলা”-র ফল এই ডিভাইসের আর্কাইভে জমা থাকে।', 'No name or case number is sent anywhere: the server only brings the Supreme Court’s public lists; matching happens on this device. “My cases” results are kept in this device’s archive.')}</p>
+    <p class="dy-note">${L('নাম বা মামলার নম্বর কোথাও পাঠানো হয় না: সার্ভার শুধু সুপ্রীম কোর্টের পাবলিক তালিকা এনে দেয়, মেলানো হয় এই ডিভাইসে। “ডায়েরিভুক্ত মামলা”-র ফল এই ডিভাইসের আর্কাইভে জমা থাকে।', 'No name or case number is sent anywhere: the server only brings the Supreme Court’s public lists; matching happens on this device. “Diary cases” results are kept in this device’s archive.')}</p>
     ${adv.error ? `<p class="dy-note warn" data-testid="dy-sc-error">${esc(adv.error)}</p>` : ''}
     <div data-sc-out>${resultsHtml()}</div>
   </section>`;
@@ -394,9 +394,27 @@ function readAdv(): void {
   if (q.from > q.to) [q.from, q.to] = [q.to, q.from];
   adv.more = !!root.querySelector<HTMLDetailsElement>('.dy-sc details')?.open;
 }
+/** the "ডায়েরিভুক্ত মামলা" line, with the advocate's name as typed in the box */
+function mineText(n: number, name: string): string {
+  const nm = name.trim();
+  return nm
+    ? L(`ডায়েরিভুক্ত মামলা — উচ্চ আদালতে ${N(n)}টা; সাথে আইনজীবী হিসেবে “${esc(nm)}” নাম আছে এমন মামলা`, `Diary cases — ${n} in the Supreme Court; also cases with “${esc(nm)}” as advocate`)
+    : L(`ডায়েরিভুক্ত মামলা — উচ্চ আদালতে ${N(n)}টা`, `Diary cases — ${n} in the Supreme Court`);
+}
 function wireSc(): void {
   const sec = root.querySelector<HTMLElement>('.dy-sc');
   if (!sec) return;
+  const nameBox = sec.querySelector<HTMLInputElement>('[data-a=myName]')!;
+  nameBox.addEventListener('input', () => { sec.querySelector('[data-mine-text]')!.innerHTML = mineText(upperCases().length, nameBox.value); });
+  // the i button in the summary shows the help without opening or closing the options
+  const iBtn = sec.querySelector<HTMLButtonElement>('[data-i]')!;
+  iBtn.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const t = sec.querySelector<HTMLElement>('[data-i-text]')!;
+    t.hidden = !t.hidden;
+    iBtn.setAttribute('aria-expanded', String(!t.hidden));
+  };
   sec.querySelectorAll<HTMLButtonElement>('[data-range]').forEach((b) => (b.onclick = () => {
     readAdv();
     const n = +b.dataset.range!;
@@ -425,10 +443,10 @@ function wireSc(): void {
     q.cases = upperCases();
     const others = rowConditions({ ...q, mine: false }) || !!q.judge.trim() || !!q.court.trim();
     if (q.mine && !q.cases.length && !q.myName.trim()) {
-      if (!others) { adv.error = L('উচ্চ আদালতের কোনো মামলা নেই, নামও দেওয়া হয়নি। নাম দিন, অথবা “আরও শর্ত” থেকে কিছু দিয়ে খুঁজুন।', 'No Supreme Court cases and no name. Give your name, or a condition under “More conditions”.'); return redraw(); }
+      if (!others) { adv.error = L('উচ্চ আদালতের কোনো মামলা নেই, আইনজীবীর নামও দেওয়া হয়নি। নাম দিন, অথবা “অ্যাডভান্সড সার্চ” থেকে কিছু দিয়ে খুঁজুন।', 'No Supreme Court cases and no advocate’s name. Give the name, or a condition under “Advanced search”.'); return redraw(); }
       q.mine = false;
     }
-    if (!q.mine && !others) { adv.error = L('কী খুঁজবেন? “আমার মামলা” বেছে নিন, অথবা অন্তত একটা শর্ত দিন।', 'What to look for? Tick “My cases”, or give at least one condition.'); return redraw(); }
+    if (!q.mine && !others) { adv.error = L('কী খুঁজবেন? “ডায়েরিভুক্ত মামলা” বেছে নিন, অথবা অন্তত একটা শর্ত দিন।', 'What to look for? Tick “Diary cases”, or give at least one condition.'); return redraw(); }
     const days = searchDays(q.from, q.to);
     if (!days.length) { adv.error = L('এই সময়ে কোনো কর্মদিবস নেই (শুক্র-শনি)।', 'No working day in this range (Friday–Saturday).'); return redraw(); }
     if (searchDays(q.from, q.to, MAX_DAYS + 1).length > MAX_DAYS) q.to = days[days.length - 1];

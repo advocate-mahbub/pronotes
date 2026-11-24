@@ -108,3 +108,7 @@ table.dy-mini { width: 100%; border-collapse: collapse; margin-top: 4px; }
   .dy-table td, .dy-table th { padding: 3px 4px; line-height: 1.3; }
   .dy-part { color: #000; }
 }
+/* the i button: help text behind it, not on the screen */
+.dy-i { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid currentColor; border-radius: 50%; background: none; color: var(--muted); font: italic 600 13px/1 Georgia, serif; cursor: pointer; vertical-align: middle; }
+.dy-i[aria-expanded="true"] { color: var(--accent); }
+.dy-i-text { margin: 6px 0 0; }

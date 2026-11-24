@@ -108,6 +108,7 @@ test('case diary: High Court case — links, bar search, and found in the cause 
   await expect(page.getByTestId('dy-sc-hit')).toHaveCount(2);
   await expect(page.getByTestId('dy-sc-hit').first()).toContainText('Annex Building Court No. 18');
   await expect(page.getByTestId('dy-sc-hit').first()).toContainText('Order on 25.11.2026.');
+  await expect(page.getByTestId('dy-sc-hit').nth(1)).toContainText('আইনজীবী Mahbubur Rahman');
   // the case number was never sent: only the day and the bench
   expect(asked.every((a) => !a.includes('4292'))).toBe(true);
   // the case page: Supreme Court links and the Supreme Court Bar
@@ -153,6 +154,7 @@ test('case diary: advanced search — my cases over 30 days with counts, the arc
   await expect(page.getByRole('heading', { name: /অ্যাডভান্সড সার্চ/ })).toBeVisible();
   await expect(page.locator('[data-print]')).toHaveText('প্রিন্ট');
   await page.getByTestId('dy-sc-name').fill('Mahbubur Rahman');
+  await expect(page.locator('.dy-sc label.chk')).toContainText('ডায়েরিভুক্ত মামলা — উচ্চ আদালতে ০টা; সাথে আইনজীবী হিসেবে “Mahbubur Rahman” নাম আছে এমন মামলা');
   await page.getByTestId('dy-sc-30').click();
   await expect(page.getByTestId('dy-sc-from')).toHaveValue('2026-10-25');
   await page.getByTestId('dy-sc-go').click();
@@ -163,6 +165,12 @@ test('case diary: advanced search — my cases over 30 days with counts, the arc
   await expect(page.getByTestId('dy-sc-hit')).toHaveCount(23);
   expect(asked.some((a) => /Mahbub|Rahman/i.test(a))).toBe(false); // the name never leaves the device
   // narrow by result
+  // the i button shows the help without opening the options; the summary opens them
+  await expect(page.getByTestId('dy-sc-i-text')).toBeHidden();
+  await page.getByTestId('dy-sc-i').click();
+  await expect(page.getByTestId('dy-sc-i-text')).toContainText('শর্তগুলো একসাথে মেলানো হয়');
+  await expect(page.getByTestId('dy-sc-party')).toBeHidden();
+  await expect(page.getByTestId('dy-sc-more')).toContainText('অ্যাডভান্সড সার্চ');
   await page.getByTestId('dy-sc-more').click();
   await page.getByTestId('dy-sc-result').fill('rule');
   await page.getByTestId('dy-sc-go').click();
@@ -171,7 +179,7 @@ test('case diary: advanced search — my cases over 30 days with counts, the arc
   await expect(page.getByTestId('dy-sc-hit')).toContainText('Rule issued');
   // the archive keeps what was found for my cases
   await page.getByTestId('dy-sc-archive').click();
-  await expect(page.getByTestId('dy-sc-archive-view')).toContainText('২৩ দিন আপনার মামলার জন্য খোঁজা হয়েছে');
+  await expect(page.getByTestId('dy-sc-archive-view')).toContainText('২৩ দিন ডায়েরিভুক্ত মামলার জন্য খোঁজা হয়েছে');
   await expect(page.getByTestId('dy-sc-archive-view').getByTestId('dy-sc-hit')).toHaveCount(23);
   // a judge alone: the bench list only, no cause lists read
   await page.getByTestId('dy-sc-mine').uncheck();
