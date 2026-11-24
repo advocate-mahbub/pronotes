@@ -14,6 +14,8 @@ import catsData from './laws-cats.json';
 import aliasData from './laws-aliases.json';
 import repealData from './laws-repeal.json';
 import { nowInForce, type Repeal } from './repeal';
+import changesData from './laws-changes.json';
+import { daysBefore, since, touching, type Change } from './changes.js';
 import { sound } from './search';
 
 export interface Law { id: number; t: string; n: string; y: string; r: boolean; k: 'l' | 'a' | 'b' }
@@ -21,10 +23,16 @@ interface Cat { s: string[]; b: string; p?: number }
 interface Named { id: string; bn: string; en: string }
 const LAWS = (data as { laws: Law[]; fetched: string; source: string }).laws;
 const CATS = catsData as { subjects: Named[]; branches: Named[]; cats: Record<string, Cat>; parent: Record<string, number> };
-const catOf = (l: Law): Cat | undefined => CATS.cats[String(l.id)] ?? CATS.cats[String(CATS.parent[String(l.id)] ?? '')];
+/** what changed, week by week (decisions.md 131); a new amendment knows its main law from its name */
+/** on localhost only, tests may add changes (localStorage pn-laws-changes), as the diary does for its Worker */
+const TEST_CHANGES = (() => { try { return location.hostname === 'localhost' ? JSON.parse(localStorage.getItem('pn-laws-changes') ?? '[]') as Change[] : []; } catch { return []; } })();
+const CHANGES = [...(changesData as { changes: Change[] }).changes, ...TEST_CHANGES];
+const NEW_PARENT = new Map(CHANGES.filter((x) => x.c === 'new' && x.of).map((x) => [x.id, x.of!]));
+const parentOf = (id: number) => CATS.parent[String(id)] ?? NEW_PARENT.get(id);
+const catOf = (l: Law): Cat | undefined => CATS.cats[String(l.id)] ?? CATS.cats[String(parentOf(l.id) ?? '')];
 /** a main law's amendments, newest first */
 const AMENDS = new Map<number, Law[]>();
-for (const l of LAWS) { const p = CATS.parent[String(l.id)]; if (p) AMENDS.set(p, [...(AMENDS.get(p) ?? []), l]); }
+for (const l of LAWS) { const p = parentOf(l.id); if (p) AMENDS.set(p, [...(AMENDS.get(p) ?? []), l]); }
 const en = currentLang() === 'en';
 const L = (bn: string, e: string) => (en ? e : bn);
 const BN = '০১২৩৪৫৬৭৮৯';
@@ -88,9 +96,16 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const KIND = { l: '', a: L('সংশোধনী', 'Amendment'), b: L('বাজেট', 'Budget') };
 const noText = (l: Law) => (en ? `No. ${toLatin(l.n)} of ${toLatin(l.y)}` : `${N(toLatin(l.y))} সনের ${N(l.n)} নং`);
 const link = (l: Law) => `https://bdlaws.minlaw.gov.bd/act-${l.id}.html`;
+const pad = (n: number) => String(n).padStart(2, '0');
+const TODAY = (() => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
+const RECENT = since(CHANGES, daysBefore(TODAY, 30));
+const NEW_IDS = new Set(RECENT.filter((x) => x.c === 'new').map((x) => x.id));
+const dateText = (d: string) => N(d.split('-').reverse().join('-'));
 
 root.innerHTML = `
   <p class="lead">${L(`বাংলাদেশের ${N(LAWS.length)}টা আইন, অধ্যাদেশ ও রেগুলেশন — বলবৎ না রহিত, কোন শাখা ও বিষয়ের। নামের যেকোনো অংশ বা সন লিখে খুঁজুন।`, `${LAWS.length} laws, ordinances and regulations of Bangladesh — in force or repealed, by branch and subject. Search by any part of the name or the year.`)}</p>
+  <div data-testid="lb-alert-box"></div>
+  <details class="lb-recent" data-testid="lb-recent" ${RECENT.length ? '' : 'hidden'}></details>
   <input class="lb-search" type="search" data-testid="lb-search" placeholder="${L('যেমন: পারিবারিক আদালত, Penal Code, ২০২৩', 'e.g. Family Courts, Penal Code, 2023')}" aria-label="${L('আইন খুঁজুন', 'Search laws')}" />
   <div class="lb-filters">
     <span class="seg" role="radiogroup" data-testid="lb-view">${[['practice', L('প্র্যাকটিসের আইন', 'Practice laws')], ['all', L('সব বলবৎ আইন', 'All in force')], ['repealed', L('রহিত আইন', 'Repealed')], ['mine', L('আমার আইন ☆', 'My laws ☆')]].map(([v, t]) => `<label><input type="radio" name="vw" value="${v}" ${v === state.view ? 'checked' : ''}/>${t}</label>`).join('')}</span>
@@ -154,6 +169,7 @@ function item(l: Law): string {
         <button type="button" class="lb-star" data-star="${l.id}" aria-pressed="${stars.has(l.id)}" aria-label="${L('আমার আইনে রাখুন', 'Keep in my laws')}" data-testid="lb-star">${stars.has(l.id) ? '★' : '☆'}</button>
       </div>
       <div class="lb-meta"><span>${esc(noText(l))}</span>
+        ${NEW_IDS.has(l.id) ? `<span class="lb-chip new" data-testid="lb-new">${L('নতুন', 'New')}</span>` : ''}
         <span class="lb-chip ${l.r ? 'off' : 'on'}">${l.r ? L('রহিত', 'Repealed') : L('বলবৎ', 'In force')}</span>
         ${tags.map((t) => `<span class="lb-chip">${esc(t)}</span>`).join('')}
         ${c || l.r || l.k === 'b' ? '' : `<span class="lb-chip">${L('শ্রেণি বাকি', 'Not yet sorted')}</span>`}</div>
@@ -208,3 +224,50 @@ sortSel.onchange = () => { state.sort = sortSel.value as Sort; state.shown = 60;
 root.querySelectorAll<HTMLInputElement>('input[name=vw]').forEach((r) => r.addEventListener('change', () => { state.view = r.value as View; state.shown = 60; draw(); }));
 root.querySelectorAll<HTMLInputElement>('input[name=kd]').forEach((r) => r.addEventListener('change', () => { state.kind = r.value as Kind; state.shown = 60; draw(); }));
 draw();
+
+// ── সাম্প্রতিক পরিবর্তন and the notice of changes since the last visit (decisions.md 131) ──────────────────────
+/** one change in words: what happened, the law (linked), and for an amendment the law it amends */
+function changeLine(x: Change): string {
+  const l = BYID.get(x.id);
+  const of = x.of ? BYID.get(x.of) : undefined;
+  const by = x.c === 'repealed' ? (REPEAL[String(x.id)]?.by ? BYID.get(REPEAL[String(x.id)].by!) : undefined) : undefined;
+  const what = x.c === 'new' ? (l?.k === 'a' ? L('নতুন সংশোধনী', 'New amendment') : L('নতুন আইন', 'New law'))
+    : x.c === 'repealed' ? L('রহিত', 'Repealed') : x.c === 'renamed' ? L('নাম বদল', 'Renamed') : L('সূচি থেকে বাদ', 'Left the index');
+  const title = l ? `<a href="${link(l)}" target="_blank" rel="noopener">${esc(l.t)}</a>` : esc(x.was ?? '');
+  return `<span class="lb-date">${dateText(x.d)}</span> <b class="lb-what ${x.c}">${what}</b> ${title}`
+    + (of ? ` — ${en ? 'amends' : ''} <a href="${link(of)}" target="_blank" rel="noopener">${esc(of.t)}</a>${en ? '' : '-এর সংশোধন'}` : '')
+    + (by ? ` — ${L('রহিত করেছে', 'by')} <a href="${link(by)}" target="_blank" rel="noopener">${esc(by.t)}</a>` : '')
+    + (x.c === 'renamed' && x.was ? ` <span class="lb-was">(${L('আগের নাম', 'was')}: ${esc(x.was)})</span>` : '');
+}
+function drawRecent(open = false): void {
+  const box = root.querySelector<HTMLDetailsElement>('.lb-recent')!;
+  if (!RECENT.length) return;
+  const n = (c: Change['c'], amend?: boolean) => RECENT.filter((x) => x.c === c && (amend === undefined || (BYID.get(x.id)?.k === 'a') === amend)).length;
+  const parts = [[n('new', false), L('নতুন আইন', 'new')], [n('new', true), L('সংশোধনী', 'amendments')], [n('repealed'), L('রহিত', 'repealed')], [n('renamed') + n('gone'), L('অন্যান্য', 'other')]]
+    .filter(([k]) => +k > 0).map(([k, t]) => `${N(k)} ${t}`).join(' · ');
+  box.innerHTML = `<summary data-testid="lb-recent-sum">${L('সাম্প্রতিক পরিবর্তন — গত ৩০ দিন', 'Recent changes — last 30 days')}: ${parts}</summary>
+    <ul>${RECENT.map((x) => `<li data-testid="lb-recent-item">${changeLine(x)}</li>`).join('')}</ul>`;
+  if (open) box.open = true;
+}
+const SEEN = 'pn-laws-seen';
+function drawAlert(): void {
+  const box = root.querySelector<HTMLDivElement>('[data-testid=lb-alert-box]')!;
+  const last = CHANGES.reduce((m, x) => (x.d > m ? x.d : m), '');
+  let seen: string | null = null;
+  try { seen = localStorage.getItem(SEEN); } catch { /* storage off */ }
+  // the first visit starts the count: nothing is "new since last time" yet
+  if (seen === null) { try { localStorage.setItem(SEEN, last || TODAY); } catch { /* storage off */ } box.innerHTML = ''; return; }
+  const unseen = CHANGES.filter((x) => x.d > seen!);
+  if (!unseen.length) { box.innerHTML = ''; return; }
+  const mine = touching(unseen, stars);
+  box.innerHTML = `<div class="lb-alert" role="status" data-testid="lb-alert">
+    <b>🔔 ${L(`শেষবার দেখার পর আইনের বইয়ে ${N(unseen.length)}টা পরিবর্তন এসেছে`, `${unseen.length} changes in the law book since your last visit`)}</b>
+    ${mine.length ? `<div class="lb-alert-mine" data-testid="lb-alert-mine">☆ ${L('আপনার রাখা আইনে', 'In your laws')}:<ul>${mine.map((x) => `<li>${changeLine(x)}</li>`).join('')}</ul></div>` : ''}
+    <div class="lb-alert-acts"><button type="button" class="lb-chip-btn" data-alert-show data-testid="lb-alert-show">${L('দেখুন', 'Show')}</button>
+      <button type="button" class="lb-chip-btn" data-alert-ok data-testid="lb-alert-ok">${L('ঠিক আছে', 'OK')}</button></div></div>`;
+  const done = () => { try { localStorage.setItem(SEEN, last); } catch { /* storage off */ } box.innerHTML = ''; };
+  box.querySelector<HTMLButtonElement>('[data-alert-show]')!.onclick = () => { done(); drawRecent(true); root.querySelector('.lb-recent')?.scrollIntoView({ block: 'start' }); };
+  box.querySelector<HTMLButtonElement>('[data-alert-ok]')!.onclick = done;
+}
+drawRecent();
+drawAlert();

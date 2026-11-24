@@ -28,11 +28,15 @@ jobs:
           branch: law-book-update
           commit-message: 'Law book: changes from bdlaws'
           title: 'Law book: changes from bdlaws'
+          # the owner is asked to review, so GitHub tells them (mail, and the GitHub app on the phone) — decisions.md 131
+          reviewers: advocate-mahbub
+          assignees: advocate-mahbub
           body: |
             ${{ steps.check.outputs.summary }}
 
-            Before merging: open two or three of the links above and check the name and status on bdlaws. After merging, the apps site updates within about half an hour.
+            New changes from bdlaws are waiting for your check. Before merging: open two or three of the links above and check the name and status on bdlaws. After merging, the apps site updates within about half an hour.
           add-paths: |
             apps-site/laws/laws-data.json
             apps-site/laws/laws-repeal.json
+            apps-site/laws/laws-changes.json
             apps-site/diary/court-calendar.json

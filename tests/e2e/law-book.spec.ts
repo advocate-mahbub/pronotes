@@ -73,3 +73,33 @@ test('law book: spelling-forgiving search, other names, nothing-here help, sorti
   await expect(page.getByTestId('lb-sort')).toHaveValue('old');
   await expect(page.getByTestId('lb-item').first()).toContainText('17');
 });
+
+// decisions.md 131: recent changes, the "new" chip, the notice since the last visit with the starred laws first
+test('law book: recent changes, new chip, and a notice of changes since the last visit', async ({ page }) => {
+  const d = new Date();
+  const day = (n: number) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  await page.goto(APPS + '/laws/');
+  // first visit: nothing is "since last time" yet
+  await expect(page.getByTestId('lb-alert')).toHaveCount(0);
+  await page.evaluate(([a, b]) => {
+    localStorage.setItem('pn-laws-seen', a);
+    localStorage.setItem('pn-laws-stars', JSON.stringify([1005]));
+    // 1633: ভোটার তালিকা (সংশোধন) আইন, ২০২৬ as a new amendment of 1005; 886 as repealed
+    localStorage.setItem('pn-laws-changes', JSON.stringify([{ d: b, id: 1633, c: 'new', of: 1005 }, { d: b, id: 886, c: 'repealed' }]));
+  }, [day(10), day(2)]);
+  await page.reload();
+  await expect(page.getByTestId('lb-alert')).toContainText('২টা পরিবর্তন');
+  await expect(page.getByTestId('lb-alert-mine')).toContainText('ভোটার তালিকা আইন, ২০০৯');
+  await expect(page.getByTestId('lb-recent-sum')).toContainText('১ সংশোধনী');
+  await page.getByTestId('lb-alert-show').click();
+  await expect(page.getByTestId('lb-alert')).toHaveCount(0);
+  await expect(page.getByTestId('lb-recent-item')).toHaveCount(2);
+  await expect(page.getByTestId('lb-recent-item').first()).toContainText('নতুন সংশোধনী');
+  // seen: no notice next time
+  await page.reload();
+  await expect(page.getByTestId('lb-alert')).toHaveCount(0);
+  // the "new" chip on the law
+  await page.goto(APPS + '/laws/?view=all&q=' + encodeURIComponent('ভোটার তালিকা সংশোধন ২০২৬'));
+  await page.getByTestId('lb-all-filters').getByText('সব ধরন').click();
+  await expect(page.getByTestId('lb-item').filter({ hasText: 'ভোটার তালিকা (সংশোধন) আইন, ২০২৬' }).getByTestId('lb-new')).toBeVisible();
+});
