@@ -6,6 +6,7 @@
 // For a newly repealed law it also reads the repeal line on the law's own bdlaws page and finds the repealing law
 // (apps-site/laws/laws-repeal.json, decisions.md 125).
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { daysBefore, entries } from '../apps-site/laws/changes.js';
 
 const URL_INDEX = 'https://bdlaws.minlaw.gov.bd/laws-of-bangladesh-chronological-index.html';
 const res = await fetch(URL_INDEX);
@@ -81,9 +82,21 @@ for (const l of rows.filter((r) => r.r && !rep.repealed[r.id])) {
 }
 if (repChanged) writeFileSync(REP, JSON.stringify(rep) + '\n');
 
+// ── what changed this week, with the day, for the page's "সাম্প্রতিক পরিবর্তন" (decisions.md 131) ──
+const CH = new URL('../apps-site/laws/laws-changes.json', import.meta.url);
+const log = existsSync(CH) ? JSON.parse(readFileSync(CH, 'utf8')) : { note: '', changes: [] };
+const today = new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
+const fresh = before.length ? entries(today, { added, repealed, renamed, gone }, rows, was) : [];
+if (fresh.length) {
+  const keep = log.changes.filter((x) => x.d >= daysBefore(today, 365) && !fresh.some((f) => f.id === x.id && f.c === x.c && f.d === x.d));
+  writeFileSync(CH, JSON.stringify({ ...log, changes: [...keep, ...fresh] }) + '\n');
+}
+const amendLines = fresh.filter((x) => x.of).map((x) => `- ${rows.find((r) => r.id === x.id)?.t} → amends ${rows.find((r) => r.id === x.of)?.t}`);
+
 const summary = changed || repChanged
   ? [part('New', added), part('Now repealed', repealed), part('Name changed', renamed), part('No longer in the index', gone),
-    repLines.length ? `### Repealed by (${repLines.length})\n${repLines.slice(0, 50).join('\n')}\n` : ''].join('\n') || 'Other small changes (number, year or kind).'
+    repLines.length ? `### Repealed by (${repLines.length})\n${repLines.slice(0, 50).join('\n')}\n` : '',
+    amendLines.length ? `### Amends (${amendLines.length})\n${amendLines.slice(0, 50).join('\n')}\n` : ''].join('\n') || 'Other small changes (number, year or kind).'
   : 'No change.';
 if (changed) writeFileSync(OUT, JSON.stringify({ source: URL_INDEX, fetched: new Date().toISOString().slice(0, 10), laws: rows }) + '\n');
 console.log(rows.length, 'laws,', rows.filter((r) => r.r).length, 'repealed;', changed || repChanged ? 'changed' : 'no change');
