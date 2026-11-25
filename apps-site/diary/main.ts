@@ -7,8 +7,9 @@
  */
 import { currentLang, langButton } from '../law/lang';
 import { applySize, sizeButtons } from '../law/size';
-import { addDays, heads, short, today } from './dates';
-import { deadline, type Forum } from './deadline';
+import { addDays, bnNum, heads, short, today } from './dates';
+import { closedOn, deadline, type Forum } from './deadline';
+import { ORDER_KINDS, endOf, mergeTasks, monthMarks, monthWeeks, nextMonth, runningOut, todosFor, warnLevel, type Order, type OrderKind, type Todo } from './tasks';
 import { upperLinks, barSearch } from './links';
 import { COURT_API, MAX_DAYS, counts, emptyQuery, nameIn, rowConditions, run as runSearch, searchDays, type Hit, type Progress, type Query, type Result } from './causelist';
 import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName, typesFor, type MyCourt } from './courts';
@@ -25,7 +26,9 @@ const N = (n: number) => (en ? String(n) : String(n).replace(/\d/g, (d) => '০�
 const params = new URLSearchParams(location.search);
 const st = {
   cases: [] as Case[], hearings: [] as Hearing[],
-  view: (['cases', 'count'].includes(params.get('view') ?? '') ? params.get('view') : 'day') as 'day' | 'cases' | 'case' | 'count',
+  view: (['cases', 'count', 'month'].includes(params.get('view') ?? '') ? params.get('view') : 'day') as View,
+  /** orders in force and to-dos (decisions.md 132); the month the calendar shows */
+  orders: [] as Order[], todos: [] as Todo[], month: '',
   day: /^\d{4}-\d\d-\d\d$/.test(params.get('day') ?? '') ? params.get('day')! : today(),
   caseId: '', q: '',
   /** the cases page's filters (decisions.md 128): a status, or the coming week, or next date not written; a kind */
@@ -33,6 +36,7 @@ const st = {
   /** the lawyer's own courts (decisions.md 129), and the cases page's tier filter */
   courts: loadMyCourts(), fTier: '' as '' | 'lower' | 'upper', addCourt: false,
 };
+type View = 'day' | 'month' | 'cases' | 'case' | 'count';
 const isUpper = (c: Case) => levelOf(c) !== 'lower';
 const root = document.getElementById('dy')!;
 const bar = document.getElementById('dy-bar')!;
@@ -40,14 +44,14 @@ const dlg = document.getElementById('dy-dlg') as HTMLDialogElement;
 const caseOf = (id: string) => st.cases.find((c) => c.id === id);
 
 function drawBar(): void {
-  const tab = (id: 'day' | 'cases' | 'count', bn: string, e: string) =>
+  const tab = (id: 'day' | 'month' | 'cases' | 'count', bn: string, e: string) =>
     `<button class="dy-tab" data-tab="${id}" data-testid="dy-tab-${id}" ${st.view === id || (id === 'cases' && st.view === 'case') ? 'aria-current="page"' : ''}>${L(bn, e)}</button>`;
-  bar.innerHTML = tab('day', 'ডায়েরি', 'Diary') + tab('cases', 'মামলা', 'Cases') + tab('count', 'সময় গণনা', 'Time limits');
+  bar.innerHTML = tab('day', 'ডায়েরি', 'Diary') + tab('month', 'ক্যালেন্ডার', 'Calendar') + tab('cases', 'মামলা', 'Cases') + tab('count', 'সময় গণনা', 'Time limits');
   const tools = document.createElement('span');
   tools.className = 'law-tools';
   tools.append(sizeButtons(), langButton());
   bar.append(tools);
-  bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { st.view = b.dataset.tab as 'day' | 'cases' | 'count'; draw(); }));
+  bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { st.view = b.dataset.tab as View; draw(); }));
 }
 
 function draw(): void {
@@ -56,6 +60,7 @@ function draw(): void {
   if (st.view === 'day') drawDay();
   else if (st.view === 'case') drawCase();
   else if (st.view === 'count') drawCount();
+  else if (st.view === 'month') drawMonth();
   else drawCases();
 }
 
@@ -103,6 +108,7 @@ function drawDay(): void {
           : table(rows);
       })()}
     </section>
+    ${tasksSection(st.day)}
     ${late.length ? `<h2 class="dy-h2 dy-noprint">${L('পরের তারিখ বসানো বাকি', 'Next date not written yet')} (${N(late.length)})</h2>
       <table class="dy-table dy-noprint" data-testid="dy-late"><tbody>${late.map(tr).join('')}</tbody></table>` : ''}
     ${soon.length ? `<h2 class="dy-h2 dy-noprint">${L('সামনের তারিখগুলো', 'Coming days')}</h2>
@@ -116,6 +122,7 @@ function drawDay(): void {
   root.querySelector<HTMLButtonElement>('[data-new]')!.onclick = () => caseForm();
   root.querySelector<HTMLButtonElement>('[data-print]')!.onclick = () => window.print();
   root.querySelectorAll<HTMLTableRowElement>('tr[data-open]').forEach((r) => (r.onclick = () => hearingForm(r.dataset.open!)));
+  wireTasks();
 }
 
 // ── the cases ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -259,11 +266,13 @@ function drawCase(): void {
       <ul class="dy-tl">${list.map((h) => `<li class="${h.date < t ? 'past' : h.date === t ? 'now' : ''}" data-testid="dy-tl-item">
         <b>${short(h.date, en)}</b>${h.date >= t ? ` <span class="dy-note">(${until(h.date)})</span>` : ''} — ${esc(h.purpose)}${h.result ? ` <span class="res">✓ ${esc(h.result)}</span>` : ''}
         <button class="dy-btn" data-h="${h.id}">${L('খুলুন', 'Open')}</button></li>`).join('') || `<li class="dy-empty">${L('কোনো তারিখ নেই', 'No dates')}</li>`}</ul>
+      ${caseTasks(c)}
     </section>`;
   root.querySelector<HTMLButtonElement>('[data-back]')!.onclick = () => { st.view = 'cases'; draw(); };
   root.querySelector<HTMLButtonElement>('[data-edit]')!.onclick = () => caseForm(c);
   root.querySelector<HTMLButtonElement>('[data-add]')!.onclick = () => dateForm(c);
   root.querySelectorAll<HTMLButtonElement>('[data-h]').forEach((b) => (b.onclick = () => hearingForm(b.dataset.h!)));
+  wireTasks(c.id);
 }
 
 // ── অ্যাডভান্সড সার্চ in the Supreme Court's cause lists (decisions.md 127, 128) ─────────────────────────────────
@@ -590,6 +599,8 @@ function caseForm(c?: Case): void {
     twoStep(d, async () => {
     await db.deleteCase(c!.id);
     st.cases = st.cases.filter((x) => x.id !== c!.id);
+    st.orders = st.orders.filter((x) => x.caseId !== c!.id);
+    st.todos = st.todos.filter((x) => x.caseId !== c!.id);
     st.hearings = st.hearings.filter((h) => h.caseId !== c!.id);
     st.view = 'cases';
     });
@@ -629,9 +640,142 @@ function hearingForm(id: string): void {
   (d) => twoStep(d, async () => { await db.deleteHearing(h.id); st.hearings = st.hearings.filter((x) => x.id !== h.id); }));
 }
 
+// ── orders in force, to-dos and the month (decisions.md 132) ────────────────────────────────────────────────────
+const kindName = (k: OrderKind) => { const x = ORDER_KINDS.find(([v]) => v === k)!; return L(x[1], x[2]); };
+const leftText = (left: number) => left < 0 ? L(`মেয়াদ শেষ হয়েছে ${N(-left)} দিন আগে`, `ran out ${-left} days ago`)
+  : left === 0 ? L('আজ মেয়াদ শেষ', 'runs out today') : L(`${N(left)} দিন বাকি`, `${left} days left`);
+const orderLine = (o: Order, withCase: boolean) => {
+  const c = caseOf(o.caseId);
+  const left = o.until ? daysTo(o.until, today()) : null;
+  const lv = left === null || o.ended ? null : warnLevel(left);
+  return `<li class="dy-task ${lv ?? ''} ${o.ended ? 'done' : ''}" data-testid="dy-order">
+    <b>${kindName(o.kind)}</b>${withCase && c ? ` — <a href="#" class="dy-link" data-case-link="${c.id}">${esc(c.caseNo)}</a>` : ''}
+    <div class="dy-note">${L('আদেশ', 'Passed')} ${short(o.date, en)}${o.until ? ` · ${L('মেয়াদ', 'until')} ${short(o.until, en)}` : ` · ${L('মেয়াদ লেখা নেই', 'no end written')}`}${o.ended ? ` · ${L('শেষ', 'ended')}` : left !== null ? ` · <span class="dy-left" data-testid="dy-order-left">${leftText(left)}</span>` : ''}${o.note ? ` · ${esc(o.note)}` : ''}</div>
+    <button class="dy-btn" data-order="${o.id}">${L('খুলুন', 'Open')}</button></li>`;
+};
+const todoLine = (t: Todo, withCase: boolean) => {
+  const c = t.caseId ? caseOf(t.caseId) : undefined;
+  const over = t.due && !t.done && t.due < today();
+  return `<li class="dy-task ${t.done ? 'done' : ''} ${over ? 'passed' : ''}" data-testid="dy-todo">
+    <label class="chk"><input type="checkbox" data-todo-done="${t.id}" ${t.done ? 'checked' : ''} aria-label="${L('হয়ে গেছে', 'Done')}" /> <span>${esc(t.text)}</span></label>
+    <div class="dy-note">${t.due ? `${over ? L('তারিখ পেরিয়েছে', 'overdue') + ' · ' : ''}${short(t.due, en)}` : L('তারিখ নেই', 'no date')}${withCase && c ? ` · <a href="#" class="dy-link" data-case-link="${c.id}">${esc(c.caseNo)}</a>` : ''}</div>
+    <button class="dy-btn" data-todo="${t.id}">${L('খুলুন', 'Open')}</button></li>`;
+};
+/** the day page's watch: orders running out (14 days, and passed ones not ended) and the to-dos due by this day */
+function tasksSection(day: string): string {
+  const watch = runningOut(day, st.orders);
+  const todos = todosFor(day, st.todos);
+  return `<section class="dy-noprint dy-tasks" data-testid="dy-tasks">
+    <div class="dy-row"><h2 class="dy-h2" style="margin:0;flex:1">${L('মেয়াদ শেষ হচ্ছে', 'Orders running out')}${watch.length ? ` (${N(watch.length)})` : ''}</h2></div>
+    ${watch.length ? `<ul class="dy-tasklist" data-testid="dy-running-out">${watch.map((w) => orderLine(w.order, true)).join('')}</ul>`
+      : `<p class="dy-note">${L('আগামী ১৪ দিনে কোনো আদেশের মেয়াদ শেষ হচ্ছে না।', 'No order runs out in the next 14 days.')}</p>`}
+    <div class="dy-row"><h2 class="dy-h2" style="margin:0;flex:1">${L('কাজ', 'To-do')}${todos.length ? ` (${N(todos.length)})` : ''}</h2>
+      <button class="dy-btn" data-new-todo data-testid="dy-new-todo">＋ ${L('কাজ', 'To-do')}</button></div>
+    ${todos.length ? `<ul class="dy-tasklist">${todos.map((t) => todoLine(t, true)).join('')}</ul>` : `<p class="dy-note">${L('কোনো কাজ বাকি নেই।', 'Nothing to do.')}</p>`}
+  </section>`;
+}
+/** a case's orders and to-dos, on its page */
+function caseTasks(c: Case): string {
+  const orders = st.orders.filter((o) => o.caseId === c.id).sort((a, b) => Number(!!a.ended) - Number(!!b.ended) || (a.until ?? '9').localeCompare(b.until ?? '9'));
+  const todos = st.todos.filter((t) => t.caseId === c.id).sort((a, b) => Number(!!a.done) - Number(!!b.done) || (a.due ?? '9').localeCompare(b.due ?? '9'));
+  return `<div class="dy-row" style="margin-top:12px"><h3 class="dy-h2" style="margin:0;flex:1">${L('আদেশ (জামিন, স্থগিতাদেশ …)', 'Orders (bail, stay …)')}</h3>
+      <button class="dy-btn" data-new-order data-testid="dy-new-order">＋ ${L('আদেশ', 'Order')}</button></div>
+    ${orders.length ? `<ul class="dy-tasklist">${orders.map((o) => orderLine(o, false)).join('')}</ul>` : `<p class="dy-note">${L('কোনো চলমান আদেশ লেখা নেই।', 'No order written.')}</p>`}
+    <div class="dy-row"><h3 class="dy-h2" style="margin:0;flex:1">${L('কাজ', 'To-do')}</h3>
+      <button class="dy-btn" data-new-todo data-testid="dy-new-todo">＋ ${L('কাজ', 'To-do')}</button></div>
+    ${todos.length ? `<ul class="dy-tasklist">${todos.map((t) => todoLine(t, false)).join('')}</ul>` : `<p class="dy-note">${L('এই মামলায় কোনো কাজ নেই।', 'Nothing to do on this case.')}</p>`}`;
+}
+function wireTasks(caseId?: string): void {
+  root.querySelectorAll<HTMLButtonElement>('[data-new-order]').forEach((b) => (b.onclick = () => orderForm(caseId!)));
+  root.querySelectorAll<HTMLButtonElement>('[data-new-todo]').forEach((b) => (b.onclick = () => todoForm(undefined, caseId)));
+  root.querySelectorAll<HTMLButtonElement>('[data-order]').forEach((b) => (b.onclick = () => { const o = st.orders.find((x) => x.id === b.dataset.order); if (o) orderForm(o.caseId, o); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-todo]').forEach((b) => (b.onclick = () => todoForm(st.todos.find((x) => x.id === b.dataset.todo))));
+  root.querySelectorAll<HTMLAnchorElement>('[data-case-link]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); st.caseId = a.dataset.caseLink!; st.view = 'case'; draw(); }));
+  root.querySelectorAll<HTMLInputElement>('[data-todo-done]').forEach((x) => (x.onchange = async () => {
+    const t = st.todos.find((y) => y.id === x.dataset.todoDone);
+    if (!t) return;
+    const v = { ...t, done: x.checked, updated: Date.now() };
+    await db.putTodo(v);
+    st.todos = st.todos.map((y) => (y.id === v.id ? v : y));
+    draw();
+  }));
+}
+function orderForm(caseId: string, o?: Order): void {
+  const c = caseOf(caseId);
+  if (!c) return;
+  open(`<h2>${o ? L('আদেশ', 'Order') : L('নতুন আদেশ', 'New order')} — ${esc(c.caseNo)}</h2>
+    <label>${L('আদেশের ধরন', 'Kind of order')}<select name="kind" data-testid="dy-o-kind">${ORDER_KINDS.map(([v, bn, e]) => `<option value="${v}" ${o?.kind === v ? 'selected' : ''}>${L(bn, e)}</option>`).join('')}</select></label>
+    ${field('date', L('আদেশের তারিখ', 'Date passed'), o?.date ?? today(), 'type="date" required data-testid="dy-o-date"')}
+    <div class="dy-two">
+      <label>${L('মেয়াদ', 'For')}<span class="dy-inline"><input name="span" type="number" min="1" max="999" data-testid="dy-o-span" placeholder="${L('যেমন ৬', 'e.g. 6')}" />
+        <select name="unit" class="dy-sel" data-testid="dy-o-unit"><option value="m">${L('মাস', 'months')}</option><option value="w">${L('সপ্তাহ', 'weeks')}</option><option value="d">${L('দিন', 'days')}</option></select></span></label>
+      ${field('until', L('অথবা যেদিন পর্যন্ত', 'or until'), o?.until, 'type="date" data-testid="dy-o-until"')}
+    </div>
+    ${field('note', L('নোট (যেমন: রুল জারি, ৬ মাসের স্থগিতাদেশ)', 'Note'), o?.note)}
+    ${o ? `<label class="chk"><input type="checkbox" name="ended" ${o.ended ? 'checked' : ''} data-testid="dy-o-ended" /> ${L('আদেশ আর চলমান নেই (বাতিল, চূড়ান্ত, বা নতুন আদেশে বাড়ানো)', 'No longer running (vacated, made absolute, or extended by a new order)')}</label>` : ''}
+    <p class="dy-note">${L('মেয়াদ শেষের ১৪ দিন ও ৭ দিন আগে দিনের পাতায় সতর্কতা দেখাবে।', 'The day page warns 14 and 7 days before it runs out.')}</p>
+    ${buttons(o ? `<button type="button" class="dy-btn warn left" data-del>${L('মুছুন', 'Delete')}</button>` : '')}`,
+  async (f) => {
+    const date = get(f, 'date');
+    const span = +get(f, 'span');
+    const until = span > 0 ? endOf(date, span, get(f, 'unit') as 'd' | 'w' | 'm') : get(f, 'until') || undefined;
+    const v: Order = { id: o?.id ?? uid(), caseId, kind: get(f, 'kind') as OrderKind, date, until, note: get(f, 'note') || undefined, ended: f.get('ended') === 'on' || undefined, updated: Date.now() };
+    await db.putOrder(v);
+    st.orders = [...st.orders.filter((x) => x.id !== v.id), v];
+  },
+  o ? (d) => twoStep(d, async () => { await db.deleteOrder(o.id); st.orders = st.orders.filter((x) => x.id !== o.id); }) : undefined);
+}
+function todoForm(t?: Todo, caseId?: string): void {
+  const cid = t?.caseId ?? caseId;
+  const open_ = st.cases.filter((c) => statusOf(c) === 'open');
+  open(`<h2>${t ? L('কাজ', 'To-do') : L('নতুন কাজ', 'New to-do')}</h2>
+    ${field('text', L('কী করতে হবে', 'What to do'), t?.text, 'required data-testid="dy-t-text"')}
+    ${field('due', L('কবের মধ্যে (না দিলেও চলে)', 'Due (optional)'), t?.due, 'type="date" data-testid="dy-t-due"')}
+    <label>${L('মামলা (না দিলেও চলে)', 'Case (optional)')}<select name="caseId" data-testid="dy-t-case"><option value="">${L('কোনো মামলা নয়', 'No case')}</option>
+      ${open_.map((c) => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.caseNo)} — ${esc(c.parties)}</option>`).join('')}</select></label>
+    ${buttons(t ? `<button type="button" class="dy-btn warn left" data-del>${L('মুছুন', 'Delete')}</button>` : '')}`,
+  async (f) => {
+    const v: Todo = { id: t?.id ?? uid(), text: get(f, 'text'), due: get(f, 'due') || undefined, caseId: get(f, 'caseId') || undefined, done: t?.done, updated: Date.now() };
+    await db.putTodo(v);
+    st.todos = [...st.todos.filter((x) => x.id !== v.id), v];
+  },
+  t ? (d) => twoStep(d, async () => { await db.deleteTodo(t.id); st.todos = st.todos.filter((x) => x.id !== t.id); }) : undefined);
+}
+/** the month: Saturday first; each day with its diary dates, orders running out and to-dos due; holidays shaded */
+function drawMonth(): void {
+  if (!st.month) st.month = st.day.slice(0, 7);
+  const marks = monthMarks(st.month, st.hearings.filter((h) => { const c = caseOf(h.caseId); return c && statusOf(c) === 'open'; }).map((h) => h.date), st.orders, st.todos);
+  const [y, m] = st.month.split('-').map(Number);
+  const title = en ? new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : `${['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'][m - 1]} ${bnNum(y)}`;
+  const wd = en ? ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'] : ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহস্পতি', 'শুক্র'];
+  const t = today();
+  const cell = (d: string | null) => {
+    if (!d) return '<td class="out"></td>';
+    const k = marks.get(d);
+    const shut = closedOn(d, 'supreme', en);
+    return `<td class="${shut.closed ? 'shut' : ''} ${d === t ? 'now' : ''}" data-day="${d}" data-testid="dy-m-day" ${shut.closed ? `title="${esc(shut.why)}"` : ''}>
+      <span class="n">${en ? +d.slice(8) : bnNum(+d.slice(8))}</span>
+      ${k?.hearings ? `<span class="m h" data-testid="dy-m-h">${N(k.hearings)}</span>` : ''}${k?.orders ? `<span class="m o" title="${L('আদেশের মেয়াদ শেষ', 'Order runs out')}">⚠${N(k.orders)}</span>` : ''}${k?.todos ? `<span class="m t" title="${L('কাজ', 'To-do')}">✓${N(k.todos)}</span>` : ''}</td>`;
+  };
+  root.innerHTML = `<div class="dy-row dy-nav">
+      <button class="dy-btn" data-mgo="-1" aria-label="${L('আগের মাস', 'Previous month')}">◀</button>
+      <h2 class="dy-h2" style="margin:0;flex:1;text-align:center" data-testid="dy-m-title">${title}</h2>
+      <button class="dy-btn" data-mgo="1" aria-label="${L('পরের মাস', 'Next month')}">▶</button>
+      ${st.month !== t.slice(0, 7) ? `<button class="dy-btn" data-mnow>${L('এই মাস', 'This month')}</button>` : ''}
+    </div>
+    <section class="dy-page"><table class="dy-month" data-testid="dy-month"><thead><tr>${wd.map((w) => `<th>${w}</th>`).join('')}</tr></thead>
+      <tbody>${monthWeeks(st.month).map((w) => `<tr>${w.map(cell).join('')}</tr>`).join('')}</tbody></table>
+      <p class="dy-note dy-legend"><span class="m h">${N(2)}</span> ${L('ডায়েরির তারিখ', 'diary dates')} · <span class="m o">⚠</span> ${L('আদেশের মেয়াদ শেষ', 'order runs out')} · <span class="m t">✓</span> ${L('কাজ', 'to-do')} · <span class="shut-key"></span> ${L('শুক্র-শনি ও সুপ্রীম কোর্টের ছুটি', 'Friday, Saturday and Supreme Court holidays')}</p>
+    </section>`;
+  root.querySelectorAll<HTMLButtonElement>('[data-mgo]').forEach((b) => (b.onclick = () => { st.month = nextMonth(st.month, +b.dataset.mgo!); drawMonth(); }));
+  root.querySelector<HTMLButtonElement>('[data-mnow]')?.addEventListener('click', () => { st.month = t.slice(0, 7); drawMonth(); });
+  root.querySelectorAll<HTMLTableCellElement>('td[data-day]').forEach((c) => (c.onclick = () => { st.day = c.dataset.day!; st.view = 'day'; draw(); }));
+}
+
 // ── backup to a file (Drive backup comes next) ────────────────────────────────────────────────────────────────
 function exportFile(): void {
-  const blob = new Blob([JSON.stringify(toBackup(st.cases, st.hearings, st.courts), null, 1)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(toBackup(st.cases, st.hearings, st.courts, st.orders, st.todos), null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `case-diary-${today()}.json`;
@@ -648,6 +792,9 @@ async function importFile(f: File): Promise<void> {
     }
     await db.putAll(m.cases, m.hearings);
     Object.assign(st, m);
+    st.orders = mergeTasks(st.orders, b.orders);
+    st.todos = mergeTasks(st.todos, b.todos);
+    await db.putTasks(st.orders, st.todos);
     draw();
   } catch {
     root.insertAdjacentHTML('afterbegin', `<p class="dy-note" style="color:var(--warn)" data-testid="dy-import-error">${L('এটা ডায়েরির ব্যাকআপ ফাইল নয়', 'This is not a diary backup file')}</p>`);

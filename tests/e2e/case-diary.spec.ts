@@ -50,7 +50,7 @@ test('case diary: English page has English menus', async ({ page }) => {
   await expect(page.getByTestId('dy-heads')).toContainText('Monday, 23 November 2026');
   await expect(page.getByTestId('dy-heads')).toContainText('8 Agrahayan 1433');
   await expect(page.getByRole('columnheader')).toHaveText(['Previous date', 'Court', 'Case no. / Parties', 'Step', 'Next date']);
-  await expect(page.locator('.dy-tab')).toHaveText(['Diary', 'Cases', 'Time limits']);
+  await expect(page.locator('.dy-tab')).toHaveText(['Diary', 'Calendar', 'Cases', 'Time limits']);
   // the cases page, with My courts, has no Bangla letter in English (decisions.md 129)
   await page.getByTestId('dy-tab-cases').click();
   await page.getByTestId('dy-ct').selectOption({ label: 'Joint District Judge' });
@@ -58,6 +58,11 @@ test('case diary: English page has English menus', async ({ page }) => {
   await page.getByTestId('dy-add-court').click();
   await expect(page.getByTestId('dy-my-court')).toContainText('Joint District Judge, 1st Court, Dhaka');
   expect(await page.locator('#dy').innerText()).not.toMatch(/[\u0980-\u09ff]/);
+  // the month and the day's watch in English too (decisions.md 132)
+  await page.getByTestId('dy-tab-month').click();
+  expect(await page.locator('#dy').innerText()).not.toMatch(/[\u0980-\u09ff]/);
+  await page.getByTestId('dy-tab-day').click();
+  await expect(page.getByTestId('dy-tasks')).toContainText('Orders running out');
 });
 
 // decisions.md 126: counting a time limit with the Supreme Court's calendar
@@ -291,4 +296,64 @@ test('case diary: my courts, kinds by tier, where the file is, two parts of the 
   await expect(page.getByTestId('dy-print-list')).toBeVisible();
   await expect(page.getByTestId('dy-print-list').locator('tbody tr')).toHaveCount(1);
   await expect(page.getByTestId('dy-glance')).toBeHidden();
+});
+
+// decisions.md 132: orders in force with their end, to-dos, the month; a diary made before keeps its cases
+test('case diary: orders running out, to-dos, the month calendar; an older diary opens with its cases', async ({ page }) => {
+  const d = new Date();
+  const day = (n: number) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  // a diary written by the first version (database version 1, cases and dates only)
+  await page.goto(APPS + '/laws/');
+  await page.evaluate(() => new Promise<void>((ok) => {
+    const r = indexedDB.open('pronotes-diary', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('cases', { keyPath: 'id' }); r.result.createObjectStore('hearings', { keyPath: 'id' }).createIndex('caseId', 'caseId'); };
+    r.onsuccess = () => {
+      const tx = r.result.transaction('cases', 'readwrite');
+      tx.objectStore('cases').put({ id: 'old1', court: 'যুগ্ম জেলা জজ, ১ম আদালত, ঢাকা', caseNo: 'স্বত্ব ৫/২০২০', parties: 'পুরনো বনাম মামলা', created: 1, updated: 1 });
+      tx.oncomplete = () => { r.result.close(); ok(); };
+    };
+  }));
+  await page.goto(APPS + '/diary/');
+  await page.getByTestId('dy-tab-cases').click();
+  await expect(page.getByTestId('dy-case')).toContainText('স্বত্ব ৫/২০২০');
+
+  // an order: a stay for 10 days from today
+  await page.getByTestId('dy-case').first().click();
+  await page.getByTestId('dy-new-order').click();
+  await page.getByTestId('dy-o-kind').selectOption('stay');
+  await page.getByTestId('dy-o-span').fill('10');
+  await page.getByTestId('dy-o-unit').selectOption('d');
+  await page.getByTestId('dy-save').click();
+  await expect(page.getByTestId('dy-order')).toContainText('স্থগিতাদেশ');
+  await expect(page.getByTestId('dy-order-left')).toContainText('১০ দিন বাকি');
+  // a to-do on the case, due tomorrow
+  await page.getByTestId('dy-new-todo').click();
+  await page.getByTestId('dy-t-text').fill('সার্টিফায়েড কপি তোলা');
+  await page.getByTestId('dy-t-due').fill(day(1));
+  await page.getByTestId('dy-save').click();
+  await expect(page.getByTestId('dy-todo')).toContainText('সার্টিফায়েড কপি তোলা');
+
+  // the day page: the order is watched; the to-do shows on its day, not before
+  await page.getByTestId('dy-tab-day').click();
+  await expect(page.getByTestId('dy-running-out').getByTestId('dy-order')).toContainText('স্বত্ব ৫/২০২০');
+  await expect(page.getByTestId('dy-tasks').getByTestId('dy-todo')).toHaveCount(0);
+  await page.locator('[data-go="1"]').click();
+  await expect(page.getByTestId('dy-tasks').getByTestId('dy-todo')).toHaveCount(1);
+  await page.getByTestId('dy-tasks').locator('[data-todo-done]').check();
+  await expect(page.getByTestId('dy-tasks').getByTestId('dy-todo')).toHaveCount(0);
+
+  // the month: the order's last day carries its mark; a day opens the diary
+  await page.getByTestId('dy-tab-month').click();
+  await expect(page.getByTestId('dy-month')).toBeVisible();
+  const until = day(10);
+  if (until.slice(0, 7) !== day(0).slice(0, 7)) await page.locator('[data-mgo="1"]').click();
+  await expect(page.locator(`td[data-day="${until}"] .m.o`)).toBeVisible();
+  await page.locator(`td[data-day="${until}"]`).click();
+  await expect(page.getByTestId('dy-heads')).toBeVisible();
+
+  // ended: no longer watched
+  await page.getByTestId('dy-running-out').locator('[data-order]').click();
+  await page.getByTestId('dy-o-ended').check();
+  await page.getByTestId('dy-save').click();
+  await expect(page.getByTestId('dy-running-out')).toHaveCount(0);
 });

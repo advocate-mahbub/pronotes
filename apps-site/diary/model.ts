@@ -110,9 +110,12 @@ export const PURPOSES = [
   'প্রতিবেদন দাখিল', 'ডিক্রি জারি', 'নথি তলব',
 ];
 
-/** a backup file; `courts` (the lawyer's own courts) since decisions.md 129 */
-export interface Backup { app: 'pronotes-diary'; version: 1; saved: number; cases: Case[]; hearings: Hearing[]; courts?: { name: string; tier: Level }[] }
-export const toBackup = (cases: Case[], hearings: Hearing[], courts?: Backup['courts']): Backup => ({ app: 'pronotes-diary', version: 1, saved: Date.now(), cases, hearings, ...(courts?.length ? { courts } : {}) });
+/** a backup file; `courts` (the lawyer's own courts) since decisions.md 129; `orders` and `todos` since 132 */
+export interface Backup { app: 'pronotes-diary'; version: 1; saved: number; cases: Case[]; hearings: Hearing[]; courts?: { name: string; tier: Level }[]; orders?: unknown[]; todos?: unknown[] }
+export const toBackup = (cases: Case[], hearings: Hearing[], courts?: Backup['courts'], orders?: unknown[], todos?: unknown[]): Backup => ({
+  app: 'pronotes-diary', version: 1, saved: Date.now(), cases, hearings,
+  ...(courts?.length ? { courts } : {}), ...(orders?.length ? { orders } : {}), ...(todos?.length ? { todos } : {}),
+});
 /** a backup merged in: the newer copy of each case and date wins, nothing is deleted */
 export function merge(cur: { cases: Case[]; hearings: Hearing[] }, b: Backup): { cases: Case[]; hearings: Hearing[] } {
   if (b?.app !== 'pronotes-diary' || !Array.isArray(b.cases) || !Array.isArray(b.hearings)) throw new Error('not a diary backup');
