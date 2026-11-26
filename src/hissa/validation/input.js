@@ -49,7 +49,7 @@ export function validateNormalTotalShare(totalShareTil) {
     return {
       valid: false,
       message:
-        "জমি ১৬ আনার কম! ভালো করে যাচাই করুন। খতিয়ানে কোনো অংশ বাদ পড়েছে কি না, ভালো করে দেখুন!",
+        "জমি ১৬ আনার কম! ভালো করে যাচাই করুন। খতিয়ানে কোনো অংশ বাদ পড়েছে কি না, ভালো করে দেখুন!",
     };
   }
 

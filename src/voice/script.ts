@@ -48,9 +48,9 @@ export function banglaScript(raw: string): ScriptResult {
 
 /** The prompt that rewrites Latin-letter Bangla in Bengali letters, without translating. */
 export const RESCRIPT_PROMPT = [
-  'নিচের লেখাটা মুখে বলা বাংলা কথা, কিন্তু ভুল করে ইংরেজি অক্ষরে (বাংলিশে) বা হিন্দিতে লেখা হয়েছে।',
-  'অনুবাদ করবেন না: বক্তা বাংলায় যা বলেছিলেন, সেটাই বাংলা অক্ষরে, বাংলাদেশের প্রমিত বানানে লিখে দিন। হিন্দি শব্দ এলে তার জায়গায় বক্তার বলা বাংলা শব্দ।',
-  'যে শব্দ সত্যিই ইংরেজি (নাম, প্রযুক্তির শব্দ), সেটা ইংরেজি অক্ষরেই থাকবে। শুধু লেখাটা দিন, আর কিছু নয়।',
+  'নিচের লেখাটা মুখে বলা বাংলা কথা, কিন্তু ভুল করে ইংরেজি অক্ষরে (বাংলিশে) বা হিন্দিতে লেখা হয়েছে।',
+  'অনুবাদ করবেন না: বক্তা বাংলায় যা বলেছিলেন, সেটাই বাংলা অক্ষরে, বাংলাদেশের প্রমিত বানানে লিখে দিন। হিন্দি শব্দ এলে তার জায়গায় বক্তার বলা বাংলা শব্দ।',
+  'যে শব্দ সত্যিই ইংরেজি (নাম, প্রযুক্তির শব্দ), সেটা ইংরেজি অক্ষরেই থাকবে। শুধু লেখাটা দিন, আর কিছু নয়।',
   '',
   'লেখা:',
 ].join('\n');
@@ -96,7 +96,7 @@ export function voiceSentences(s: string): string[] {
  * decisions.md 95). An answer that does not come back line for line is not trusted: then each sentence
  * goes on its own, as before.
  */
-export const RESCRIPT_BATCH_NOTE = 'প্রতিটা নম্বর দেওয়া লাইন আলাদা বাক্য। উত্তরেও ঠিক একই নম্বর, একই ক্রমে, প্রতি লাইনে একটা — যেমন [1] …';
+export const RESCRIPT_BATCH_NOTE = 'প্রতিটা নম্বর দেওয়া লাইন আলাদা বাক্য। উত্তরেও ঠিক একই নম্বর, একই ক্রমে, প্রতি লাইনে একটা — যেমন [1] …';
 
 function readBatch(out: string, n: number): string[] | null {
   const got = new Map<number, string>();

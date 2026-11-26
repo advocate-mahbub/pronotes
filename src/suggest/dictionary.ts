@@ -50,7 +50,7 @@ const LISTS = new Map<string, string[]>();
 /** The lists that are on, in the order their words are offered; 'bn' is the shipped list above. */
 let ORDER: string[] = ['bn'];
 const keyOf = (w: string) => w.toLowerCase();
-/** য়, ড়, ঢ় as one character each, as ProNotes writes them. */
+/** য়, ড়, ঢ় as one character each, as ProNotes writes them. */
 const precompose = (w: string) => w.replace(/\u09af\u09bc/g, '\u09df').replace(/\u09a1\u09bc/g, '\u09dc').replace(/\u09a2\u09bc/g, '\u09dd');
 const WORD = /^(?:[\u0980-\u09ff\u200c\u200d]{2,}|[A-Za-z][A-Za-z'-]+)$/;
 

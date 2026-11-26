@@ -590,7 +590,7 @@ function caseForm(c?: Case, pre: Partial<Case> = {}): void {
     <label>${L('নোট', 'Notes')}<textarea name="notes">${esc(c?.notes)}</textarea></label>
     ${isNew ? `${field('date', L('পরবর্তী তারিখ', 'Next date'), '', 'type="date" data-testid="dy-f-date"')}
       ${field('purpose', L('পদক্ষেপ (কীসের জন্য)', 'Step (fixed for)'), '', 'list="dy-purposes" data-testid="dy-f-purpose"')}`
-      : `<label>${L('অবস্থা (চলমান ছাড়া বাকিগুলো দিনের তালিকা থেকে সরে যায়, মোছে না)', 'Status (all but ongoing leave the day lists; nothing is deleted)')}<select name="status" data-testid="dy-f-status">${STATUSES.map(([v, bn, e]) =>
+      : `<label>${L('অবস্থা (চলমান ছাড়া বাকিগুলো দিনের তালিকা থেকে সরে যায়, মোছে না)', 'Status (all but ongoing leave the day lists; nothing is deleted)')}<select name="status" data-testid="dy-f-status">${STATUSES.map(([v, bn, e]) =>
         `<option value="${v}" ${statusOf(c) === v ? 'selected' : ''}>${L(bn, e)}</option>`).join('')}</select></label>`}
     ${buttons(isNew ? '' : `<button type="button" class="dy-btn warn left" data-del>${L('মামলা মুছুন', 'Delete case')}</button>`)}`,
   async (f) => {
@@ -761,7 +761,7 @@ function orderForm(caseId: string, o?: Order): void {
       ${field('until', L('অথবা যেদিন পর্যন্ত', 'or until'), o?.until, 'type="date" data-testid="dy-o-until"')}
     </div>
     ${field('note', L('নোট (যেমন: রুল জারি, ৬ মাসের স্থগিতাদেশ)', 'Note'), o?.note)}
-    ${o ? `<label class="chk"><input type="checkbox" name="ended" ${o.ended ? 'checked' : ''} data-testid="dy-o-ended" /> ${L('আদেশ আর চলমান নেই (বাতিল, চূড়ান্ত, বা নতুন আদেশে বাড়ানো)', 'No longer running (vacated, made absolute, or extended by a new order)')}</label>` : ''}
+    ${o ? `<label class="chk"><input type="checkbox" name="ended" ${o.ended ? 'checked' : ''} data-testid="dy-o-ended" /> ${L('আদেশ আর চলমান নেই (বাতিল, চূড়ান্ত, বা নতুন আদেশে বাড়ানো)', 'No longer running (vacated, made absolute, or extended by a new order)')}</label>` : ''}
     <p class="dy-note">${L('মেয়াদ শেষের ১৪ দিন ও ৭ দিন আগে দিনের পাতায় সতর্কতা দেখাবে।', 'The day page warns 14 and 7 days before it runs out.')}</p>
     ${buttons(o ? `<button type="button" class="dy-btn warn left" data-del>${L('মুছুন', 'Delete')}</button>` : '')}`,
   async (f) => {
@@ -919,7 +919,7 @@ function drawLawyers(): void {
     <details class="dy-w-bulk"><summary>${L('অনেকগুলো নাম একসাথে', 'Many names at once')}</summary>
       <form class="dy-form" data-w-bulk><label>${L('প্রতি লাইনে একটা নাম', 'One name per line')}<textarea name="names" rows="6" data-testid="dy-w-bulk"></textarea></label>
         <button class="dy-btn" data-testid="dy-w-bulk-add">＋ ${L('সব যোগ করুন', 'Add all')}</button></form></details>
-    <p class="dy-note">${L('তালিকা, ফোন ও ইমেইল শুধু আপনার Cloudflare-এ থাকে, অ্যাডমিন কী ছাড়া কেউ দেখতে পারে না; GitHub-এ যায় না। প্রতিদিন সন্ধ্যা ৪টা থেকে রাত ১টা পর্যন্ত, তালিকা বের হলে নিজে থেকে দেখা হয় আর ফোনে নোটিফিকেশন যায়। ইমেইল ও SMS পরের ধাপে।', 'The list, phones and e-mails stay in your Cloudflare only, readable with the admin key alone; never on GitHub. Every evening from 4 pm to 1 am, once the lists are out, they are read on their own and a notification goes to your phone. E-mail and SMS come next.')}</p>
+    <p class="dy-note">${L('তালিকা, ফোন ও ইমেইল শুধু আপনার Cloudflare-এ থাকে, অ্যাডমিন কী ছাড়া কেউ দেখতে পারে না; GitHub-এ যায় না। প্রতিদিন সন্ধ্যা ৪টা থেকে রাত ১টা পর্যন্ত, তালিকা বের হলে নিজে থেকে দেখা হয় আর ফোনে নোটিফিকেশন যায়। ইমেইল ও SMS পরের ধাপে।', 'The list, phones and e-mails stay in your Cloudflare only, readable with the admin key alone; never on GitHub. Every evening from 4 pm to 1 am, once the lists are out, they are read on their own and a notification goes to your phone. E-mail and SMS come next.')}</p>
     <button class="dy-btn" data-w-out>${L('এই ডিভাইস থেকে অ্যাডমিন কী সরান', 'Remove the admin key from this device')}</button>
   </section>`;
   root.querySelector<HTMLSelectElement>('[data-w-day]')!.onchange = (e) => { wst.note = ''; void wLoad((e.target as HTMLSelectElement).value); };
@@ -984,8 +984,8 @@ const statusOfBar = (b: Bar | undefined, n: number | string) => {
 };
 const barNote = (b: Bar) => b.kind === 'file' ? L('ফাইল থেকে ভরা ফোল্ডার', 'A folder filled from a file')
   : b.job.phase === 'done' ? L('কপি সম্পূর্ণ; সপ্তাহে একবার হালনাগাদ হয়', 'Copy complete; brought up to date weekly')
-  : b.job.phase === 'detail' ? L('সার্ভারে কপি চলছে: সদস্যদের পাতা (ইংরেজি নাম, ফোন) পড়া হচ্ছে', 'Copy under way: reading members’ pages (English name, phone)')
-  : b.members ? L('সার্ভারে কপি চলছে: তালিকার পাতা পড়া হচ্ছে', 'Copy under way: reading the list pages') + listProgress(b)
+  : b.job.phase === 'detail' ? L('সার্ভারে কপি চলছে: সদস্যদের পাতা (ইংরেজি নাম, ফোন) পড়া হচ্ছে', 'Copy under way: reading members’ pages (English name, phone)')
+  : b.members ? L('সার্ভারে কপি চলছে: তালিকার পাতা পড়া হচ্ছে', 'Copy under way: reading the list pages') + listProgress(b)
   : L('কপি এখনো শুরু হয়নি; পালা এলে সার্ভার নিজে আনবে', 'Not copied yet; the server brings it in its turn');
 /** an advocate's key on the watch list: the bar and the member ID */
 const memberKey = (bar: string, id: string) => `${bar}:${id}`;

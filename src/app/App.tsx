@@ -654,7 +654,7 @@ export function App() {
     try {
       const f = await exportAll(prefs(), new Date(), withKey && geminiKey ? geminiKey : undefined, withFonts, load('device.backupOxford', false));
       const ok = await saveFile(backupFileName(), new Blob([JSON.stringify(f)], { type: 'application/json' }));
-      if (ok) { markBackup('device'); say(f.fonts?.length ? '{n}টা ড্রাফট, শব্দভান্ডার আর {f}টা ফন্টের ব্যাকআপ তৈরি হয়েছে' : '{n}টা ড্রাফট আর শব্দভান্ডারের ব্যাকআপ তৈরি হয়েছে', { n: f.docs.length, f: f.fonts?.length ?? 0 }); }
+      if (ok) { markBackup('device'); say(f.fonts?.length ? '{n}টা ড্রাফট, শব্দভান্ডার আর {f}টা ফন্টের ব্যাকআপ তৈরি হয়েছে' : '{n}টা ড্রাফট আর শব্দভান্ডারের ব্যাকআপ তৈরি হয়েছে', { n: f.docs.length, f: f.fonts?.length ?? 0 }); }
     } catch {
       say('ব্যাকআপ তৈরি করা যায়নি');
     }
@@ -937,14 +937,14 @@ export function App() {
   };
   loadFontsRef.current = loadStoredFonts;
   const addFont = async (file: File, role: 'uni' | 'ansi' | 'en') => {
-    if (file.size > MAX_FONT_BYTES * 4) return say('ফন্ট ফাইলটা অনেক বড় (১৫ MB-এর বেশি)');
+    if (file.size > MAX_FONT_BYTES * 4) return say('ফন্ট ফাইলটা অনেক বড় (১৫ MB-এর বেশি)');
     // any font file: a collection (.ttc) is split, an .eot unwrapped; .fon/Type 1 get a clear no (decisions.md 80)
     const prep = prepareFontFile(await file.arrayBuffer(), file.name);
     if (!prep.ok) return say(prep.reason);
     for (const part of prep.files) await addFontData(part.data, part.fileName, role);
   };
   const addFontData = async (data: ArrayBuffer, fileName: string, role: 'uni' | 'ansi' | 'en') => {
-    if (data.byteLength > MAX_FONT_BYTES) return say('ফন্ট ফাইলটা অনেক বড় (১৫ MB-এর বেশি)');
+    if (data.byteLength > MAX_FONT_BYTES) return say('ফন্ট ফাইলটা অনেক বড় (১৫ MB-এর বেশি)');
     let hash = '';
     try { hash = await fontHash(data); } catch { /* no crypto: no check */ }
     const same = hash ? [...fontHashes.current].find(([, h]) => h === hash)?.[0] : undefined;
@@ -977,7 +977,7 @@ export function App() {
     // gone from Drive too, now or at the next sync (until then it is not brought back)
     await forgetFont(id);
     setFonts((l) => l.filter((f) => f.id !== id));
-    say('ফন্ট মুছে ফেলা হয়েছে');
+    say('ফন্ট মুছে ফেলা হয়েছে');
     void syncFonts();
   };
 
@@ -1182,7 +1182,7 @@ export function App() {
           onClick={() => setTheme(themeNext[theme])}>{THEME_ICON[theme]}</button>
         <button type="button" className={'tb' + (settingsOpen ? ' on' : '')} title={t('সেটিংস')} aria-label={t('সেটিংস')} data-testid="settings"
           onClick={() => setSettingsOpen((v) => !v)}>⚙</button>
-        <button type="button" className="tb top-fold" title={t('উপরের বার গুটিয়ে রাখুন')} aria-label={t('উপরের বার গুটিয়ে রাখুন')} data-testid="top-collapse"
+        <button type="button" className="tb top-fold" title={t('উপরের বার গুটিয়ে রাখুন')} aria-label={t('উপরের বার গুটিয়ে রাখুন')} data-testid="top-collapse"
           onPointerDown={(e) => e.preventDefault()} onClick={() => setTopMin(true)}>⌃</button>
       </header>
       {/* the top bar folded away (decisions.md 82): a thin strip with ⌄ brings it back */}

@@ -56,7 +56,7 @@ function scrollCue(nav: HTMLElement): void {
   left.type = 'button';
   left.className = 'tab-cue tab-cue-left';
   left.textContent = '‹';
-  left.setAttribute('aria-label', en ? 'More tabs to the left' : 'বাঁয়ে আরও ট্যাব');
+  left.setAttribute('aria-label', en ? 'More tabs to the left' : 'বাঁয়ে আরও ট্যাব');
   left.dataset.testid = 'tab-cue-left';
   const right = document.createElement('button');
   right.type = 'button';

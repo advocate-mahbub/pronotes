@@ -43,7 +43,7 @@ export function ShareMenu({ output, setOutput, onExport, onPrint, onOpenWordCraf
           </div>
           {onOpenWordCraft && (
             <button type="button" className="btn small share-wordcraft" data-testid="open-wordcraft" onClick={() => { close(); onOpenWordCraft(); }}>
-              {t('WordCraft-এ খুলুন')}<small>{t('Word-এর মতো পাতা সাজিয়ে দেখা ও export; খসড়া এখানে যেমন আছে তেমনই থাকে')}</small>
+              {t('WordCraft-এ খুলুন')}<small>{t('Word-এর মতো পাতা সাজিয়ে দেখা ও export; খসড়া এখানে যেমন আছে তেমনই থাকে')}</small>
             </button>
           )}
           <ul>

@@ -1,8 +1,8 @@
 /**
  * Spelling-forgiving search for the law book (decisions.md 125). People type a law's name the way they say it:
- * বারি, বাড়ী, ভারি for বাড়ি; থামাদি or তামা for তামাদি; দেওয়ানি for দেওয়ানী. Both the names and what is typed
+ * বারি, বাড়ী, ভারি for বাড়ি; থামাদি or তামা for তামাদি; দেওয়ানি for দেওয়ানী. Both the names and what is typed
  * are brought to one "sound" key before they are compared: letters that are often swapped become one letter
- * (ি/ী, ু/ূ, ড়/ঢ়/র, ব/ভ, ত/থ/ট/ঠ, দ/ধ/ড/ঢ, ক/খ, গ/ঘ, চ/ছ, জ/ঝ/য, প/ফ, শ/ষ/স, ন/ণ/ঞ), and the hasanta,
+ * (ি/ী, ু/ূ, ড়/ঢ়/র, ব/ভ, ত/থ/ট/ঠ, দ/ধ/ড/ঢ, ক/খ, গ/ঘ, চ/ছ, জ/ঝ/য, প/ফ, শ/ষ/স, ন/ণ/ঞ), and the hasanta,
  * chandrabindu and nukta are dropped. Every word typed must appear somewhere in a law's name, other names or year.
  */
 const BN = '০১২৩৪৫৬৭৮৯';

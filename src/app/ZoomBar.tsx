@@ -50,10 +50,10 @@ export function ZoomBar({ pct, live, paper, setPct, min, max, wake = 0 }: Props)
         onPointerLeave={() => { hover.current = false; nap(); }}>
         <button type="button" aria-label={t('ছোট করে দেখুন')} title={t('ছোট করে দেখুন')} data-testid="zb-out" onClick={step(down)}>−</button>
         <button type="button" className="zb-pct" aria-label="Zoom" aria-expanded={open} data-testid="zb-pct" onClick={() => setOpen(!open)}>{num(String(Math.round(shown)), lang)}%</button>
-        <button type="button" aria-label={t('বড় করে দেখুন')} title={t('বড় করে দেখুন')} data-testid="zb-in" onClick={step(up)}>+</button>
+        <button type="button" aria-label={t('বড় করে দেখুন')} title={t('বড় করে দেখুন')} data-testid="zb-in" onClick={step(up)}>+</button>
         {open && (
           <div className="zb-menu" role="menu" data-testid="zb-menu">
-            {paper && <button type="button" role="menuitem" data-testid="zb-width" onClick={() => choose('width')}>{t('পাতার চওড়া')}</button>}
+            {paper && <button type="button" role="menuitem" data-testid="zb-width" onClick={() => choose('width')}>{t('পাতার চওড়া')}</button>}
             {paper && <button type="button" role="menuitem" data-testid="zb-page" onClick={() => choose('page')}>{t('পুরো পাতা')}</button>}
             {ZOOM_STEPS.filter((z) => z >= min && z <= max).map((z) => (
               <button key={z} type="button" role="menuitem" className={z === Math.round(pct) ? 'on' : ''} data-testid={'zb-' + z} onClick={() => choose(z)}>

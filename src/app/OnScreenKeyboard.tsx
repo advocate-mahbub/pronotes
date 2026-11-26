@@ -786,7 +786,7 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
 function HandStrip({ t, onFull, onSwap, side }: { t: (s: string) => string; onFull: () => void; onSwap: () => void; side: 'left' | 'right' }) {
   return (
     <div className="kb-hand" data-testid="kb-hand-strip">
-      <button type="button" tabIndex={-1} aria-label={t('পুরো চওড়া কিবোর্ড')} onPointerDown={(e) => e.preventDefault()} onClick={onFull}>⤢</button>
+      <button type="button" tabIndex={-1} aria-label={t('পুরো চওড়া কিবোর্ড')} onPointerDown={(e) => e.preventDefault()} onClick={onFull}>⤢</button>
       <button type="button" tabIndex={-1} aria-label={t('অন্য হাতে নিন')} onPointerDown={(e) => e.preventDefault()} onClick={onSwap}>{side === 'left' ? '‹' : '›'}</button>
     </div>
   );

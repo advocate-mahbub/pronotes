@@ -165,8 +165,8 @@ export function FontPicker({ ed, lists, defaultFont, ansiTyping, ansiFont, enFon
   const ask = pending && createPortal(
     <div className="modal" data-testid="convert-ask" onPointerDown={(e) => { if (e.target === e.currentTarget) setPending(null); }}>
       <div className="convert-ask" role="alertdialog" aria-modal="true" aria-labelledby="convert-ask-h">
-        <h3 id="convert-ask-h">{pending.toAnsi ? t('লেখা বিজয় (ANSI)-তে বদলাবে?') : t('লেখা ইউনিকোডে বদলাবে?')}</h3>
-        <p>{pending.whole ? t('পুরো ডকুমেন্টের') : t('নির্বাচিত অংশের')} {num(String(pending.n), lang)} {t('জায়গার অক্ষর বদলে যাবে, শুধু ফন্ট নয়।')} {t('পরে ↶ (Undo) চাপলে আগের মতো ফিরবে।')}</p>
+        <h3 id="convert-ask-h">{pending.toAnsi ? t('লেখা বিজয় (ANSI)-তে বদলাবে?') : t('লেখা ইউনিকোডে বদলাবে?')}</h3>
+        <p>{pending.whole ? t('পুরো ডকুমেন্টের') : t('নির্বাচিত অংশের')} {num(String(pending.n), lang)} {t('জায়গার অক্ষর বদলে যাবে, শুধু ফন্ট নয়।')} {t('পরে ↶ (Undo) চাপলে আগের মতো ফিরবে।')}</p>
         <label className="ca-check"><input type="checkbox" data-testid="convert-noask" checked={noAsk} onChange={(e) => setNoAsk(e.target.checked)} /> {t('আর জিজ্ঞেস করবেন না')}</label>
         <div className="ca-row">
           <button type="button" className="btn" data-testid="convert-cancel" onClick={() => { setPending(null); ed.commands.focus(); }}>{t('বাতিল')}</button>

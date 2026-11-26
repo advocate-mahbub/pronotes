@@ -392,7 +392,7 @@ function normalizeIntegerInput(value) {
 const HissaLimits = Object.freeze({
   anna: { min: 0, max: 15, label: "আনা" },
   gonda: { min: 0, max: 19, label: "গন্ডা" },
-  kora: { min: 0, max: 3, label: "কড়া" },
+  kora: { min: 0, max: 3, label: "কড়া" },
   kranti: { min: 0, max: 2, label: "ক্রান্তি" },
   til: { min: 0, max: 19, label: "তিল" },
 });
@@ -484,7 +484,7 @@ function formatInputHissa(row) {
     text:
       `${banglaNumber(anna)} আনা ` +
       `${banglaNumber(gonda)} গন্ডা ` +
-      `${banglaNumber(kora)} কড়া ` +
+      `${banglaNumber(kora)} কড়া ` +
       `${banglaNumber(kranti)} ক্রান্তি ` +
       `${banglaNumber(til)} তিল`,
   };

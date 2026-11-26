@@ -342,7 +342,7 @@ export function islamic(h: MuslimHeirs): Result {
     // রদ্দ: the rest back to the blood sharers in proportion (never to a spouse while they are there)
     const base = sum(blood.map((l) => l.total));
     for (const l of blood) { l.total = l.total.add(rest.mul(l.total).div(base)); if (l.kind === 'fard') l.kind = 'radd'; }
-    notes.push('রদ্দ: অবশিষ্টাংশ নেওয়ার কেউ না থাকায় বাকিটা স্বামী/স্ত্রী ছাড়া অন্য অংশীদারদের মধ্যে তাদের অংশের অনুপাতে ফেরত গেছে।');
+    notes.push('রদ্দ: অবশিষ্টাংশ নেওয়ার কেউ না থাকায় বাকিটা স্বামী/স্ত্রী ছাড়া অন্য অংশীদারদের মধ্যে তাদের অংশের অনুপাতে ফেরত গেছে।');
     rest = Frac.ZERO;
   }
   if (rest.n > 0n) {

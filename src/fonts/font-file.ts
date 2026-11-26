@@ -131,13 +131,13 @@ export function prepareFontFile(buf: ArrayBuffer, fileName: string): PreparedFon
   if (kind === 'collection') {
     try {
       const files = splitCollection(buf).map((data, i, all) => ({ data, fileName: all.length > 1 ? fileName.replace(/\.(ttc|otc)$/i, '') + '-' + (i + 1) + '.ttf' : fileName }));
-      return files.length ? { ok: true, files } : { ok: false, reason: 'এই ফন্ট-সংগ্রহে (.ttc) কোনো ফন্ট পাওয়া গেল না' };
+      return files.length ? { ok: true, files } : { ok: false, reason: 'এই ফন্ট-সংগ্রহে (.ttc) কোনো ফন্ট পাওয়া গেল না' };
     } catch {
       return { ok: false, reason: 'এই ফন্ট-সংগ্রহ (.ttc) খোলা গেল না' };
     }
   }
   const eot = unwrapEot(buf);
-  if (eot === 'compressed') return { ok: false, reason: 'এই .eot ফাইলটা সংকুচিত (MicroType); ব্রাউজারে খোলা যায় না — .ttf বা .woff2 ফাইলটা যোগ করুন' };
+  if (eot === 'compressed') return { ok: false, reason: 'এই .eot ফাইলটা সংকুচিত (MicroType); ব্রাউজারে খোলা যায় না — .ttf বা .woff2 ফাইলটা যোগ করুন' };
   if (eot) return { ok: true, files: [{ data: eot, fileName: fileName.replace(/\.eot$/i, '') + '.ttf' }] };
   const b = new Uint8Array(buf, 0, Math.min(buf.byteLength, 16));
   if (b[0] === 0x4d && b[1] === 0x5a) return { ok: false, reason: 'এটা পুরোনো Windows bitmap ফন্ট (.fon); ব্রাউজার এটা দেখাতে পারে না — একই ফন্টের .ttf বা .otf ফাইল যোগ করুন' };

@@ -12,3 +12,4 @@ export * from './word-shortcuts';
 export * from './fraction';
 export * from './interim';
 export * from './list-styles';
+export * from './selection-keys';
