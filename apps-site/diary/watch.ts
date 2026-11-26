@@ -68,7 +68,7 @@ export async function subscribe(): Promise<'on' | 'denied' | 'unsupported'> {
 }
 
 // ── the bar directory (decisions.md 136): the Worker's copy, brought to the admin's device for a quick search ─────
-export interface Bar { id: string; name: { bn: string; en: string }; site: string; statuses: { n: number; bn: string; en: string }[]; members: number; withDetail: number; updated: number; job: { phase: string }; shards: Record<string, { count: number; detail: number; updated: number }> }
+export interface Bar { id: string; name: { bn: string; en: string }; site: string; statuses: { n: number; bn: string; en: string }[]; members: number; withDetail: number; updated: number; job: { phase: string; si?: number; off?: number; totals?: Record<string, number> }; shards: Record<string, { count: number; detail: number; updated: number }> }
 /** a member as kept: [Bangla name, English name, phone, status, day read] */
 export type Row = [string, string, string, number, string];
 export interface Member { bar: string; id: number; bn: string; en: string; phone: string; status: number }

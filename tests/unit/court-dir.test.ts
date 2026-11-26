@@ -53,6 +53,7 @@ describe('the directory copy', () => {
     expect(i.members).toBe(30);
     expect(i.job.phase).toBe('detail');
     expect(calls.length).toBeLessThanOrEqual(LIST_PAGES);
+    expect(i.job.totals[1]).toBe(30);
     expect(calls.filter((u) => /member\/1(\/|$)/.test(u)).length).toBe(3);
     i = await dirStep(env, 'dba', { get: get(calls), now: Date.parse('2026-11-26T10:05:00Z') });
     expect(i.withDetail).toBe(30);

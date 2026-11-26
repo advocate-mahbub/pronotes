@@ -484,7 +484,8 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
     if (u.pathname === '/watch/day') return route.fulfill({ json: { date: '2026-11-29', benches: [], read: [], hits: {}, done: false }, headers: h });
     if (u.pathname === '/dir/bars') return route.fulfill({ json: { bars: [bar] }, headers: h });
     if (u.pathname === '/dir/shard') { const n = +u.searchParams.get('n')!; return route.fulfill({ json: { n, members: Object.fromEntries(Object.entries(shard).filter(([id]) => Math.floor(+id / 1000) === n)) }, headers: h }); }
-    if (u.pathname === '/dir/member') return route.fulfill({ json: { bar: 'dba', id: 102, bn: 'রহিমা খাতুন', en: 'RAHIMA KHATUN', phone: '01910000102', status: 1 }, headers: h });
+    if (u.pathname === '/dir/member') { const id = +u.searchParams.get('id')!; return id === 102 ? route.fulfill({ json: { bar: 'dba', id: 102, bn: 'রহিমা খাতুন', en: 'RAHIMA KHATUN', phone: '01910000102', status: 1 }, headers: h })
+      : id === 25807 ? route.fulfill({ json: { id, bn: '', en: 'NEW MEMBER', phone: '01500025807', status: 1 }, headers: h }) : route.fulfill({ status: 404, json: { error: 'no such member' }, headers: h }); }
     return route.fulfill({ status: 404, json: {}, headers: h });
   });
   await page.goto(APPS + '/diary/');
@@ -496,6 +497,11 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
   await page.getByTestId('dy-dir-sync').click();
   await expect(page.getByTestId('dy-dir-note')).toContainText('হালনাগাদ হয়েছে');
   await expect(page.getByTestId('dy-w-bar')).toContainText('এই ডিভাইসে ৩ জন');
+  // an ID the copy has not reached yet: fetched from the site at once
+  await page.getByTestId('dy-dir-q').fill('25807');
+  await page.getByTestId('dy-dir-now').click();
+  await expect(page.getByTestId('dy-dir-member')).toContainText('NEW MEMBER');
+  await expect(page.getByTestId('dy-dir-now')).toHaveCount(0);
   // by ID, by phone, by name in either script
   await page.getByTestId('dy-dir-q').fill('101');
   await expect(page.getByTestId('dy-dir-member')).toHaveCount(1);

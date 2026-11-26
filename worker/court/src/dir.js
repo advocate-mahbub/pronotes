@@ -15,7 +15,8 @@
 import * as dhaka from './bars/dhaka.js';
 
 export const BARS = { [dhaka.id]: dhaka };
-export const LIST_PAGES = 30;
+// list pages are small; with the 2 bench pages of an evening run this stays under the 50 requests a run may make
+export const LIST_PAGES = 45;
 export const DETAILS = 40;
 const SHARD = 1000;
 const REDO_DAYS = 90;
@@ -69,6 +70,7 @@ export async function dirStep(env, barId = 'dba', { get = page, now = Date.now()
     for (let i = 0; i < LIST_PAGES && job.phase === 'list'; i++) {
       const st = bar.STATUSES[job.si];
       const { total, members } = bar.parseList(await get(bar.listUrl(st.n, job.off)));
+      (job.totals ??= {})[st.n] = total;
       for (const m of members) {
         const n = Math.floor(m.id / SHARD);
         const s = await sh.get(n);

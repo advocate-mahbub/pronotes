@@ -954,10 +954,16 @@ function drawLawyers(): void {
 }
 let wAgain = false;
 // ── the bar directory (decisions.md 136): one folder per bar; the copy is on the server, brought here for search ──
+/** how far the list pages are: members seen so far out of the totals the site gave (each status once read) */
+const listProgress = (b: Bar) => {
+  const t = b.job.totals ?? {};
+  const all = Object.values(t).reduce((a, x) => a + x, 0);
+  return all ? L(` (${N(b.members)} / অন্তত ${N(all)} জন; বাকি অবস্থার তালিকা পরে)`, ` (${b.members} / at least ${all}; other statuses still to come)`) : '';
+};
 const statusOfBar = (b: Bar | undefined, n: number) => { const x = b?.statuses.find((y) => y.n === n); return x ? L(x.bn, x.en) : ''; };
 function dirSection(): string {
   if (!wst.bars.length) return '';
-  const phase = (b: Bar) => b.job.phase === 'list' ? L('সার্ভারে কপি চলছে: তালিকার পাতা পড়া হচ্ছে', 'Copy under way: reading the list pages')
+  const phase = (b: Bar) => b.job.phase === 'list' ? L('সার্ভারে কপি চলছে: তালিকার পাতা পড়া হচ্ছে', 'Copy under way: reading the list pages') + listProgress(b)
     : b.job.phase === 'detail' ? L('সার্ভারে কপি চলছে: সদস্যদের পাতা (ইংরেজি নাম, ফোন) পড়া হচ্ছে', 'Copy under way: reading members’ pages (English name, phone)') : L('কপি সম্পূর্ণ; সপ্তাহে একবার হালনাগাদ হয়', 'Copy complete; brought up to date weekly');
   const have = new Set(wst.advocates.map((a) => a.memberId).filter(Boolean));
   return `<h3 class="dy-h2">${L('আইনজীবীদের ডিরেক্টরি', 'Directory of advocates')}</h3>
@@ -967,6 +973,8 @@ function dirSection(): string {
       <div class="dy-row"><button class="dy-btn" data-dir-sync="${b.id}" data-testid="dy-dir-sync">${L('ডিভাইসে নামান / হালনাগাদ', 'Bring to this device / update')}</button>
         <span class="dy-note" data-testid="dy-dir-note">${esc(wst.dirNote)}</span></div>
       <label>${L('Member ID, নাম (বাংলা বা ইংরেজি) বা ফোন', 'Member ID, name (Bangla or English) or phone')}<input data-dir-q="${b.id}" value="${esc(wst.q)}" data-testid="dy-dir-q" autocomplete="off" /></label>
+      ${/^\d+$/.test(wst.q.trim()) && !wst.found.some((m) => m.bar === b.id && String(m.id) === wst.q.trim()) ? `<p class="dy-note">${L(`Member ID ${esc(wst.q.trim())} এখনো কপিতে আসেনি।`, `Member ID ${esc(wst.q.trim())} is not in the copy yet.`)}
+        <button class="dy-btn" data-dir-now="${b.id}:${esc(wst.q.trim())}" data-testid="dy-dir-now">${L('সাইট থেকে এখনই আনুন', 'Fetch from the site now')}</button></p>` : ''}
       <ul class="dy-tasklist" data-testid="dy-dir-found">${wst.found.filter((m) => m.bar === b.id).map((m) => `<li class="dy-task" data-testid="dy-dir-member">
         <b>#${m.id} ${esc(m.en || m.bn)}</b><div class="dy-note">${m.en ? esc(m.bn) + ' · ' : ''}${esc(m.phone) || L('ফোন এখনো আসেনি', 'phone not read yet')} · ${statusOfBar(b, m.status)}</div>
         <button class="dy-btn" data-dir-add="${m.bar}:${m.id}" ${have.has(String(m.id)) ? 'disabled' : ''}>${have.has(String(m.id)) ? L('তালিকায় আছে', 'On the list') : '＋ ' + L('তালিকায়', 'To the list')}</button></li>`).join('')}</ul>
@@ -1003,6 +1011,16 @@ function wireDir(): void {
       const again = root.querySelector<HTMLInputElement>(`[data-dir-q="${x.dataset.dirQ}"]`);
       again?.focus(); again?.setSelectionRange(pos, pos);
     }, 200);
+  }));
+  root.querySelectorAll<HTMLButtonElement>('[data-dir-now]').forEach((b) => (b.onclick = async () => {
+    const [bar, id] = b.dataset.dirNow!.split(':');
+    b.disabled = true;
+    try {
+      const m = await dirApi.member(bar, +id);
+      wst.found = [{ ...m, bar }, ...wst.found.filter((x) => !(x.bar === bar && x.id === m.id))];
+      wst.dirNote = '';
+    } catch (e) { wst.dirNote = (e as Error & { status?: number }).status === 404 ? L('সাইটে এই আইডির কোনো সদস্য নেই।', 'No member with this ID on the site.') : (e as Error).message; }
+    drawLawyers();
   }));
   root.querySelectorAll<HTMLButtonElement>('[data-dir-add]').forEach((b) => (b.onclick = async () => {
     const [bar, id] = b.dataset.dirAdd!.split(':');
