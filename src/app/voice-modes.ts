@@ -4,7 +4,7 @@ export interface VoiceModes {
   live: boolean;
   /** Record, then Gemini writes it (🎙 held, or the only mode when Live is off). */
   rec: boolean;
-  /** Live model; '' = the default (gemini-3.1-flash-live-preview). */
+  /** Live model; '' = the default (gemini-3.5-transcribe-live, then gemini-3.1-flash-live-preview; decisions.md 138). */
   liveModel: string;
   /** Model for record-to-text; '' = the same as the AI model. */
   recModel: string;

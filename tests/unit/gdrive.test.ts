@@ -92,6 +92,16 @@ describe('Drive calls', () => {
     expect(await pruneBackups('T', 10, d.f)).toBe(0);
   });
 
+  it('one device keeps its own last N: an iPad backing up often never pushes the computer\'s backups out', async () => {
+    const d = fakeDrive();
+    await uploadBackup('T', 'pronotes-backup-pc1.json', '{}', d.f, 'PC');
+    await uploadBackup('T', 'pronotes-backup-pc2.json', '{}', d.f, 'PC');
+    for (let i = 0; i < 6; i++) await uploadBackup('T', `pronotes-backup-ipad${i}.json`, '{}', d.f, 'iPad');
+    expect(await pruneBackups('T', 2, d.f, 'iPad')).toBe(4);
+    const left = (await listBackups('T', d.f)).map((x) => x.name);
+    expect(left).toEqual(['pronotes-backup-ipad5.json', 'pronotes-backup-ipad4.json', 'pronotes-backup-pc2.json', 'pronotes-backup-pc1.json']);
+  });
+
   it('never trashes a file that is not a ProNotes backup', async () => {
     const d = fakeDrive();
     await uploadBackup('T', 'my-notes.json', '{}', d.f);

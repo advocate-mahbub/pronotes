@@ -81,7 +81,8 @@ export function useLiveVoice(o: Opts) {
       onFinal: put,
       onState: (s: LiveState, why?: string) => {
         setState(s);
-        if (s === 'cut') say(why === 'mic' ? 'কল বা অন্য অ্যাপ মাইক নিয়েছে: Live থেমেছে, ▶ চাপলে আবার চলবে' : 'সংযোগ কেটে গেছে: Live থেমেছে, ▶ চাপলে আবার চলবে');
+        // why Live stopped by itself, in words (decisions.md 138)
+        if (s === 'cut') say(why === 'mic' ? 'কল বা অন্য অ্যাপ মাইক নিয়েছে: Live থেমেছে, ▶ চাপলে আবার চলবে' : why === 'silent' ? 'মাইক থেকে কোনো শব্দ আসছে না: অন্য অ্যাপ মাইক ধরে রেখেছে কি না দেখুন, তারপর ▶ চাপুন' : why === 'deaf' ? 'কথা শোনা যাচ্ছে কিন্তু Gemini লেখা ফেরত দিচ্ছে না: আজকের ফ্রি সীমা শেষ হতে পারে, বা Settings-এর Live মডেলটা এই key-তে চলে না' : 'সংযোগ কেটে গেছে: Live থেমেছে, ▶ চাপলে আবার চলবে');
       },
     };
     const e: LiveEngine = kind === 'gemini' ? new GeminiLive(geminiKey, lang, ev, opts.current.model || undefined) : new BrowserLive(lang, ev);
