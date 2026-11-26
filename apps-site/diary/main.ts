@@ -15,6 +15,7 @@ import { COURT_API, MAX_DAYS, counts, emptyQuery, nameIn, rowConditions, run as 
 import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName, typesFor, type MyCourt } from './courts';
 import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, toFile, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
 import * as db from './db';
+import { DISTRICTS, GROUPS as BC_GROUPS, districtOf } from './districts';
 import { api as wapi, benchOf, clearDir, dirApi, dirCount, dropDir, findMembers, memberById, namesFrom, parseCsv, setWatchKey, subscribe, syncDir, toCsv, watchKey, type Advocate, type Bar, type DayRec, type Member } from './watch';
 
 applySize();
@@ -823,7 +824,7 @@ function drawMonth(): void {
 }
 
 // ── the advocates' watch list (decisions.md 135) ─────────────────────────────────────────────────────────────────
-const wst = { mail: false, sms: false, openBars: new Set<string>(), bars: [] as Bar[], local: {} as Record<string, number>, q: '', qBar: '', found: [] as Member[], dirNotes: {} as Record<string, string>, loaded: false, busy: false, error: '', note: '', advocates: [] as Advocate[], days: [] as string[], next: '', day: '', rec: null as DayRec | null, prog: '' };
+const wst = { newFor: '', mail: false, sms: false, openBars: new Set<string>(), bars: [] as Bar[], local: {} as Record<string, number>, q: '', qBar: '', found: [] as Member[], dirNotes: {} as Record<string, string>, loaded: false, busy: false, error: '', note: '', advocates: [] as Advocate[], days: [] as string[], next: '', day: '', rec: null as DayRec | null, prog: '' };
 async function wLoad(day?: string): Promise<void> {
   try {
     wst.error = '';
@@ -989,33 +990,86 @@ const barNote = (b: Bar) => b.kind === 'file' ? L('ফাইল থেকে ভ
   : L('কপি এখনো শুরু হয়নি; পালা এলে সার্ভার নিজে আনবে', 'Not copied yet; the server brings it in its turn');
 /** an advocate's key on the watch list: the bar and the member ID */
 const memberKey = (bar: string, id: string) => `${bar}:${id}`;
-function dirSection(): string {
-  if (!wst.bars.length) return '';
-  const have = new Set(wst.advocates.filter((a) => a.memberId).map((a) => memberKey(a.bar || 'dba', a.memberId)));
-  const isId = /^[A-Za-z]?-?\d+$/.test(wst.q.trim());
-  return `<h3 class="dy-h2">${L('আইনজীবীদের ডিরেক্টরি', 'Directory of advocates')}</h3>
-    ${wst.bars.map((b) => `<details class="dy-w-adv dy-w-bar" data-testid="dy-w-bar" data-bar="${b.id}" ${wst.openBars.has(b.id) ? 'open' : ''}>
+/** SCBA's mark beside a name (+, *, **, ***) as SCBA shows it; what each means is SCBA's (decisions.md 143) */
+const markOf = (m: Member) => !m.mark ? '' : m.mark === '+' ? ' <span class="dy-mark" title="SCBA +">＋</span>' : ` <span class="dy-mark" title="SCBA ${esc(m.mark)}" data-testid="dy-dir-mark">${'★'.repeat(Math.min(3, m.mark.length))}</span>`;
+const barOf = (id: string) => wst.bars.find((x) => x.id === id);
+/** one member, with every number kept: the bar's number, the Bar Council sanad, phone, e-mail, home district */
+function memberLine(m: Member, have: Set<string>, showBar: boolean): string {
+  const b = barOf(m.bar);
+  const bits = [
+    m.en && m.bn ? esc(m.bn) : '',
+    m.barNo ? `${L('বার নং', 'Bar no.')} ${esc(m.barNo)}` : '',
+    m.sanad ? `${L('সনদ', 'Sanad')} ${esc(m.sanad)}` : '',
+    m.phone ? `☎ ${esc(m.phone)}` : L('ফোন নেই', 'no phone'),
+    m.email ? `✉ ${esc(m.email)}` : '',
+    m.district ? `${L('জেলা', 'District')}: ${esc(m.district)}` : '',
+    statusOfBar(b, m.status),
+    showBar && b ? `<i>${esc(L(b.name.bn, b.name.en))}</i>` : '',
+  ].filter(Boolean);
+  const k = memberKey(m.bar, m.id);
+  return `<li class="dy-task" data-testid="dy-dir-member"><b>#${esc(m.id)} ${esc(m.en || m.bn)}</b>${markOf(m)}<div class="dy-note">${bits.join(' · ')}</div>
+    <button class="dy-btn" data-dir-add="${k}" ${have.has(k) ? 'disabled' : ''}>${have.has(k) ? L('তালিকায় আছে', 'On the list') : '＋ ' + L('তালিকায়', 'To the list')}</button></li>`;
+}
+/** one bar's folder: its state, bring-to-device, a file for a folder made here, its own search */
+function barFolder(b: Bar, have: Set<string>): string {
+  const isId = /^\d+$/.test(wst.q.trim());
+  return `<details class="dy-w-adv dy-w-bar" data-testid="dy-w-bar" data-bar="${b.id}" ${wst.openBars.has(b.id) ? 'open' : ''}>
       <summary><b>📁 ${L(b.name.bn, b.name.en)}</b> — <span class="dy-note">${L(`সার্ভারে ${N(b.members)} জন · এই ডিভাইসে ${N(wst.local[b.id] ?? 0)} জন`, `${b.members} on the server · ${wst.local[b.id] ?? 0} on this device`)}</span></summary>
-      <p class="dy-note">${barNote(b)}.${b.detail ? L(` ${N(b.withDetail)} জনের ফোন ও ইংরেজি নাম এসেছে।`, ` ${b.withDetail} with phone and English name.`) : ''}
+      <p class="dy-note">${barNote(b)}.${b.detail ? L(` ${N(b.withDetail)} জনের ফোন, ইমেইল ও ইংরেজি নাম এসেছে।`, ` ${b.withDetail} with phone, e-mail and English name.`) : ''}
         ${b.site ? `<a href="${esc(b.site)}" target="_blank" rel="noopener">${L('সমিতির সাইট', 'The bar’s site')} ↗</a>` : ''}</p>
       ${b.job.error ? `<p class="dy-note warn" data-testid="dy-dir-error">${L('সাইট থেকে আনা যায়নি', 'Could not read the site')}: ${esc(b.job.error)}. ${L('এক ঘণ্টা পর আবার চেষ্টা হবে।', 'It is tried again in an hour.')}</p>` : ''}
       <div class="dy-row"><button class="dy-btn" data-dir-sync="${b.id}" data-testid="dy-dir-sync">${L('ডিভাইসে নামান / হালনাগাদ', 'Bring to this device / update')}</button>
         ${b.kind === 'file' ? `<label class="dy-btn" style="display:inline-flex;align-items:center">${L('CSV ফাইল দিয়ে ভরুন', 'Fill from a CSV file')}<input type="file" accept=".csv,text/csv,.txt" data-dir-file="${b.id}" data-testid="dy-dir-file" hidden /></label>
           <button class="dy-btn warn" data-dir-remove="${b.id}">${L('ফোল্ডার মুছুন', 'Remove the folder')}</button>` : ''}
         <span class="dy-note" data-dir-note="${b.id}" data-testid="dy-dir-note">${esc(wst.dirNotes[b.id] ?? '')}</span></div>
-      <label>${L('Member ID, নাম (বাংলা বা ইংরেজি), ফোন বা সনদ/LIN নম্বর', 'Member ID, name (Bangla or English), phone or sanad/LIN number')}<input data-dir-q="${b.id}" value="${esc(wst.qBar === b.id ? wst.q : '')}" data-testid="dy-dir-q" autocomplete="off" /></label>
-      ${b.detail && wst.qBar === b.id && isId && /^\d+$/.test(wst.q.trim()) && !wst.found.some((m) => m.bar === b.id && m.id === wst.q.trim()) ? `<p class="dy-note">${L(`Member ID ${esc(wst.q.trim())} এখনো কপিতে আসেনি।`, `Member ID ${esc(wst.q.trim())} is not in the copy yet.`)}
+      <label>${L('আইডি, নাম (বাংলা বা ইংরেজি), ফোন, ইমেইল, সনদ বা বার নং, জেলা', 'ID, name (Bangla or English), phone, e-mail, sanad or bar no., district')}<input data-dir-q="${b.id}" value="${esc(wst.qBar === b.id ? wst.q : '')}" data-testid="dy-dir-q" autocomplete="off" /></label>
+      ${b.detail && wst.qBar === b.id && isId && !wst.found.some((m) => m.bar === b.id && m.id === wst.q.trim()) ? `<p class="dy-note">${L(`Member ID ${esc(wst.q.trim())} এখনো কপিতে আসেনি।`, `Member ID ${esc(wst.q.trim())} is not in the copy yet.`)}
         <button class="dy-btn" data-dir-now="${b.id}:${esc(wst.q.trim())}" data-testid="dy-dir-now">${L('সাইট থেকে এখনই আনুন', 'Fetch from the site now')}</button></p>` : ''}
-      <ul class="dy-tasklist" data-testid="dy-dir-found">${wst.found.filter((m) => m.bar === b.id).map((m) => `<li class="dy-task" data-testid="dy-dir-member">
-        <b>#${esc(m.id)} ${esc(m.en || m.bn)}</b><div class="dy-note">${m.en && m.bn ? esc(m.bn) + ' · ' : ''}${esc(m.phone) || L('ফোন নেই', 'no phone')}${m.extra ? ' · ' + esc(m.extra) : ''}${statusOfBar(b, m.status) ? ' · ' + statusOfBar(b, m.status) : ''}</div>
-        <button class="dy-btn" data-dir-add="${memberKey(m.bar, m.id)}" ${have.has(memberKey(m.bar, m.id)) ? 'disabled' : ''}>${have.has(memberKey(m.bar, m.id)) ? L('তালিকায় আছে', 'On the list') : '＋ ' + L('তালিকায়', 'To the list')}</button></li>`).join('')}</ul>
-    </details>`).join('')}
-    <details class="dy-w-adv" data-testid="dy-dir-new"><summary>＋ ${L('নতুন ফোল্ডার (যে বারের তালিকা ফাইলে আছে)', 'New folder (a bar whose list is in a file)')}</summary>
+      <ul class="dy-tasklist" data-testid="dy-dir-found">${wst.qBar === b.id ? wst.found.filter((m) => m.bar === b.id).map((m) => memberLine(m, have, false)).join('') : ''}</ul>
+    </details>`;
+}
+/**
+ * The directory in two parts (decisions.md 143): the Supreme Court Bar, one list; and the judge courts by the Bar
+ * Council's seven groups, each with its districts and, under a district, its bars. A district with no list online
+ * offers a folder to fill from a file.
+ */
+function dirSection(): string {
+  if (!wst.bars.length) return '';
+  const have = new Set(wst.advocates.filter((a) => a.memberId).map((a) => memberKey(a.bar || 'dba', a.memberId)));
+  const supreme = wst.bars.filter((b) => b.court === 'supreme');
+  const judge = wst.bars.filter((b) => b.court !== 'supreme');
+  const inDistrict = (en: string) => judge.filter((b) => districtOf(b.district ?? '')?.en === en);
+  const loose = judge.filter((b) => !districtOf(b.district ?? ''));
+  const count = (bs: Bar[]) => bs.reduce((a, b) => a + b.members, 0);
+  return `<h3 class="dy-h2">${L('আইনজীবীদের ডিরেক্টরি', 'Directory of advocates')}</h3>
+    <h4 class="dy-dir-part">${L('সুপ্রীম কোর্ট', 'Supreme Court')}</h4>
+    ${supreme.map((b) => barFolder(b, have)).join('') || `<p class="dy-note">${L('কোনো তালিকা নেই।', 'No list.')}</p>`}
+    <p class="dy-note">${L('নামের পাশের ＋ ও ★ চিহ্ন সুপ্রীম কোর্ট বারের তালিকায় যেমন আছে তেমন।', 'The ＋ and ★ beside a name are as the Supreme Court Bar’s list shows them.')}</p>
+    <h4 class="dy-dir-part">${L('জজ কোর্ট — বার কাউন্সিলের ৭টা গ্রুপ', 'Judge courts — the Bar Council’s seven groups')}</h4>
+    <label>${L('সব জজ কোর্টের বারে খুঁজুন', 'Search every judge court bar')}<input data-dir-q="judge" value="${esc(wst.qBar === 'judge' ? wst.q : '')}" data-testid="dy-dir-q-judge" autocomplete="off" placeholder="${L('নাম, আইডি, ফোন, ইমেইল, সনদ, জেলা', 'name, ID, phone, e-mail, sanad, district')}" /></label>
+    ${wst.qBar === 'judge' ? `<ul class="dy-tasklist" data-testid="dy-dir-found-judge">${wst.found.map((m) => memberLine(m, have, true)).join('') || `<li class="dy-note">${L('এই ডিভাইসের কপিতে পাওয়া যায়নি।', 'Not found in this device’s copy.')}</li>`}</ul>` : ''}
+    ${BC_GROUPS.map((g) => {
+      const ds = DISTRICTS.filter((x) => x.group === g.id);
+      const bars = ds.flatMap((x) => inDistrict(x.en));
+      return `<details class="dy-w-adv dy-w-group" data-bar="grp-${g.id}" data-testid="dy-dir-group" ${wst.openBars.has('grp-' + g.id) ? 'open' : ''}>
+        <summary><b>${L(g.bn, g.en)}</b> — <span class="dy-note">${L(`${N(ds.length)}টা জেলা · ${N(bars.length)}টা তালিকা · ${N(count(bars))} জন`, `${ds.length} districts · ${bars.length} lists · ${count(bars)} members`)}</span></summary>
+        ${ds.map((x) => {
+          const here = inDistrict(x.en);
+          return `<div class="dy-dir-district" data-testid="dy-dir-district"><div class="dy-row"><b>${L(x.bn, x.en)}</b>
+            ${here.length ? '' : `<span class="dy-note">${L('অনলাইনে তালিকা পাইনি', 'No list found online')}</span>`}<button class="dy-chip" data-dir-new-for="${esc(x.en)}" title="${L('বারের নিজের তালিকা ফাইলে থাকলে', 'When the bar’s own list is in a file')}">＋ ${L('ফাইল দিয়ে ফোল্ডার', 'Folder from a file')}</button></div>
+            ${here.map((b) => barFolder(b, have)).join('')}</div>`;
+        }).join('')}
+      </details>`;
+    }).join('')}
+    ${loose.length ? `<h4 class="dy-dir-part">${L('জেলা দেওয়া নেই', 'No district given')}</h4>${loose.map((b) => barFolder(b, have)).join('')}` : ''}
+    <details class="dy-w-adv" data-testid="dy-dir-new" ${wst.newFor ? 'open' : ''}><summary>＋ ${L('নতুন ফোল্ডার (যে বারের তালিকা ফাইলে আছে)', 'New folder (a bar whose list is in a file)')}</summary>
       <form class="dy-form" data-dir-folder>
-        <div class="dy-two"><label>${L('বারের নাম (বাংলা)', 'Name of the bar (Bangla)')}<input name="bn" data-testid="dy-dir-new-bn" /></label>
-          <label>${L('বারের নাম (ইংরেজি)', 'Name of the bar (English)')}<input name="en" data-testid="dy-dir-new-en" /></label></div>
+        <div class="dy-two"><label>${L('বারের নাম (বাংলা)', 'Name of the bar (Bangla)')}<input name="bn" data-testid="dy-dir-new-bn" value="${esc(wst.newFor ? (districtOf(wst.newFor)?.bn ?? '') + ' জেলা আইনজীবী সমিতি' : '')}" /></label>
+          <label>${L('বারের নাম (ইংরেজি)', 'Name of the bar (English)')}<input name="en" data-testid="dy-dir-new-en" value="${esc(wst.newFor ? wst.newFor + ' District Bar Association' : '')}" /></label></div>
+        <div class="dy-two"><label>${L('কোন আদালতের', 'Which court')}<select name="court" data-testid="dy-dir-new-court"><option value="judge">${L('জজ কোর্ট', 'Judge court')}</option><option value="supreme">${L('সুপ্রীম কোর্ট', 'Supreme Court')}</option></select></label>
+          <label>${L('জেলা', 'District')}<select name="district" data-testid="dy-dir-new-district"><option value="">—</option>${BC_GROUPS.map((g) => `<optgroup label="${esc(L(g.bn, g.en))}">${DISTRICTS.filter((x) => x.group === g.id).map((x) => `<option value="${esc(x.en)}" ${wst.newFor === x.en ? 'selected' : ''}>${L(x.bn, x.en)}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
         <label>${L('সাইট বা উৎস (থাকলে)', 'Site or source (if any)')}<input name="site" type="url" /></label>
-        <p class="dy-note">${L('ফোল্ডার বানিয়ে CSV ফাইল দিন। প্রথম সারিতে কলামের নাম: id (বা LIN/roll), name, name_bn (বা নাম), phone (বা mobile), status, extra (বা sanad)। Excel থেকে “Save as CSV” করলেই চলবে।', 'Make the folder, then give a CSV file. The first line names the columns: id (or LIN/roll), name, name_bn, phone (or mobile), status, extra (or sanad). Excel’s “Save as CSV” is enough.')}</p>
+        <p class="dy-note">${L('ফোল্ডার বানিয়ে CSV ফাইল দিন। প্রথম সারিতে কলামের নাম: id, name, name_bn, phone, email, sanad (বার কাউন্সিলের নম্বর), bar_no (বারের নিজের নম্বর), district (নিজ জেলা), status। Excel থেকে “Save as CSV” করলেই চলবে।', 'Make the folder, then give a CSV file. The first line names the columns: id, name, name_bn, phone, email, sanad (Bar Council number), bar_no (the bar’s own number), district (home district), status. Excel’s “Save as CSV” is enough.')}</p>
         <button class="dy-btn main" data-testid="dy-dir-new-save">${L('ফোল্ডার বানান', 'Make the folder')}</button></form></details>`;
 }
 /** a member as an advocate on the watch list: the English name (as the cause lists write it); read now if missing */
@@ -1023,7 +1077,7 @@ async function memberToAdvocate(m: Member): Promise<Partial<Advocate>> {
   let x = m;
   if (!x.en && wst.bars.find((b) => b.id === m.bar)?.detail) x = { ...x, ...(await dirApi.member(m.bar, m.id).catch(() => ({}))) };
   const bar = wst.bars.find((b) => b.id === m.bar);
-  return { name: x.en || x.bn, memberId: x.id, bar: m.bar, phone: x.phone, note: bar ? L(bar.name.bn, bar.name.en) : '' };
+  return { name: x.en || x.bn, memberId: x.id, bar: m.bar, phone: x.phone, email: x.email ?? '', note: bar ? L(bar.name.bn, bar.name.en) : '' };
 }
 async function refreshBars(): Promise<void> {
   wst.bars = await dirApi.bars();
@@ -1048,7 +1102,8 @@ function wireDir(): void {
     clearTimeout(timer);
     timer = window.setTimeout(async () => {
       wst.q = x.value; wst.qBar = x.dataset.dirQ!;
-      wst.found = await findMembers(x.value, x.dataset.dirQ);
+      // the judge courts' box looks in every bar that is not the Supreme Court's
+      wst.found = await findMembers(x.value, wst.qBar === 'judge' ? (m) => barOf(m.bar)?.court !== 'supreme' : wst.qBar, wst.qBar === 'judge' ? 60 : 30);
       const pos = x.selectionStart;
       drawLawyers();
       const again = root.querySelector<HTMLInputElement>(`[data-dir-q="${x.dataset.dirQ}"]`);
@@ -1080,13 +1135,17 @@ function wireDir(): void {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
     try {
-      const id = await dirApi.folder(get(f, 'bn'), get(f, 'en'), get(f, 'site'));
+      const id = await dirApi.folder(get(f, 'bn'), get(f, 'en'), get(f, 'site'), get(f, 'court'), get(f, 'district'));
+      wst.newFor = '';
       await refreshBars();
       wst.openBars.add(id);
+      const g = districtOf(get(f, 'district'))?.group;
+      if (g) wst.openBars.add('grp-' + g);
       note(id, L('ফোল্ডার হয়েছে; এবার CSV ফাইল দিন।', 'Folder made; now give a CSV file.'));
     } catch (err) { wst.error = (err as Error).message; }
     drawLawyers();
   });
+  root.querySelectorAll<HTMLButtonElement>('[data-dir-new-for]').forEach((b) => (b.onclick = () => { wst.newFor = b.dataset.dirNewFor!; drawLawyers(); root.querySelector('[data-testid="dy-dir-new"]')?.scrollIntoView({ block: 'center' }); }));
   root.querySelectorAll<HTMLInputElement>('[data-dir-file]').forEach((x) => (x.onchange = async () => {
     const id = x.dataset.dirFile!;
     const file = x.files?.[0];

@@ -24,14 +24,15 @@ const detailPage = (id: number) => `<div class="details_id"><h5>Member ID</h5><P
     <p>MEMBER NUMBER ${id}</p></div>
   <div class="contact_inner"><p><span><i class="fas fa-phone-alt"></i></span>0170000${String(id).padStart(4, '0')}</p></div>
   <div class="contact_inner"><p><span><i class="far fa-envelope"></i></span>x@example.com</p></div>
-  <td><strong>Father's Name</strong></td><td>NOT READ</td>`;
+  <tr><td><strong>Father's Name</strong></td><td>NOT READ</td></tr>
+  <tr> <td> <strong>District</strong></td> <td class="padding_5"> : </td> <td>Lakshmipur</td> </tr>`;
 
 describe('Dhaka Bar pages', () => {
   it('a list page: the total and each ID with the Bangla name', () => {
     expect(parseList(listPage(30, [1, 2]))).toEqual({ total: 30, members: [{ id: 1, bn: 'সদস্য 1' }, { id: 2, bn: 'সদস্য 2' }] });
   });
   it('a member page: the English name, the phone, the status; nothing else', () => {
-    expect(parseDetail(detailPage(7))).toEqual({ en: 'MEMBER NUMBER 7', phone: '01700000007', status: 'Active Member' });
+    expect(parseDetail(detailPage(7))).toEqual({ en: 'MEMBER NUMBER 7', phone: '01700000007', status: 'Active Member', email: 'x@example.com', district: 'Lakshmipur' });
     expect(parseDetail('<p>not a member</p>')).toBeNull();
   });
 });
@@ -60,9 +61,9 @@ describe('the directory copy', () => {
     i = await dirStep(env, 'dba', { get: get(calls), now: Date.parse('2026-11-26T10:05:00Z') });
     expect(i.withDetail).toBe(30);
     const s = JSON.parse(env.WATCH.m.get('dir:dba:s:0')!);
-    expect(s[7]).toEqual(['সদস্য 7', 'MEMBER NUMBER 7', '01700000007', 1, '2026-11-26', '']);
+    // decisions.md 143: the e-mail and the home district are kept; the father's name and the rest are not
+    expect(s[7]).toEqual(['সদস্য 7', 'MEMBER NUMBER 7', '01700000007', 1, '2026-11-26', '', 'x@example.com', '', 'Lakshmipur', '']);
     expect(JSON.stringify(s)).not.toContain('NOT READ');
-    expect(JSON.stringify(s)).not.toContain('example.com');
     i = await dirStep(env, 'dba', { get: get(calls), now: Date.parse('2026-11-26T10:10:00Z') });
     expect(i.job.phase).toBe('done');
     const n = calls.length;
@@ -101,8 +102,8 @@ ${id - 990}(A)</td><td class="first_name-field">
 <span class="textarea">0170000${id}</span></td><td class="photo-field"><img src="x.jpg" /></td><td class="remark-field">${id === 1002 ? '<span class="textarea">Dead\n09-07-2021</span>' : ''}</td></tr>`).join('') + '</tbody>';
   it('Rajshahi: RABA ID, English name, mobile, sanad number, remark', () => {
     expect(rabaList(rabaPage(30, [1001, 1002]))).toEqual({ total: 30, members: [
-      { id: 1001, en: 'Member 1001', phone: '01700001001', statusText: '', extra: 'Sanad 11(A)' },
-      { id: 1002, en: 'Member 1002', phone: '01700001002', statusText: 'Dead 09-07-2021', extra: 'Sanad 12(A)' }] });
+      { id: 1001, en: 'Member 1001', phone: '01700001001', statusText: '', sanad: '11(A)' },
+      { id: 1002, en: 'Member 1002', phone: '01700001002', statusText: 'Dead 09-07-2021', sanad: '12(A)' }] });
   });
   it('Rajshahi read page by page to the last; done', async () => {
     const env = { WATCH: kv() };
@@ -112,22 +113,23 @@ ${id - 990}(A)</td><td class="first_name-field">
     expect(calls).toEqual(['https://raba.com.bd/membership/?listpage=1&instance=1', 'https://raba.com.bd/membership/?listpage=2&instance=1']);
     expect(i.members).toBe(30);
     expect(i.job.phase).toBe('done');
-    expect(JSON.parse(env.WATCH.m.get('dir:raba:s:1')!)['1005']).toEqual(['', 'Member 1005', '01700001005', 0, '2026-11-27', 'Sanad 15(A)']);
+    expect(JSON.parse(env.WATCH.m.get('dir:raba:s:1')!)['1005']).toEqual(['', 'Member 1005', '01700001005', 0, '2026-11-27', '', '', '15(A)', '', '']);
   });
   it('Supreme Court Bar: one POST to its API; only ID, name, mobile, status kept; Chittagong keeps the LIN', async () => {
     const env = { WATCH: kv() };
     const asked: [string, RequestInit | undefined][] = [];
-    const list = [{ memberId: 12, memberName: 'ABUL  KASHEM', mobile: '01700000012', status: 'Active', picture: 'p.jpg', vTelOffice: '9', barDateOfEnrollment: 'x' },
+    const list = [{ memberId: 12, memberName: 'ABUL  KASHEM', mobile: '01700000012', status: 'Active', picture: 'p.jpg', vTelOffice: '9', barDateOfEnrollment: 'x', email: 'a@k.bd', starMark: '**', presentAddress: 'NOT KEPT' },
       { memberId: 2005, memberName: 'Z', mobile: '', status: 'Died' }, { memberId: null, memberName: 'no id' }];
     const get = async (u: string, init?: RequestInit) => { asked.push([u, init]); return JSON.stringify(u.includes('cdba') ? list.map((m) => ({ ...m, linNo: 77 })) : list); };
     const i = await dirStep(env, 'scba', { get, now: Date.parse('2026-11-27T04:00:00Z') });
     expect(asked).toEqual([['https://api.scba.org.bd/api/esl/memberlist', { method: 'POST' }]]);
     expect(i).toMatchObject({ members: 2, job: { phase: 'done', error: '' } });
     const s0 = JSON.parse(env.WATCH.m.get('dir:scba:s:0')!);
-    expect(s0['12']).toEqual(['', 'ABUL KASHEM', '01700000012', 'Active', '2026-11-27', '']);
+    expect(s0['12']).toEqual(['', 'ABUL KASHEM', '01700000012', 'Active', '2026-11-27', '', 'a@k.bd', '', '', '**']);
     expect(JSON.stringify(s0)).not.toContain('p.jpg');
+    expect(JSON.stringify(s0)).not.toContain('NOT KEPT');
     await dirStep(env, 'cdba', { get, now: Date.parse('2026-11-27T04:00:00Z') });
-    expect(JSON.parse(env.WATCH.m.get('dir:cdba:s:2')!)['2005'][5]).toBe('LIN 77');
+    expect(JSON.parse(env.WATCH.m.get('dir:cdba:s:2')!)['2005'][5]).toBe('77');
   });
   it('a site that fails: the error is kept, the next bar has its turn, it is tried again an hour later', async () => {
     const env = { WATCH: kv() };
@@ -153,7 +155,7 @@ ${id - 990}(A)</td><td class="first_name-field">
     expect((await call(`/dir/folder?bar=${id}`, { method: 'DELETE' })).b).toEqual({ removed: id });
     expect([...env.WATCH.m.keys()].some((k) => k.startsWith(`dir:${id}`))).toBe(false);
     expect(shardOf('S-1200')).toBe(1);
-    expect(cleanImport([{ id: ' 9 ', name: ' X  Y ' }])).toEqual([{ id: '9', en: 'X Y', bn: '', phone: '', statusText: '', extra: '' }]);
+    expect(cleanImport([{ id: ' 9 ', name: ' X  Y ', email: 'x@y.z', sanad: '55', district: 'Feni' }])).toEqual([{ id: '9', en: 'X Y', bn: '', phone: '', statusText: '', email: 'x@y.z', sanad: '55', barNo: '', district: 'Feni' }]);
   });
 });
 describe('Gazipur: Dhaka’s software at another site', () => {
@@ -165,5 +167,35 @@ describe('Gazipur: Dhaka’s software at another site', () => {
     const env = { WATCH: kv() };
     const i = await dirStep(env, 'gdba', { get: async (u: string) => (/member\/1$/.test(u) ? listPage(2, [4, 12]) : listPage(0, [])), now: Date.parse('2026-11-27T04:00:00Z') });
     expect(i.members).toBe(2);
+  });
+});
+
+// decisions.md 143: the district judiciary's lawyers' portals, for districts whose bar has no list of its own here
+describe('judiciary portals', () => {
+  it('a table: name and mobile per row; serial numbers and headings skipped; Bangla digits read', async () => {
+    // @ts-expect-error plain JS module of the Worker
+    const { parsePortal, slugOf } = await import('../../worker/court/src/bars/judiciary.js');
+    const table = `<table><tr><th>ক্রমিক</th><th>নাম</th><th>মোবাইল</th></tr>
+      <tr><td>১</td><td>মোঃ করিম উদ্দিন</td><td>০১৭১১-২২৩৩৪৪</td></tr>
+      <tr><td>2</td><td>Rahima Khatun</td><td>01811 223344, 01911223344</td></tr>
+      <tr><td>3</td><td>No Phone</td><td></td></tr></table>`;
+    expect(parsePortal(table)).toEqual([
+      { id: '01711223344', bn: 'মোঃ করিম উদ্দিন', phone: '01711223344', statusText: '' },
+      { id: '01811223344', en: 'Rahima Khatun', phone: '01811223344, 01911223344', statusText: '' }]);
+    const lines = `<p>মিঃ বদরুদ্দোজা (সহযোগী সদস্য) · রামনগর, কোতয়ালী · ০১৭১৪-৩০৩৬১৪</p><p>মিঃ সৈয়দ নজরুল ইসলাম · পুরাতন কসবা · ০১৭১৫-৮৬৯২২৪</p><p>ফোন: ০১৭০০-০০০০০০</p>`;
+    expect(parsePortal(lines).map((m: { bn: string }) => m.bn)).toEqual(['মিঃ বদরুদ্দোজা (সহযোগী সদস্য)', 'মিঃ সৈয়দ নজরুল ইসলাম']); // "ফোন: …" is a label, not a lawyer
+    expect(slugOf("Cox's Bazar")).toBe('coxsbazar');
+    expect(slugOf('Jashore')).toBe('jashore');
+  });
+  it('every district is in the directory: its bar’s own list, or its judiciary portal', async () => {
+    // @ts-expect-error plain JS module of the Worker
+    const { BARS } = await import('../../worker/court/src/dir.js');
+    const { DISTRICTS } = await import('../../apps-site/diary/districts');
+    const judge = Object.values(BARS as Record<string, { court: string; district: string }>).filter((b) => b.court === 'judge');
+    expect(new Set(judge.map((b) => b.district))).toEqual(new Set(DISTRICTS.map((d) => d.en)));
+    expect(BARS['j-jashore']).toBeTruthy();
+    expect(BARS['j-dhaka']).toBeUndefined(); // Dhaka has its bar's own list
+    expect(DISTRICTS).toHaveLength(64);
+    expect(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((g) => DISTRICTS.filter((d) => d.group === g).length)).toEqual([6, 11, 8, 7, 9, 11, 12]);
   });
 });

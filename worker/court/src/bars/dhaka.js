@@ -7,6 +7,9 @@
 export const id = 'dba';
 export const name = { bn: 'ঢাকা আইনজীবী সমিতি', en: 'Dhaka Bar Association' };
 export const site = 'https://dhakabarassociation.com/site/';
+/** where the bar is: a judge court bar in Dhaka district (decisions.md 143) */
+export const court = 'judge';
+export const district = 'Dhaka';
 /** the statuses as the site numbers them; `detail`: the member pages are read for these (practising members) */
 export const STATUSES = [
   { n: 1, en: 'Active Member', bn: 'সক্রিয়', detail: true }, { n: 3, en: 'Defaulter', bn: 'বকেয়া', detail: true },
@@ -31,20 +34,22 @@ export function parseList(html) {
   for (const m of html.matchAll(/Member Id:\s*<span>\s*(\d+)\s*<\/span>\s*<\/h3>\s*<h4>([\s\S]*?)<\/h4>/g)) members.push({ id: +m[1], bn: text(m[2]) });
   return { total, members };
 }
-/** a member's page: the English name, the phone, the status as written; null when the page has no member */
+/** a member's page: the English name, the phone, the e-mail, the home district, the status as written; null when the page has no member */
 export function parseDetail(html) {
   const nm = html.match(/class="member_details_name">\s*<p>([\s\S]*?)<\/p>/);
   if (!nm) return null;
   const phone = html.match(/fa-phone-alt[^<]*<\/i><\/span>([^<]*)</)?.[1] ?? '';
   const status = html.match(/<h5>Member Status<\/h5>\s*<p[^>]*>([^<]*)</)?.[1] ?? '';
-  return { en: text(nm[1]), phone: phone.replace(/[^\d+,/ ]/g, '').trim().slice(0, 40), status: status.trim() };
+  const email = html.match(/fa-envelope"><\/i><\/span>\s*([^<\s]+@[^<\s]+)\s*</)?.[1] ?? '';
+  const home = html.match(/<strong>District<\/strong><\/td>\s*<td[^>]*>[^<]*<\/td>\s*<td>([^<]*)<\/td>/)?.[1] ?? '';
+  return { en: text(nm[1]), phone: phone.replace(/[^\d+,/ ]/g, '').trim().slice(0, 40), status: status.trim(), email: email.trim().slice(0, 120), district: text(home).slice(0, 40) };
 }
 
 /** the same software at another bar's site (decisions.md 140): the same pages, statuses and member pages */
-export function sameAs(id2, name2, site2) {
-  return { id: id2, name: name2, site: site2, kind, STATUSES, PER_PAGE, start, next, done, parseList, parseDetail,
+export function sameAs(id2, name2, site2, district2) {
+  return { id: id2, name: name2, site: site2, court: 'judge', district: district2, kind, STATUSES, PER_PAGE, start, next, done, parseList, parseDetail,
     listUrl: (status, offset) => site2 + `member/${status}` + (offset ? `/${offset}` : ''),
     detailUrl: (memberId) => site2 + `member-details/${memberId}` };
 }
 /** Gazipur District Bar Association — the same software as Dhaka's (seen at gazipurdistrictbarassociation.com/site/member/1) */
-export const gazipur = sameAs('gdba', { bn: 'গাজীপুর জেলা আইনজীবী সমিতি', en: 'Gazipur District Bar Association' }, 'https://gazipurdistrictbarassociation.com/site/');
+export const gazipur = sameAs('gdba', { bn: 'গাজীপুর জেলা আইনজীবী সমিতি', en: 'Gazipur District Bar Association' }, 'https://gazipurdistrictbarassociation.com/site/', 'Gazipur');

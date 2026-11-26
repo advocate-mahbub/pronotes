@@ -155,3 +155,9 @@ table.dy-month { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .dy-w-bar { background: color-mix(in srgb, var(--accent) 5%, var(--sheet)); }
 .dy-w-bar label { display: block; margin: 8px 0; }
 .dy-w-bar input { width: 100%; }
+/* the directory by court and Bar Council group (decisions.md 143) */
+.dy-dir-part { margin: 14px 0 6px; font-size: 15px; }
+.dy-w-group > summary { font-size: 15px; }
+.dy-dir-district { border-top: 1px dashed var(--line); padding: 6px 0; }
+.dy-dir-district:first-of-type { border-top: 0; }
+.dy-mark { color: #d98b00; }
