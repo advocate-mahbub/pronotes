@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { endOf, monthMarks, monthWeeks, nextMonth, runningOut, todosFor, warnLevel, mergeTasks, type Order, type Todo } from '../../apps-site/diary/tasks';
-import { toBackup } from '../../apps-site/diary/model';
+import { glance, toBackup, toFile, type Case } from '../../apps-site/diary/model';
 
 // decisions.md 132: orders in force, to-dos, the month
 const o = (id: string, until?: string, ended?: boolean): Order => ({ id, caseId: 'c', kind: 'stay', date: '2026-06-01', until, ended, updated: 1 });
@@ -40,8 +40,8 @@ describe('the month', () => {
   });
   it('marks: dates, orders running out, to-dos due', () => {
     const m = monthMarks('2026-11', ['2026-11-26', '2026-11-26', '2026-12-01'], [o('a', '2026-11-30'), o('b', '2026-11-30', true)], [{ id: 't', text: 't', due: '2026-11-26', updated: 1 }]);
-    expect(m.get('2026-11-26')).toEqual({ hearings: 2, orders: 0, todos: 1 });
-    expect(m.get('2026-11-30')).toEqual({ hearings: 0, orders: 1, todos: 0 });
+    expect(m.get('2026-11-26')).toEqual({ hearings: 2, orders: 0, todos: 1, filings: 0 });
+    expect(m.get('2026-11-30')).toEqual({ hearings: 0, orders: 1, todos: 0, filings: 0 });
     expect(m.has('2026-12-01')).toBe(false);
   });
 });
@@ -54,5 +54,16 @@ describe('backup', () => {
     expect(toBackup([], []).orders).toBeUndefined();
     const merged = mergeTasks([o('a', '2026-12-01')], [{ ...o('a', '2027-01-01'), updated: 2 }, { ...o('z'), updated: 1 }, null]);
     expect(merged.map((x) => [x.id, x.until])).toEqual([['a', '2027-01-01'], ['z', undefined]]);
+  });
+});
+
+// decisions.md 133: matters not filed yet
+describe('দাখিল বাকি', () => {
+  const C = (id: string, status?: Case['status'], fileBy?: string): Case => ({ id, court: 'x', caseNo: '', parties: id, status, fileBy, created: 1, updated: 1 });
+  it('soonest last day first, undated last; counted on the cases page; marked on the month', () => {
+    const cs = [C('a', 'tofile'), C('b', 'tofile', '2026-12-10'), C('c', 'open'), C('d', 'tofile', '2026-11-30')];
+    expect(toFile(cs).map((c) => c.id)).toEqual(['d', 'b', 'a']);
+    expect(glance('2026-11-26', cs, []).tofile).toBe(3);
+    expect(monthMarks('2026-11', [], [], [], ['2026-11-30']).get('2026-11-30')?.filings).toBe(1);
   });
 });

@@ -69,11 +69,12 @@ export function monthWeeks(month: string): (Day | null)[][] {
 }
 export const nextMonth = (month: string, n: number) => endOf(`${month}-01`, n, 'm').slice(0, 7);
 
-export interface Marks { hearings: number; orders: number; todos: number }
+export interface Marks { hearings: number; orders: number; todos: number; filings: number }
 /** what each day of a month holds: dates in the diary, orders running out, to-dos due */
-export function monthMarks(month: string, hearingDays: Day[], orders: Order[], todos: Todo[]): Map<Day, Marks> {
+export function monthMarks(month: string, hearingDays: Day[], orders: Order[], todos: Todo[], fileBy: Day[] = []): Map<Day, Marks> {
   const m = new Map<Day, Marks>();
-  const at = (d: Day) => { if (!m.has(d)) m.set(d, { hearings: 0, orders: 0, todos: 0 }); return m.get(d)!; };
+  const at = (d: Day) => { if (!m.has(d)) m.set(d, { hearings: 0, orders: 0, todos: 0, filings: 0 }); return m.get(d)!; };
+  for (const d of fileBy) if (d.startsWith(month)) at(d).filings++;
   for (const d of hearingDays) if (d.startsWith(month)) at(d).hearings++;
   for (const o of orders) if (!o.ended && o.until?.startsWith(month)) at(o.until).orders++;
   for (const t of todos) if (!t.done && t.due?.startsWith(month)) at(t.due).todos++;

@@ -357,3 +357,38 @@ test('case diary: orders running out, to-dos, the month calendar; an older diary
   await page.getByTestId('dy-save').click();
   await expect(page.getByTestId('dy-running-out')).toHaveCount(0);
 });
+
+// decisions.md 133: a matter not filed yet, from the time-limit count; the 2026 court names
+test('case diary: “to be filed” from the time-limit count, then filed; the new civil court names', async ({ page }) => {
+  await page.goto(APPS + '/diary/');
+  await page.getByTestId('dy-tab-count').click();
+  await page.getByTestId('dy-c-days').fill('30');
+  await page.getByTestId('dy-c-days').dispatchEvent('change');
+  await page.getByTestId('dy-c-tofile').click();
+  await expect(page.getByTestId('dy-f-status')).toHaveValue('tofile');
+  await expect(page.getByTestId('dy-f-fileby')).not.toHaveValue('');
+  await page.getByTestId('dy-f-court').fill('জেলা জজ আদালত, ঢাকা');
+  await page.getByTestId('dy-f-parties').fill('করিম বনাম রহিম (আপিল করা হবে)');
+  await page.getByTestId('dy-save').click();
+  // the day page lists it with the days left
+  await page.getByTestId('dy-tab-day').click();
+  await expect(page.getByTestId('dy-tofile-item')).toContainText('করিম বনাম রহিম');
+  await expect(page.getByTestId('dy-tofile-left')).toContainText('দিন বাকি');
+  // the cases page counts it
+  await page.getByTestId('dy-tab-cases').click();
+  await expect(page.getByTestId('dy-glance-tofile')).toContainText('১');
+  await expect(page.getByTestId('dy-case')).toContainText('(দাখিল বাকি)');
+  // filed: number written, status ongoing — off the list
+  await page.getByTestId('dy-case').click();
+  await page.locator('[data-edit]').click();
+  await page.getByTestId('dy-f-no').fill('দেওয়ানি আপিল ১২/২০২৬');
+  await page.getByTestId('dy-f-status').selectOption('open');
+  await page.getByTestId('dy-save').click();
+  await page.getByTestId('dy-tab-day').click();
+  await expect(page.getByTestId('dy-tofile')).toHaveCount(0);
+  // a saved own court with the old name reads with the new one
+  await page.evaluate(() => localStorage.setItem('pn-diary-courts', JSON.stringify([{ name: 'সিনিয়র সহকারী জজ, ১ম আদালত, ঢাকা', tier: 'lower' }])));
+  await page.reload();
+  await page.getByTestId('dy-tab-cases').click();
+  await expect(page.locator('#dy')).toContainText('সিনিয়র সিভিল জজ, ১ম আদালত, ঢাকা');
+});

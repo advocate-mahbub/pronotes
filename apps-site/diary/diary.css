@@ -139,3 +139,5 @@ table.dy-month { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .shut-key { display: inline-block; width: 14px; height: 10px; vertical-align: middle; background: color-mix(in srgb, var(--muted) 25%, transparent); border-radius: 2px; }
 @media (max-width: 480px) { .dy-month td { height: 54px; padding: 2px; } .m { padding: 0 3px; font-size: 11px; } }
 @media print { .dy-tasks { display: none; } }
+/* দাখিল বাকি (decisions.md 133) */
+.m.f { background: color-mix(in srgb, #d98b00 22%, transparent); color: #8a5800; }
