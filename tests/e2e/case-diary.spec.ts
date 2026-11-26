@@ -160,6 +160,10 @@ test('case diary: advanced search — my cases over 30 days with counts, the arc
   await expect(page.locator('[data-print]')).toHaveText('প্রিন্ট');
   await page.getByTestId('dy-sc-name').fill('Mahbubur Rahman');
   await expect(page.locator('.dy-sc label.chk')).toContainText('ডায়েরিভুক্ত মামলা — উচ্চ আদালতে ০টা; সাথে আইনজীবী হিসেবে “Mahbubur Rahman” নাম আছে এমন মামলা');
+  // the dates are in the advanced part only (decisions.md 134)
+  await expect(page.getByTestId('dy-sc-from')).toBeHidden();
+  await expect(page.getByTestId('dy-sc-party')).toBeHidden();
+  await page.getByTestId('dy-sc-more').click();
   await page.getByTestId('dy-sc-30').click();
   await expect(page.getByTestId('dy-sc-from')).toHaveValue('2026-10-25');
   await page.getByTestId('dy-sc-go').click();
@@ -174,9 +178,8 @@ test('case diary: advanced search — my cases over 30 days with counts, the arc
   await expect(page.getByTestId('dy-sc-i-text')).toBeHidden();
   await page.getByTestId('dy-sc-i').click();
   await expect(page.getByTestId('dy-sc-i-text')).toContainText('শর্তগুলো একসাথে মেলানো হয়');
-  await expect(page.getByTestId('dy-sc-party')).toBeHidden();
   await expect(page.getByTestId('dy-sc-more')).toContainText('অ্যাডভান্সড সার্চ');
-  await page.getByTestId('dy-sc-more').click();
+  await expect(page.getByTestId('dy-sc-party')).toBeVisible(); // a range set keeps the advanced part open
   await page.getByTestId('dy-sc-result').fill('rule');
   await page.getByTestId('dy-sc-go').click();
   await expect(page.getByTestId('dy-sc-go')).toBeEnabled({ timeout: 20_000 });
