@@ -53,3 +53,13 @@ The check runs every 10 minutes from 16:00 to 00:50 Bangladesh time and reads 12
 (about 60–70 lists) is read in about an hour after the lists come out. **Search now** reads it at once.
 On the free plan a run has very little CPU time; if the Worker's log shows "exceeded CPU", lower `BATCH` in
 `worker/court/src/watch.js`.
+
+## The bar directory (decisions.md 136) — admin only
+
+The same scheduled runs make a copy of the Dhaka Bar Association's public member pages in the KV store: member ID,
+name in Bangla and English, phone and status — nothing else (the pages also show father's name, religion, addresses
+and more; those are not read). About 34,700 members: the list pages take about half a day of runs; the members'
+own pages (practising members only, about 31,000; 40 a run, whenever no cause list is being read) take a few days.
+Then the copy is brought up to date weekly, and a member's page is read again after 90 days.
+In the diary's Advocates tab, open the folder, tap **Bring to this device**, then search by member ID, name or phone.
+Nothing more to set up: it uses the same KV store and admin key. Other bars are added as `worker/court/src/bars/*.js`.

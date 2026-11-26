@@ -151,3 +151,7 @@ table.dy-month { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .dy-w-table td { vertical-align: top; }
 .dy-w-new { border-top: 1px solid var(--line); padding-top: 10px; }
 .dy-w-bulk { margin: 10px 0; }
+/* the bar directory (decisions.md 136) */
+.dy-w-bar { background: color-mix(in srgb, var(--accent) 5%, var(--sheet)); }
+.dy-w-bar label { display: block; margin: 8px 0; }
+.dy-w-bar input { width: 100%; }

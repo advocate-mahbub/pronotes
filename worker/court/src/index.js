@@ -31,7 +31,7 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: { ...headers(req), 'Access-Control-Allow-Methods': 'GET, PUT, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
-    if (url.pathname.startsWith('/watch/')) {
+    if (url.pathname.startsWith('/watch/') || url.pathname.startsWith('/dir/')) {
       return watch(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }));
     }
     if (req.method !== 'GET') return bad(req, 'GET only', 405);

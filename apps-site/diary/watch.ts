@@ -4,6 +4,7 @@
  * The key is kept on the admin's own device only (localStorage pn-watch-key). Without it the page asks for it,
  * and the tab is not shown.
  */
+import { openDB, type IDBPDatabase } from 'idb';
 import { COURT_API } from './causelist';
 
 export interface Advocate { id: string; name: string; alt: string; memberId: string; phone: string; email: string; note: string; added: number }
@@ -65,3 +66,67 @@ export async function subscribe(): Promise<'on' | 'denied' | 'unsupported'> {
   await api.sub(s.endpoint);
   return 'on';
 }
+
+// ── the bar directory (decisions.md 136): the Worker's copy, brought to the admin's device for a quick search ─────
+export interface Bar { id: string; name: { bn: string; en: string }; site: string; statuses: { n: number; bn: string; en: string }[]; members: number; withDetail: number; updated: number; job: { phase: string }; shards: Record<string, { count: number; detail: number; updated: number }> }
+/** a member as kept: [Bangla name, English name, phone, status, day read] */
+export type Row = [string, string, string, number, string];
+export interface Member { bar: string; id: number; bn: string; en: string; phone: string; status: number }
+export const dirApi = {
+  bars: () => call<{ bars: Bar[] }>('/dir/bars').then((j) => j.bars),
+  shard: (bar: string, n: number) => call<{ members: Record<string, Row> }>(`/dir/shard?bar=${bar}&n=${n}`).then((j) => j.members),
+  member: (bar: string, id: number) => call<Member>(`/dir/member?bar=${bar}&id=${id}`),
+};
+let dirp: Promise<IDBPDatabase> | null = null;
+const dirDb = () => (dirp ??= openDB('pronotes-dir', 1, { upgrade(d) { d.createObjectStore('shards'); } }));
+/** bring the shards that changed since this device last took them; returns how many were brought */
+export async function syncDir(bar: Bar, onStep?: (done: number, all: number) => void): Promise<number> {
+  const d = await dirDb();
+  const want: number[] = [];
+  for (const [n, s] of Object.entries(bar.shards)) {
+    const have = (await d.get('shards', `${bar.id}:${n}`)) as { updated: number } | undefined;
+    if (!have || have.updated < s.updated) want.push(+n);
+  }
+  let i = 0;
+  for (const n of want) {
+    const members = await dirApi.shard(bar.id, n);
+    await d.put('shards', { updated: bar.shards[n].updated, members }, `${bar.id}:${n}`);
+    onStep?.(++i, want.length);
+  }
+  memo = null;
+  return want.length;
+}
+let memo: Member[] | null = null;
+async function all(): Promise<Member[]> {
+  if (memo) return memo;
+  const d = await dirDb();
+  const out: Member[] = [];
+  for (const key of (await d.getAllKeys('shards')) as string[]) {
+    const bar = key.split(':')[0];
+    const { members } = (await d.get('shards', key)) as { members: Record<string, Row> };
+    for (const [id, m] of Object.entries(members)) out.push({ bar, id: +id, bn: m[0], en: m[1], phone: m[2], status: m[3] });
+  }
+  return (memo = out.sort((a, b) => a.id - b.id));
+}
+export const dirCount = async () => (await all()).length;
+export const clearDir = async () => { memo = null; await (await dirDb()).clear('shards'); };
+const fold = (s: string) => s.toLowerCase().replace(/[.\s,-]+/g, ' ').trim();
+const digits = (s: string) => s.replace(/\D/g, '');
+/**
+ * Members by what was typed: a number alone is a member ID (exact first) or part of a phone; anything else, words of
+ * the Bangla or English name, in any order. At most `max`.
+ */
+export async function findMembers(q: string, bar = '', max = 30): Promise<Member[]> {
+  const list = (await all()).filter((m) => !bar || m.bar === bar);
+  const t = q.trim();
+  if (!t) return [];
+  if (/^\+?[\d\s-]+$/.test(t)) {
+    const d = digits(t);
+    const byId = list.filter((m) => String(m.id) === d);
+    const byPhone = d.length >= 4 ? list.filter((m) => digits(m.phone).includes(d.replace(/^88/, ''))) : [];
+    return [...byId, ...byPhone.filter((m) => !byId.includes(m))].slice(0, max);
+  }
+  const words = fold(t).split(' ').filter(Boolean);
+  return list.filter((m) => { const h = fold(m.bn + ' ' + m.en); return words.every((w) => h.includes(w)); }).slice(0, max);
+}
+export const memberById = async (bar: string, id: number) => (await all()).find((m) => m.bar === bar && m.id === id);

@@ -15,6 +15,7 @@
  */
 import { parseBenches, parseList } from './parse.js';
 import { nameIn } from '../../../apps-site/diary/causelist.ts';
+import { dirHandle, dirStep } from './dir.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** benches read per run: a free Worker may make 50 requests per run, and has little CPU time */
@@ -111,16 +112,25 @@ export async function step(env, day, { get = page, now = Date.now() } = {}) {
   return { rec, fresh };
 }
 
-/** the scheduled run: one step for the target day; once the day is read through, a push to the admin's devices */
-export async function scheduled(env, now = Date.now()) {
+/** the evening: 16:00 to 01:00 Bangladesh time */
+export const evening = (now = Date.now()) => { const h = new Date(now + 6 * 3600e3).getUTCHours(); return h >= 16 || h < 1; };
+/**
+ * The scheduled run (every 5 minutes). In the evening: one step for the target day; once the day is read through,
+ * a push to the admin's devices. Whenever no list is being read: a share of the bar directory's copy (dir.js).
+ */
+export async function scheduled(env, now = Date.now(), { get } = {}) {
   if (!env.WATCH) return;
-  const day = targetDay(now);
-  const { rec } = await step(env, day, { now });
-  if (rec.done && rec.total > rec.notified) {
-    await notifyAll(env);
-    rec.notified = rec.total;
-    await putJSON(env.WATCH, 'day:' + day, rec);
+  if (evening(now)) {
+    const day = targetDay(now);
+    const { rec } = await step(env, day, { now, ...(get ? { get } : {}) });
+    if (rec.done && rec.total > (rec.notified ?? 0)) {
+      await notifyAll(env);
+      rec.notified = rec.total;
+      await putJSON(env.WATCH, 'day:' + day, rec);
+    }
+    if (rec.benches.length && !rec.done) return; // the lists take this run's requests
   }
+  await dirStep(env, 'dba', { now, ...(get ? { get } : {}) }).catch(() => {});
 }
 
 // ── Web Push without a payload (RFC 8292 VAPID): the notification's words are the service worker's own ─────────
@@ -171,6 +181,7 @@ export async function handle(req, env, url, json) {
   const p = url.pathname;
   const day = url.searchParams.get('date') ?? '';
   const okDay = /^\d{4}-\d\d-\d\d$/.test(day);
+  if (p.startsWith('/dir/')) return dirHandle(req, env, url, json);
   if (p === '/watch/list' && req.method === 'GET') return json({ advocates: await getJSON(kv, 'list', []) });
   if (p === '/watch/list' && req.method === 'PUT') {
     const body = await req.json().catch(() => null);
