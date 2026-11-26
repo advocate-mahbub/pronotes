@@ -7,13 +7,15 @@
  */
 import { currentLang, langButton } from '../law/lang';
 import { applySize, sizeButtons } from '../law/size';
-import { addDays, heads, short, today } from './dates';
-import { deadline, type Forum } from './deadline';
+import { addDays, bnNum, heads, short, today } from './dates';
+import { closedOn, deadline, type Forum } from './deadline';
+import { ORDER_KINDS, endOf, mergeTasks, monthMarks, monthWeeks, nextMonth, runningOut, todosFor, warnLevel, type Order, type OrderKind, type Todo } from './tasks';
 import { upperLinks, barSearch } from './links';
 import { COURT_API, MAX_DAYS, counts, emptyQuery, nameIn, rowConditions, run as runSearch, searchDays, type Hit, type Progress, type Query, type Result } from './causelist';
 import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName, typesFor, type MyCourt } from './courts';
-import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
+import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, toFile, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
 import * as db from './db';
+import { api as wapi, benchOf, clearDir, dirApi, dirCount, findMembers, memberById, namesFrom, setWatchKey, subscribe, syncDir, toCsv, watchKey, type Advocate, type Bar, type DayRec, type Member } from './watch';
 
 applySize();
 const en = currentLang() === 'en';
@@ -25,7 +27,9 @@ const N = (n: number) => (en ? String(n) : String(n).replace(/\d/g, (d) => '০�
 const params = new URLSearchParams(location.search);
 const st = {
   cases: [] as Case[], hearings: [] as Hearing[],
-  view: (['cases', 'count'].includes(params.get('view') ?? '') ? params.get('view') : 'day') as 'day' | 'cases' | 'case' | 'count',
+  view: (['cases', 'count', 'month', 'lawyers'].includes(params.get('view') ?? '') ? params.get('view') : 'day') as View,
+  /** orders in force and to-dos (decisions.md 132); the month the calendar shows */
+  orders: [] as Order[], todos: [] as Todo[], month: '',
   day: /^\d{4}-\d\d-\d\d$/.test(params.get('day') ?? '') ? params.get('day')! : today(),
   caseId: '', q: '',
   /** the cases page's filters (decisions.md 128): a status, or the coming week, or next date not written; a kind */
@@ -33,6 +37,7 @@ const st = {
   /** the lawyer's own courts (decisions.md 129), and the cases page's tier filter */
   courts: loadMyCourts(), fTier: '' as '' | 'lower' | 'upper', addCourt: false,
 };
+type View = 'day' | 'month' | 'cases' | 'case' | 'count' | 'lawyers';
 const isUpper = (c: Case) => levelOf(c) !== 'lower';
 const root = document.getElementById('dy')!;
 const bar = document.getElementById('dy-bar')!;
@@ -40,14 +45,16 @@ const dlg = document.getElementById('dy-dlg') as HTMLDialogElement;
 const caseOf = (id: string) => st.cases.find((c) => c.id === id);
 
 function drawBar(): void {
-  const tab = (id: 'day' | 'cases' | 'count', bn: string, e: string) =>
+  const tab = (id: 'day' | 'month' | 'cases' | 'count' | 'lawyers', bn: string, e: string) =>
     `<button class="dy-tab" data-tab="${id}" data-testid="dy-tab-${id}" ${st.view === id || (id === 'cases' && st.view === 'case') ? 'aria-current="page"' : ''}>${L(bn, e)}</button>`;
-  bar.innerHTML = tab('day', 'ডায়েরি', 'Diary') + tab('cases', 'মামলা', 'Cases') + tab('count', 'সময় গণনা', 'Time limits');
+  bar.innerHTML = tab('day', 'ডায়েরি', 'Diary') + tab('month', 'ক্যালেন্ডার', 'Calendar') + tab('cases', 'মামলা', 'Cases') + tab('count', 'সময় গণনা', 'Time limits')
+    // the advocates' watch list (decisions.md 135): the admin's, shown only on a device that holds the admin key
+    + (COURT_API && (watchKey() || st.view === 'lawyers') ? tab('lawyers', 'আইনজীবী', 'Advocates') : '');
   const tools = document.createElement('span');
   tools.className = 'law-tools';
   tools.append(sizeButtons(), langButton());
   bar.append(tools);
-  bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { st.view = b.dataset.tab as 'day' | 'cases' | 'count'; draw(); }));
+  bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { st.view = b.dataset.tab as View; draw(); }));
 }
 
 function draw(): void {
@@ -56,6 +63,8 @@ function draw(): void {
   if (st.view === 'day') drawDay();
   else if (st.view === 'case') drawCase();
   else if (st.view === 'count') drawCount();
+  else if (st.view === 'month') drawMonth();
+  else if (st.view === 'lawyers') drawLawyers();
   else drawCases();
 }
 
@@ -103,6 +112,7 @@ function drawDay(): void {
           : table(rows);
       })()}
     </section>
+    ${tasksSection(st.day)}
     ${late.length ? `<h2 class="dy-h2 dy-noprint">${L('পরের তারিখ বসানো বাকি', 'Next date not written yet')} (${N(late.length)})</h2>
       <table class="dy-table dy-noprint" data-testid="dy-late"><tbody>${late.map(tr).join('')}</tbody></table>` : ''}
     ${soon.length ? `<h2 class="dy-h2 dy-noprint">${L('সামনের তারিখগুলো', 'Coming days')}</h2>
@@ -116,10 +126,13 @@ function drawDay(): void {
   root.querySelector<HTMLButtonElement>('[data-new]')!.onclick = () => caseForm();
   root.querySelector<HTMLButtonElement>('[data-print]')!.onclick = () => window.print();
   root.querySelectorAll<HTMLTableRowElement>('tr[data-open]').forEach((r) => (r.onclick = () => hearingForm(r.dataset.open!)));
+  wireTasks();
 }
 
 // ── the cases ──────────────────────────────────────────────────────────────────────────────────────────────
 function nextOf(c: Case): Hearing | undefined { return datesOf(c.id, st.hearings).find((h) => h.date >= today()); }
+/** a matter not filed yet has no number yet (decisions.md 133) */
+const noOf = (c: Case) => c.caseNo || L('(দাখিল বাকি)', '(to be filed)');
 const statusName = (s: Status) => { const x = STATUSES.find(([v]) => v === s)!; return L(x[1], x[2]); };
 /** how far a date is: আজ, আগামীকাল, ৩ দিন বাকি */
 function until(day: string): string {
@@ -132,7 +145,7 @@ function printList(list: Case[]): string {
   return `<section class="dy-printonly" data-testid="dy-print-list">
     <h2>${L('মামলার তালিকা', 'List of cases')} — ${short(t, en)} (${N(list.length)})</h2>
     <table class="dy-table dy-compact"><thead><tr><th>#</th><th>${L('মামলা নং / পক্ষগণ', 'Case no. / Parties')}</th><th>${L('আদালত', 'Court')}</th><th>${L('পরবর্তী তারিখ ও পদক্ষেপ', 'Next date and step')}</th><th>${L('ফাইল', 'File')}</th></tr></thead>
-    <tbody>${list.map((c, i) => { const n = nextOf(c); return `<tr><td>${N(i + 1)}</td><td><b>${esc(c.caseNo)}</b><br>${esc(c.parties)}</td><td>${esc(c.court)}</td>
+    <tbody>${list.map((c, i) => { const n = nextOf(c); return `<tr><td>${N(i + 1)}</td><td><b>${esc(noOf(c))}</b><br>${esc(c.parties)}</td><td>${esc(c.court)}</td>
       <td>${n ? `${short(n.date, en)} — ${esc(n.purpose)}` : statusOf(c) !== 'open' ? statusName(statusOf(c)) : '—'}</td><td>${esc(c.file)}</td></tr>`; }).join('')}</tbody></table></section>`;
 }
 
@@ -196,7 +209,7 @@ function drawCases(): void {
     <div class="dy-glance" data-testid="dy-glance">
       ${card('', g.all, 'সব মামলা', 'All cases')}${card('open', g.open, 'চলমান', 'Ongoing')}${card('week', g.week, 'এই ৭ দিনে তারিখ', 'Dates in 7 days')}
       ${card('late', g.late, 'তারিখ বসানো বাকি', 'Next date missing', g.late ? 'warn' : '')}${card('disposed', g.disposed, 'নিষ্পত্তি', 'Disposed')}
-      ${g.appeal ? card('appeal', g.appeal, 'আপিলে', 'On appeal') : ''}${g.withdrawn ? card('withdrawn', g.withdrawn, 'প্রত্যাহার', 'Withdrawn') : ''}
+      ${g.tofile ? card('tofile', g.tofile, 'দাখিল বাকি', 'To be filed', 'warn') : ''}${g.appeal ? card('appeal', g.appeal, 'আপিলে', 'On appeal') : ''}${g.withdrawn ? card('withdrawn', g.withdrawn, 'প্রত্যাহার', 'Withdrawn') : ''}
     </div>
     ${g.kinds.length ? `<div class="dy-row dy-kinds">${[['', L('সব ধরন', 'All kinds')] as [string, string], ...g.kinds.map(([k, n]) => [k, `${k} (${N(n)})`] as [string, string])].map(([k, t]) =>
       `<button class="dy-chip ${st.fKind === k ? 'on' : ''}" data-fk="${esc(k)}" data-testid="dy-kind">${esc(t)}</button>`).join('')}</div>` : ''}
@@ -212,8 +225,9 @@ function drawCases(): void {
       const n = nextOf(c);
       const s = statusOf(c);
       return `<li class="dy-case ${s !== 'open' ? 'closed' : ''}" data-case="${c.id}" data-testid="dy-case">
-        <div><b>${esc(c.caseNo)}</b> — ${esc(c.parties)}</div>
-        <div class="meta">${esc(c.court)}${c.kind ? ' · ' + esc(c.kind) : ''}${c.file ? ' · ' + L('ফাইল', 'File') + ': ' + esc(c.file) : ''}${s !== 'open' ? ' · ' + statusName(s)
+        <div><b>${esc(noOf(c))}</b> — ${esc(c.parties)}</div>
+        <div class="meta">${esc(c.court)}${c.kind ? ' · ' + esc(c.kind) : ''}${c.file ? ' · ' + L('ফাইল', 'File') + ': ' + esc(c.file) : ''}${s === 'tofile' ? ` · <span class="warn">${statusName(s)}</span>${c.fileBy ? ` — ${L('শেষ দিন', 'last day')} ${short(c.fileBy, en)} (${leftText(daysTo(c.fileBy, t), true)})` : ''}`
+          : s !== 'open' ? ' · ' + statusName(s)
           : late.has(c.id) ? ` · <span class="warn" data-testid="dy-late-mark">${L('তারিখ পেরিয়ে গেছে — পরের তারিখ বসানো বাকি', 'Date passed — next date not written')}</span>`
           : n ? ` · ${L('পরবর্তী', 'Next')} ${short(n.date, en)} <b data-testid="dy-until">(${until(n.date)})</b> ${esc(n.purpose)}` : ''}</div></li>`;
     }).join('') || `<li class="dy-empty">${st.cases.length ? L('মিলল না', 'No match') : L('এখনো কোনো মামলা নেই — “নতুন মামলা” চাপুন', 'No cases yet — tap “New case”')}</li>`}</ul>
@@ -245,7 +259,7 @@ function drawCase(): void {
   root.innerHTML = `
     <div class="dy-row"><button class="dy-btn" data-back>← ${L('সব মামলা', 'All cases')}</button></div>
     <section class="dy-page" data-testid="dy-case-page">
-      <h2 style="margin:0 0 4px">${esc(c.caseNo)}</h2>
+      <h2 style="margin:0 0 4px">${esc(noOf(c))}</h2>
       <div>${esc(c.parties)}</div>
       <div class="dy-note">${esc(c.court)}${c.kind ? ' · ' + esc(c.kind) : ''}${c.side ? ' · ' + esc(c.side) : ''}${c.client ? ' · ' + L('মক্কেল', 'Client') + ': ' + esc(c.client) : ''}${c.phone ? ' · ' + esc(c.phone) : ''}${c.file ? ' · ' + L('ফাইল', 'File') + ': <span data-testid="dy-file">' + esc(c.file) + '</span>' : ''} · <b data-testid="dy-status">${statusName(statusOf(c))}</b></div>
       ${c.notes ? `<p style="white-space:pre-wrap">${esc(c.notes)}</p>` : ''}
@@ -259,11 +273,13 @@ function drawCase(): void {
       <ul class="dy-tl">${list.map((h) => `<li class="${h.date < t ? 'past' : h.date === t ? 'now' : ''}" data-testid="dy-tl-item">
         <b>${short(h.date, en)}</b>${h.date >= t ? ` <span class="dy-note">(${until(h.date)})</span>` : ''} — ${esc(h.purpose)}${h.result ? ` <span class="res">✓ ${esc(h.result)}</span>` : ''}
         <button class="dy-btn" data-h="${h.id}">${L('খুলুন', 'Open')}</button></li>`).join('') || `<li class="dy-empty">${L('কোনো তারিখ নেই', 'No dates')}</li>`}</ul>
+      ${caseTasks(c)}
     </section>`;
   root.querySelector<HTMLButtonElement>('[data-back]')!.onclick = () => { st.view = 'cases'; draw(); };
   root.querySelector<HTMLButtonElement>('[data-edit]')!.onclick = () => caseForm(c);
   root.querySelector<HTMLButtonElement>('[data-add]')!.onclick = () => dateForm(c);
   root.querySelectorAll<HTMLButtonElement>('[data-h]').forEach((b) => (b.onclick = () => hearingForm(b.dataset.h!)));
+  wireTasks(c.id);
 }
 
 // ── অ্যাডভান্সড সার্চ in the Supreme Court's cause lists (decisions.md 127, 128) ─────────────────────────────────
@@ -343,26 +359,29 @@ function scSection(): string {
   const q = adv.q;
   const ups = upperCases();
   const divSel = q.divs.length === 2 ? 'both' : String(q.divs[0]);
-  const extra = FIELDS.some(([k]) => String(q[k]).trim()) || adv.more;
+  // the dates are in the advanced part (decisions.md 134): without it, the search is of the day shown
+  const extra = FIELDS.some(([k]) => String(q[k]).trim()) || q.from !== st.day || q.to !== st.day || adv.more;
   return `<section class="dy-page dy-noprint dy-sc" data-testid="dy-sc">
     <h2 class="dy-h2" style="margin-top:0">${L('অ্যাডভান্সড সার্চ — সুপ্রীম কোর্টের কার্যতালিকা', 'Advanced search — Supreme Court cause lists')}</h2>
     <div class="dy-form dy-adv">
       <label class="chk"><input type="checkbox" data-a="mine" ${q.mine ? 'checked' : ''} data-testid="dy-sc-mine" /> <span data-mine-text>${mineText(ups.length, q.myName || myName())}</span></label>
       <label>${L('আইনজীবীর নাম (কজ লিস্টে যেভাবে আছে)', 'Advocate’s name (as in the cause list)')}<input data-a="myName" value="${esc(q.myName || myName())}" placeholder="Mahbubur Rahman" data-testid="dy-sc-name" /></label>
-      <div class="dy-two">
-        <label>${L('যেদিন থেকে', 'From')}<input type="date" data-a="from" value="${q.from}" data-testid="dy-sc-from" /></label>
-        <label>${L('যেদিন পর্যন্ত', 'To')}<input type="date" data-a="to" value="${q.to}" data-testid="dy-sc-to" /></label>
-      </div>
       <div class="dy-row">
-        <button type="button" class="dy-btn" data-range="0">${L('এই দিন', 'This day')}</button>
-        <button type="button" class="dy-btn" data-range="30" data-testid="dy-sc-30">${L('গত ৩০ দিন', 'Last 30 days')}</button>
-        <button type="button" class="dy-btn" data-range="182">${L('গত ৬ মাস', 'Last 6 months')}</button>
         <select data-a="divs" data-testid="dy-sc-div" aria-label="${L('বিভাগ', 'Division')}" class="dy-sel">
           <option value="both" ${divSel === 'both' ? 'selected' : ''}>${L('হাইকোর্ট ও আপিল বিভাগ', 'High Court and Appellate')}</option>
           <option value="2" ${divSel === '2' ? 'selected' : ''}>${L('হাইকোর্ট বিভাগ', 'High Court Division')}</option>
           <option value="1" ${divSel === '1' ? 'selected' : ''}>${L('আপিল বিভাগ', 'Appellate Division')}</option></select>
       </div>
       <details ${extra ? 'open' : ''} data-more><summary data-testid="dy-sc-more">${L('অ্যাডভান্সড সার্চ', 'Advanced search')} <button type="button" class="dy-i" data-i aria-expanded="false" aria-label="${L('বিস্তারিত', 'About')}" data-testid="dy-sc-i">i</button></summary>
+        <div class="dy-two">
+          <label>${L('যেদিন থেকে', 'From')}<input type="date" data-a="from" value="${q.from}" data-testid="dy-sc-from" /></label>
+          <label>${L('যেদিন পর্যন্ত', 'To')}<input type="date" data-a="to" value="${q.to}" data-testid="dy-sc-to" /></label>
+        </div>
+        <div class="dy-row">
+          <button type="button" class="dy-btn" data-range="0">${L('এই দিন', 'This day')}</button>
+          <button type="button" class="dy-btn" data-range="30" data-testid="dy-sc-30">${L('গত ৩০ দিন', 'Last 30 days')}</button>
+          <button type="button" class="dy-btn" data-range="182">${L('গত ৬ মাস', 'Last 6 months')}</button>
+        </div>
         <div class="dy-two">${FIELDS.map(([k, bn, e, ph]) => `<label>${L(bn, e)}${k === 'party' ? `<span class="dy-inline"><input data-a="party" value="${esc(q.party)}" placeholder="${ph}" data-testid="dy-sc-party" />
           <select data-a="side" class="dy-sel" aria-label="${L('কোন পক্ষ', 'Which side')}">${([['any', L('যেকোনো পক্ষ', 'Either side')], ['first', L('প্রথম পক্ষ', 'First party')], ['second', L('দ্বিতীয় পক্ষ', 'Second party')]] as [string, string][]).map(([v, t]) =>
             `<option value="${v}" ${q.side === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span>`
@@ -495,6 +514,7 @@ function drawCount(): void {
             : L('⚠ এই সনের সুপ্রীম কোর্টের ক্যালেন্ডার এখনো প্রকাশ হয়নি; শুধু শুক্র-শনি ধরা হয়েছে।', '⚠ The Supreme Court’s calendar for this year is not published yet; only Fridays and Saturdays are counted.'))
           : L('⚠ নিম্ন আদালতের ছুটি ও অবকাশের তালিকা এখানে নেই; শুধু শুক্র-শনি ধরা হয়েছে। আদালতের নিজের ছুটির তালিকা মিলিয়ে নিন।', '⚠ The lower courts’ holidays and vacations are not here yet; only Fridays and Saturdays are counted. Check the court’s own list.')}
           ${L('যেদিন থেকে গোনা হয় সেদিন বাদ (ধারা ১২(১)); নকলের দিন বাদ (ধারা ১২(২))। কোন আইনে কত দিন, সেটা আইনটাই বলে।', 'The first day is not counted (s.12(1)); copy days are excluded (s.12(2)). The law that gives the remedy sets the number of days.')}</p>
+        <button class="dy-btn" data-tofile-new data-testid="dy-c-tofile">＋ ${L('ডায়েরিতে “দাখিল বাকি” হিসেবে রাখুন', 'Keep in the diary as “to be filed”')}</button>
       </div>
     </section>`;
   root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.dy-count input, .dy-count select').forEach((x) => (x.onchange = () => {
@@ -505,6 +525,7 @@ function drawCount(): void {
     if (x.name === 'forum') cnt.forum = v as Forum;
     drawCount();
   }));
+  root.querySelector<HTMLButtonElement>('[data-tofile-new]')!.onclick = () => caseForm(undefined, { status: 'tofile', fileBy: d.open });
 }
 
 // ── the forms ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -538,11 +559,16 @@ function twoStep(d: HTMLDialogElement, run: () => Promise<void>): void {
   };
 }
 
-function caseForm(c?: Case): void {
+function caseForm(c?: Case, pre: Partial<Case> = {}): void {
   const isNew = !c;
+  const status = c ? statusOf(c) : pre.status ?? 'open';
   open(`<h2>${isNew ? L('নতুন মামলা', 'New case') : L('মামলা সম্পাদনা', 'Edit case')}</h2>
     ${field('court', L('আদালতের নাম', 'Court'), c?.court, 'required list="dy-courts" data-testid="dy-f-court"')}
+    ${isNew ? `<label>${L('মামলাটা', 'This matter is')}<select name="status" data-testid="dy-f-status">${(['open', 'tofile'] as Status[]).map((v) =>
+      `<option value="${v}" ${status === v ? 'selected' : ''}>${v === 'open' ? L('দাখিল হয়েছে (চলমান)', 'Filed (ongoing)') : L('দাখিল বাকি (এখনো দাখিল হয়নি)', 'To be filed (not filed yet)')}</option>`).join('')}</select></label>` : ''}
     ${field('caseNo', L('মামলা নং', 'Case no.'), c?.caseNo, 'required data-testid="dy-f-no"')}
+    <div data-tofile>${field('fileBy', L('দাখিলের শেষ দিন (সময় গণনা থেকে, বা নিজে)', 'Last day to file (from the time-limit count, or your own)'), c?.fileBy ?? pre.fileBy, 'type="date" data-testid="dy-f-fileby"')}
+      <p class="dy-note">${L('দাখিল হলে মামলা নং লিখে অবস্থা “চলমান” করুন।', 'Once filed, write the case no. and set the status to “Ongoing”.')}</p></div>
     ${field('parties', L('পক্ষগণের নাম', 'Parties'), c?.parties, 'required data-testid="dy-f-parties"')}
     ${field('kind', L('মামলার ধরন (দেওয়ানি, ফৌজদারি, রিট …)', 'Kind (civil, criminal, writ …)'), c?.kind, 'list="dy-kinds" data-testid="dy-f-kind"')}
     <label>${L('আদালতের স্তর', 'Tier')}<select name="level" data-testid="dy-f-level">${([['', L('আদালতের নাম দেখে', 'From the court’s name')], ['lower', L('জেলা ও নিম্ন আদালত', 'District and lower courts')], ['hcd', L('হাইকোর্ট বিভাগ', 'High Court Division')], ['ad', L('আপিল বিভাগ', 'Appellate Division')]] as [string, string][]).map(([v, t]) =>
@@ -563,12 +589,13 @@ function caseForm(c?: Case): void {
     const v: Case = { ...(c ?? { id: uid(), created: now }), court: get(f, 'court'), caseNo: get(f, 'caseNo'), parties: get(f, 'parties'),
       level: (get(f, 'level') || undefined) as Level | undefined, counsel: get(f, 'counsel') || undefined,
       side: get(f, 'side') || undefined, client: get(f, 'client') || undefined, phone: get(f, 'phone') || undefined, notes: get(f, 'notes') || undefined,
-      kind: get(f, 'kind') || undefined, file: get(f, 'file') || undefined, status: (isNew ? 'open' : get(f, 'status') || 'open') as Status, updated: now } as Case;
+      kind: get(f, 'kind') || undefined, file: get(f, 'file') || undefined, status: (get(f, 'status') || 'open') as Status, updated: now } as Case;
+    v.fileBy = v.status === 'tofile' ? get(f, 'fileBy') || undefined : undefined;
     v.closed = v.status !== 'open';
     await db.putCase(v);
     st.cases = [...st.cases.filter((x) => x.id !== v.id), v];
     const date = get(f, 'date');
-    if (isNew && date) await addHearing({ id: uid(), caseId: v.id, date, purpose: get(f, 'purpose'), updated: now });
+    if (isNew && date && v.status === 'open') await addHearing({ id: uid(), caseId: v.id, date, purpose: get(f, 'purpose'), updated: now });
     if (isNew) { st.caseId = v.id; if (date && st.view === 'day') st.day = date; }
   },
   (d) => {
@@ -577,6 +604,18 @@ function caseForm(c?: Case): void {
     const check = () => ph.setCustomValidity(!ph.value.trim() || mobileOk(ph.value) ? '' : L('মোবাইল নম্বর ঠিক নেই: ০১ দিয়ে শুরু, ১১ অঙ্ক (যেমন ০১৭১২৩৪৫৬৭৮)', 'Not a mobile number: 11 digits starting 01 (e.g. 01712345678)'));
     ph.oninput = check;
     check();
+    // a matter not filed yet has no case no. yet, but a last day to file
+    const sel = d.querySelector<HTMLSelectElement>('[name=status]')!;
+    const no = d.querySelector<HTMLInputElement>('[name=caseNo]')!;
+    const tofile = () => {
+      const on = sel.value === 'tofile';
+      no.required = !on;
+      no.placeholder = on ? L('দাখিলের পর লিখবেন (খালি রাখা যায়)', 'Write it once filed (may be left empty)') : '';
+      d.querySelector<HTMLElement>('[data-tofile]')!.hidden = !on;
+      d.querySelectorAll<HTMLElement>('[name=date],[name=purpose]').forEach((x) => (x.closest('label')!.hidden = on));
+    };
+    sel.onchange = tofile;
+    tofile();
     // the kinds offered follow the court's tier: set, or read from the court's name
     const court = d.querySelector<HTMLInputElement>('[name=court]')!;
     const level = d.querySelector<HTMLSelectElement>('[name=level]')!;
@@ -590,6 +629,8 @@ function caseForm(c?: Case): void {
     twoStep(d, async () => {
     await db.deleteCase(c!.id);
     st.cases = st.cases.filter((x) => x.id !== c!.id);
+    st.orders = st.orders.filter((x) => x.caseId !== c!.id);
+    st.todos = st.todos.filter((x) => x.caseId !== c!.id);
     st.hearings = st.hearings.filter((h) => h.caseId !== c!.id);
     st.view = 'cases';
     });
@@ -598,7 +639,7 @@ function caseForm(c?: Case): void {
 async function addHearing(h: Hearing) { await db.putHearing(h); st.hearings = [...st.hearings.filter((x) => x.id !== h.id), h]; }
 
 function dateForm(c: Case): void {
-  open(`<h2>${L('তারিখ যোগ', 'Add date')} — ${esc(c.caseNo)}</h2>
+  open(`<h2>${L('তারিখ যোগ', 'Add date')} — ${esc(noOf(c))}</h2>
     ${field('date', L('তারিখ', 'Date'), '', 'type="date" required')}
     ${field('purpose', L('পদক্ষেপ (কীসের জন্য)', 'Step (fixed for)'), '', 'list="dy-purposes" required')}
     ${buttons()}`,
@@ -612,7 +653,7 @@ function hearingForm(id: string): void {
   if (!h || !c) return;
   const list = datesOf(c.id, st.hearings);
   const next = list[list.indexOf(h) + 1];
-  open(`<h2>${esc(c.caseNo)} — ${short(h.date, en)}</h2>
+  open(`<h2>${esc(noOf(c))} — ${short(h.date, en)}</h2>
     <div class="dy-note">${esc(c.parties)} · ${esc(c.court)}</div>
     ${field('date', L('এই তারিখ', 'This date'), h.date, 'type="date" required')}
     ${field('purpose', L('পদক্ষেপ (কীসের জন্য ধার্য)', 'Step (fixed for)'), h.purpose, 'list="dy-purposes" required')}
@@ -629,9 +670,383 @@ function hearingForm(id: string): void {
   (d) => twoStep(d, async () => { await db.deleteHearing(h.id); st.hearings = st.hearings.filter((x) => x.id !== h.id); }));
 }
 
+// ── orders in force, to-dos and the month (decisions.md 132) ────────────────────────────────────────────────────
+const kindName = (k: OrderKind) => { const x = ORDER_KINDS.find(([v]) => v === k)!; return L(x[1], x[2]); };
+const leftText = (left: number, file = false) => left < 0 ? (file ? L(`শেষ দিন পেরিয়েছে ${N(-left)} দিন আগে`, `last day passed ${-left} days ago`) : L(`মেয়াদ শেষ হয়েছে ${N(-left)} দিন আগে`, `ran out ${-left} days ago`))
+  : left === 0 ? (file ? L('আজই শেষ দিন', 'today is the last day') : L('আজ মেয়াদ শেষ', 'runs out today')) : L(`${N(left)} দিন বাকি`, `${left} days left`);
+const orderLine = (o: Order, withCase: boolean) => {
+  const c = caseOf(o.caseId);
+  const left = o.until ? daysTo(o.until, today()) : null;
+  const lv = left === null || o.ended ? null : warnLevel(left);
+  return `<li class="dy-task ${lv ?? ''} ${o.ended ? 'done' : ''}" data-testid="dy-order">
+    <b>${kindName(o.kind)}</b>${withCase && c ? ` — <a href="#" class="dy-link" data-case-link="${c.id}">${esc(noOf(c))}</a>` : ''}
+    <div class="dy-note">${L('আদেশ', 'Passed')} ${short(o.date, en)}${o.until ? ` · ${L('মেয়াদ', 'until')} ${short(o.until, en)}` : ` · ${L('মেয়াদ লেখা নেই', 'no end written')}`}${o.ended ? ` · ${L('শেষ', 'ended')}` : left !== null ? ` · <span class="dy-left" data-testid="dy-order-left">${leftText(left)}</span>` : ''}${o.note ? ` · ${esc(o.note)}` : ''}</div>
+    <button class="dy-btn" data-order="${o.id}">${L('খুলুন', 'Open')}</button></li>`;
+};
+const todoLine = (t: Todo, withCase: boolean) => {
+  const c = t.caseId ? caseOf(t.caseId) : undefined;
+  const over = t.due && !t.done && t.due < today();
+  return `<li class="dy-task ${t.done ? 'done' : ''} ${over ? 'passed' : ''}" data-testid="dy-todo">
+    <label class="chk"><input type="checkbox" data-todo-done="${t.id}" ${t.done ? 'checked' : ''} aria-label="${L('হয়ে গেছে', 'Done')}" /> <span>${esc(t.text)}</span></label>
+    <div class="dy-note">${t.due ? `${over ? L('তারিখ পেরিয়েছে', 'overdue') + ' · ' : ''}${short(t.due, en)}` : L('তারিখ নেই', 'no date')}${withCase && c ? ` · <a href="#" class="dy-link" data-case-link="${c.id}">${esc(noOf(c))}</a>` : ''}</div>
+    <button class="dy-btn" data-todo="${t.id}">${L('খুলুন', 'Open')}</button></li>`;
+};
+/** the day page's watch: orders running out (14 days, and passed ones not ended) and the to-dos due by this day */
+function tasksSection(day: string): string {
+  const watch = runningOut(day, st.orders);
+  const todos = todosFor(day, st.todos);
+  const pending = toFile(st.cases);
+  return `<section class="dy-noprint dy-tasks" data-testid="dy-tasks">
+    ${pending.length ? `<h2 class="dy-h2">${L('দাখিল বাকি', 'To be filed')} (${N(pending.length)})</h2>
+    <ul class="dy-tasklist" data-testid="dy-tofile">${pending.map((c) => {
+      const left = c.fileBy ? daysTo(c.fileBy, day) : null;
+      const lv = left === null ? null : left > 14 ? null : warnLevel(left);
+      return `<li class="dy-task ${lv ?? ''}" data-testid="dy-tofile-item"><b>${esc(c.parties)}</b>
+        <div class="dy-note">${esc(c.court)}${c.kind ? ' · ' + esc(c.kind) : ''} · ${c.fileBy ? `${L('শেষ দিন', 'last day')} ${short(c.fileBy, en)} · <span class="dy-left" data-testid="dy-tofile-left">${leftText(left!, true)}</span>` : L('শেষ দিন লেখা নেই', 'no last day written')}</div>
+        <button class="dy-btn" data-case-open="${c.id}">${L('খুলুন', 'Open')}</button></li>`;
+    }).join('')}</ul>` : ''}
+    <div class="dy-row"><h2 class="dy-h2" style="margin:0;flex:1">${L('মেয়াদ শেষ হচ্ছে', 'Orders running out')}${watch.length ? ` (${N(watch.length)})` : ''}</h2></div>
+    ${watch.length ? `<ul class="dy-tasklist" data-testid="dy-running-out">${watch.map((w) => orderLine(w.order, true)).join('')}</ul>`
+      : `<p class="dy-note">${L('আগামী ১৪ দিনে কোনো আদেশের মেয়াদ শেষ হচ্ছে না।', 'No order runs out in the next 14 days.')}</p>`}
+    <div class="dy-row"><h2 class="dy-h2" style="margin:0;flex:1">${L('কাজ', 'To-do')}${todos.length ? ` (${N(todos.length)})` : ''}</h2>
+      <button class="dy-btn" data-new-todo data-testid="dy-new-todo">＋ ${L('কাজ', 'To-do')}</button></div>
+    ${todos.length ? `<ul class="dy-tasklist">${todos.map((t) => todoLine(t, true)).join('')}</ul>` : `<p class="dy-note">${L('কোনো কাজ বাকি নেই।', 'Nothing to do.')}</p>`}
+  </section>`;
+}
+/** a case's orders and to-dos, on its page */
+function caseTasks(c: Case): string {
+  const orders = st.orders.filter((o) => o.caseId === c.id).sort((a, b) => Number(!!a.ended) - Number(!!b.ended) || (a.until ?? '9').localeCompare(b.until ?? '9'));
+  const todos = st.todos.filter((t) => t.caseId === c.id).sort((a, b) => Number(!!a.done) - Number(!!b.done) || (a.due ?? '9').localeCompare(b.due ?? '9'));
+  return `<div class="dy-row" style="margin-top:12px"><h3 class="dy-h2" style="margin:0;flex:1">${L('আদেশ (জামিন, স্থগিতাদেশ …)', 'Orders (bail, stay …)')}</h3>
+      <button class="dy-btn" data-new-order data-testid="dy-new-order">＋ ${L('আদেশ', 'Order')}</button></div>
+    ${orders.length ? `<ul class="dy-tasklist">${orders.map((o) => orderLine(o, false)).join('')}</ul>` : `<p class="dy-note">${L('কোনো চলমান আদেশ লেখা নেই।', 'No order written.')}</p>`}
+    <div class="dy-row"><h3 class="dy-h2" style="margin:0;flex:1">${L('কাজ', 'To-do')}</h3>
+      <button class="dy-btn" data-new-todo data-testid="dy-new-todo">＋ ${L('কাজ', 'To-do')}</button></div>
+    ${todos.length ? `<ul class="dy-tasklist">${todos.map((t) => todoLine(t, false)).join('')}</ul>` : `<p class="dy-note">${L('এই মামলায় কোনো কাজ নেই।', 'Nothing to do on this case.')}</p>`}`;
+}
+function wireTasks(caseId?: string): void {
+  root.querySelectorAll<HTMLButtonElement>('[data-new-order]').forEach((b) => (b.onclick = () => orderForm(caseId!)));
+  root.querySelectorAll<HTMLButtonElement>('[data-new-todo]').forEach((b) => (b.onclick = () => todoForm(undefined, caseId)));
+  root.querySelectorAll<HTMLButtonElement>('[data-order]').forEach((b) => (b.onclick = () => { const o = st.orders.find((x) => x.id === b.dataset.order); if (o) orderForm(o.caseId, o); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-todo]').forEach((b) => (b.onclick = () => todoForm(st.todos.find((x) => x.id === b.dataset.todo))));
+  root.querySelectorAll<HTMLButtonElement>('[data-case-open]').forEach((b) => (b.onclick = () => { st.caseId = b.dataset.caseOpen!; st.view = 'case'; draw(); }));
+  root.querySelectorAll<HTMLAnchorElement>('[data-case-link]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); st.caseId = a.dataset.caseLink!; st.view = 'case'; draw(); }));
+  root.querySelectorAll<HTMLInputElement>('[data-todo-done]').forEach((x) => (x.onchange = async () => {
+    const t = st.todos.find((y) => y.id === x.dataset.todoDone);
+    if (!t) return;
+    const v = { ...t, done: x.checked, updated: Date.now() };
+    await db.putTodo(v);
+    st.todos = st.todos.map((y) => (y.id === v.id ? v : y));
+    draw();
+  }));
+}
+function orderForm(caseId: string, o?: Order): void {
+  const c = caseOf(caseId);
+  if (!c) return;
+  open(`<h2>${o ? L('আদেশ', 'Order') : L('নতুন আদেশ', 'New order')} — ${esc(noOf(c))}</h2>
+    <label>${L('আদেশের ধরন', 'Kind of order')}<select name="kind" data-testid="dy-o-kind">${ORDER_KINDS.map(([v, bn, e]) => `<option value="${v}" ${o?.kind === v ? 'selected' : ''}>${L(bn, e)}</option>`).join('')}</select></label>
+    ${field('date', L('আদেশের তারিখ', 'Date passed'), o?.date ?? today(), 'type="date" required data-testid="dy-o-date"')}
+    <div class="dy-two">
+      <label>${L('মেয়াদ', 'For')}<span class="dy-inline"><input name="span" type="number" min="1" max="999" data-testid="dy-o-span" placeholder="${L('যেমন ৬', 'e.g. 6')}" />
+        <select name="unit" class="dy-sel" data-testid="dy-o-unit"><option value="m">${L('মাস', 'months')}</option><option value="w">${L('সপ্তাহ', 'weeks')}</option><option value="d">${L('দিন', 'days')}</option></select></span></label>
+      ${field('until', L('অথবা যেদিন পর্যন্ত', 'or until'), o?.until, 'type="date" data-testid="dy-o-until"')}
+    </div>
+    ${field('note', L('নোট (যেমন: রুল জারি, ৬ মাসের স্থগিতাদেশ)', 'Note'), o?.note)}
+    ${o ? `<label class="chk"><input type="checkbox" name="ended" ${o.ended ? 'checked' : ''} data-testid="dy-o-ended" /> ${L('আদেশ আর চলমান নেই (বাতিল, চূড়ান্ত, বা নতুন আদেশে বাড়ানো)', 'No longer running (vacated, made absolute, or extended by a new order)')}</label>` : ''}
+    <p class="dy-note">${L('মেয়াদ শেষের ১৪ দিন ও ৭ দিন আগে দিনের পাতায় সতর্কতা দেখাবে।', 'The day page warns 14 and 7 days before it runs out.')}</p>
+    ${buttons(o ? `<button type="button" class="dy-btn warn left" data-del>${L('মুছুন', 'Delete')}</button>` : '')}`,
+  async (f) => {
+    const date = get(f, 'date');
+    const span = +get(f, 'span');
+    const until = span > 0 ? endOf(date, span, get(f, 'unit') as 'd' | 'w' | 'm') : get(f, 'until') || undefined;
+    const v: Order = { id: o?.id ?? uid(), caseId, kind: get(f, 'kind') as OrderKind, date, until, note: get(f, 'note') || undefined, ended: f.get('ended') === 'on' || undefined, updated: Date.now() };
+    await db.putOrder(v);
+    st.orders = [...st.orders.filter((x) => x.id !== v.id), v];
+  },
+  o ? (d) => twoStep(d, async () => { await db.deleteOrder(o.id); st.orders = st.orders.filter((x) => x.id !== o.id); }) : undefined);
+}
+function todoForm(t?: Todo, caseId?: string): void {
+  const cid = t?.caseId ?? caseId;
+  const open_ = st.cases.filter((c) => statusOf(c) === 'open');
+  open(`<h2>${t ? L('কাজ', 'To-do') : L('নতুন কাজ', 'New to-do')}</h2>
+    ${field('text', L('কী করতে হবে', 'What to do'), t?.text, 'required data-testid="dy-t-text"')}
+    ${field('due', L('কবের মধ্যে (না দিলেও চলে)', 'Due (optional)'), t?.due, 'type="date" data-testid="dy-t-due"')}
+    <label>${L('মামলা (না দিলেও চলে)', 'Case (optional)')}<select name="caseId" data-testid="dy-t-case"><option value="">${L('কোনো মামলা নয়', 'No case')}</option>
+      ${open_.map((c) => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(noOf(c))} — ${esc(c.parties)}</option>`).join('')}</select></label>
+    ${buttons(t ? `<button type="button" class="dy-btn warn left" data-del>${L('মুছুন', 'Delete')}</button>` : '')}`,
+  async (f) => {
+    const v: Todo = { id: t?.id ?? uid(), text: get(f, 'text'), due: get(f, 'due') || undefined, caseId: get(f, 'caseId') || undefined, done: t?.done, updated: Date.now() };
+    await db.putTodo(v);
+    st.todos = [...st.todos.filter((x) => x.id !== v.id), v];
+  },
+  t ? (d) => twoStep(d, async () => { await db.deleteTodo(t.id); st.todos = st.todos.filter((x) => x.id !== t.id); }) : undefined);
+}
+/** the month: Saturday first; each day with its diary dates, orders running out and to-dos due; holidays shaded */
+function drawMonth(): void {
+  if (!st.month) st.month = st.day.slice(0, 7);
+  const marks = monthMarks(st.month, st.hearings.filter((h) => { const c = caseOf(h.caseId); return c && statusOf(c) === 'open'; }).map((h) => h.date), st.orders, st.todos, toFile(st.cases).map((c) => c.fileBy).filter(Boolean) as string[]);
+  const [y, m] = st.month.split('-').map(Number);
+  const title = en ? new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : `${['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'][m - 1]} ${bnNum(y)}`;
+  const wd = en ? ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'] : ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহস্পতি', 'শুক্র'];
+  const t = today();
+  const cell = (d: string | null) => {
+    if (!d) return '<td class="out"></td>';
+    const k = marks.get(d);
+    const shut = closedOn(d, 'supreme', en);
+    return `<td class="${shut.closed ? 'shut' : ''} ${d === t ? 'now' : ''}" data-day="${d}" data-testid="dy-m-day" ${shut.closed ? `title="${esc(shut.why)}"` : ''}>
+      <span class="n">${en ? +d.slice(8) : bnNum(+d.slice(8))}</span>
+      ${k?.hearings ? `<span class="m h" data-testid="dy-m-h">${N(k.hearings)}</span>` : ''}${k?.orders ? `<span class="m o" title="${L('আদেশের মেয়াদ শেষ', 'Order runs out')}">⚠${N(k.orders)}</span>` : ''}${k?.filings ? `<span class="m f" title="${L('দাখিলের শেষ দিন', 'Last day to file')}">${L('দা', 'F')}${N(k.filings)}</span>` : ''}${k?.todos ? `<span class="m t" title="${L('কাজ', 'To-do')}">✓${N(k.todos)}</span>` : ''}</td>`;
+  };
+  root.innerHTML = `<div class="dy-row dy-nav">
+      <button class="dy-btn" data-mgo="-1" aria-label="${L('আগের মাস', 'Previous month')}">◀</button>
+      <h2 class="dy-h2" style="margin:0;flex:1;text-align:center" data-testid="dy-m-title">${title}</h2>
+      <button class="dy-btn" data-mgo="1" aria-label="${L('পরের মাস', 'Next month')}">▶</button>
+      ${st.month !== t.slice(0, 7) ? `<button class="dy-btn" data-mnow>${L('এই মাস', 'This month')}</button>` : ''}
+    </div>
+    <section class="dy-page"><table class="dy-month" data-testid="dy-month"><thead><tr>${wd.map((w) => `<th>${w}</th>`).join('')}</tr></thead>
+      <tbody>${monthWeeks(st.month).map((w) => `<tr>${w.map(cell).join('')}</tr>`).join('')}</tbody></table>
+      <p class="dy-note dy-legend"><span class="m h">${N(2)}</span> ${L('ডায়েরির তারিখ', 'diary dates')} · <span class="m o">⚠</span> ${L('আদেশের মেয়াদ শেষ', 'order runs out')} · <span class="m f">${L('দা', 'F')}</span> ${L('দাখিলের শেষ দিন', 'last day to file')} · <span class="m t">✓</span> ${L('কাজ', 'to-do')} · <span class="shut-key"></span> ${L('শুক্র-শনি ও সুপ্রীম কোর্টের ছুটি', 'Friday, Saturday and Supreme Court holidays')}</p>
+    </section>`;
+  root.querySelectorAll<HTMLButtonElement>('[data-mgo]').forEach((b) => (b.onclick = () => { st.month = nextMonth(st.month, +b.dataset.mgo!); drawMonth(); }));
+  root.querySelector<HTMLButtonElement>('[data-mnow]')?.addEventListener('click', () => { st.month = t.slice(0, 7); drawMonth(); });
+  root.querySelectorAll<HTMLTableCellElement>('td[data-day]').forEach((c) => (c.onclick = () => { st.day = c.dataset.day!; st.view = 'day'; draw(); }));
+}
+
+// ── the advocates' watch list (decisions.md 135) ─────────────────────────────────────────────────────────────────
+const wst = { openBars: new Set<string>(), bars: [] as Bar[], local: 0, q: '', found: [] as Member[], dirNote: '', loaded: false, busy: false, error: '', note: '', advocates: [] as Advocate[], days: [] as string[], next: '', day: '', rec: null as DayRec | null, prog: '' };
+async function wLoad(day?: string): Promise<void> {
+  try {
+    wst.error = '';
+    if (!wst.loaded) {
+      wst.advocates = await wapi.list(); wst.loaded = true;
+      wst.bars = await dirApi.bars().catch(() => []);
+      wst.local = await dirCount().catch(() => 0);
+    }
+    const d = await wapi.days();
+    wst.days = d.days; wst.next = d.next;
+    wst.day = day ?? (wst.day || d.days[d.days.length - 1] || d.next);
+    wst.rec = await wapi.day(wst.day);
+  } catch (e) {
+    const err = e as Error & { status?: number };
+    if (err.status === 401) { setWatchKey(''); wst.loaded = false; }
+    wst.error = err.status === 401 ? L('অ্যাডমিন কী মেলেনি।', 'The admin key did not match.') : err.status === 503 ? L('সার্ভারে আইনজীবী তালিকা এখনো চালু হয়নি (KV ও ADMIN_KEY লাগবে — docs/COURT-WORKER.md)।', 'The watch list is not set up on the server yet (KV and ADMIN_KEY — docs/COURT-WORKER.md).') : err.message;
+  }
+  if (st.view === 'lawyers') drawLawyers();
+}
+async function wSave(list: Partial<Advocate>[]): Promise<void> {
+  try { wst.advocates = await wapi.save(list); wst.error = ''; } catch (e) { wst.error = (e as Error).message; }
+}
+/** read the day's lists now, a batch at a time, until all are read */
+async function wRun(again = false): Promise<void> {
+  if (wst.busy) return;
+  wst.busy = true; wst.error = '';
+  try {
+    let rec = await wapi.run(wst.day, again);
+    for (let i = 0; i < 40 && rec.benches.length && !rec.done; i++) {
+      wst.prog = L(`${N(rec.read.length)}/${N(rec.benches.length)} বেঞ্চ দেখা হয়েছে…`, `${rec.read.length}/${rec.benches.length} benches read…`);
+      wst.rec = rec; drawLawyers();
+      rec = await wapi.run(wst.day);
+    }
+    wst.rec = rec;
+    if (!rec.benches.length) wst.note = L('এই দিনের তালিকা এখনো বের হয়নি।', 'This day’s lists are not out yet.');
+    if (!wst.days.includes(wst.day) && rec.benches.length) wst.days = [...wst.days, wst.day].sort();
+  } catch (e) { wst.error = (e as Error).message; }
+  wst.busy = false; wst.prog = '';
+  drawLawyers();
+}
+function drawLawyers(): void {
+  if (!watchKey()) {
+    root.innerHTML = `<section class="dy-page"><h2 style="margin-top:0">${L('আইনজীবীদের তালিকা', 'Advocates’ watch list')}</h2>
+      <p class="dy-note">${L('এই পাতা শুধু অ্যাডমিনের। Cloudflare-এ রাখা অ্যাডমিন কী (ADMIN_KEY) লিখুন; কী শুধু এই ডিভাইসে থাকবে।', 'This page is the admin’s only. Enter the admin key (ADMIN_KEY, kept in Cloudflare); it stays on this device only.')}</p>
+      <form class="dy-form" data-w-key><label>${L('অ্যাডমিন কী', 'Admin key')}<input name="key" type="password" autocomplete="off" required data-testid="dy-w-key" /></label>
+        <button class="dy-btn main" data-testid="dy-w-key-save">${L('খুলুন', 'Open')}</button></form>
+      ${wst.error ? `<p class="dy-note warn" data-testid="dy-w-error">${esc(wst.error)}</p>` : ''}</section>`;
+    root.querySelector<HTMLFormElement>('[data-w-key]')!.onsubmit = (e) => { e.preventDefault(); setWatchKey(String(new FormData(e.target as HTMLFormElement).get('key') ?? '').trim()); wst.loaded = false; drawBar(); void wLoad(); };
+    return;
+  }
+  if (!wst.loaded && !wst.error) { root.innerHTML = `<p class="dy-note">${L('আনা হচ্ছে…', 'Loading…')}</p>`; void wLoad(); return; }
+  const rec = wst.rec;
+  const days = [...new Set([...wst.days, wst.next, wst.day].filter(Boolean))].sort().reverse();
+  const count = (a: Advocate) => rec?.hits[a.id]?.length ?? 0;
+  const found = (a: Advocate) => (rec?.hits[a.id] ?? []).map((f) => { const b = rec ? benchOf(rec, f) : undefined; return `<tr>
+      <td>${esc(b?.name ?? String(f.court))}${f.div === 1 ? ` <span class="dy-note">(${L('আপিল বিভাগ', 'Appellate')})</span>` : ''}<div class="dy-note">${esc(b?.judges.join(', ') ?? '')}</div></td>
+      <td>${N(f.sl)}</td><td><b>${esc(`${f.type} ${f.no}${f.mark ? `(${f.mark})` : ''}/${f.year}`)}</b><div class="dy-note">${esc(f.district)}</div></td>
+      <td>${esc(f.first)} <i>vs</i> ${esc(f.second)}<div class="dy-note">${esc(f.heading)}</div></td><td>${esc(f.result)}</td></tr>`; }).join('');
+  const status = !rec ? '' : !rec.benches.length ? L('এই দিনের তালিকা এখনো বের হয়নি; বের হলে সন্ধ্যায় নিজে থেকে দেখা হবে।', 'This day’s lists are not out yet; they are read on their own in the evening once out.')
+    : L(`${N(rec.benches.length)}টা বেঞ্চের মধ্যে ${N(rec.read.length)}টা দেখা হয়েছে${rec.done ? ' ✓' : ''} · মোট ${N(rec.total ?? 0)}টা মামলা`, `${rec.read.length} of ${rec.benches.length} benches read${rec.done ? ' ✓' : ''} · ${rec.total ?? 0} cases in all`)
+      + (rec.checked ? L(` · শেষ দেখা ${new Date(rec.checked).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' })}`, ` · last read ${new Date(rec.checked).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`) : '');
+  root.innerHTML = `<section class="dy-page dy-watch" data-testid="dy-watch">
+    <h2 style="margin-top:0">${L('আইনজীবীদের তালিকা — সুপ্রীম কোর্টের কার্যতালিকা', 'Advocates’ watch list — Supreme Court cause lists')}</h2>
+    <div class="dy-row">
+      <label>${L('তারিখ', 'Date')} <select data-w-day class="dy-sel" data-testid="dy-w-day">${days.map((d) => `<option value="${d}" ${d === wst.day ? 'selected' : ''}>${short(d, en)}${d === wst.next ? ' — ' + L('পরের কার্যদিবস', 'next working day') : ''}</option>`).join('')}</select></label>
+      <button class="dy-btn main" data-w-run data-testid="dy-w-run" ${wst.busy ? 'disabled' : ''}>${wst.busy ? L('দেখা হচ্ছে…', 'Reading…') : L('এখনই খুঁজুন', 'Search now')}</button>
+      <button class="dy-btn" data-w-push data-testid="dy-w-push">${L('নোটিফিকেশন চালু করুন', 'Turn on notifications')}</button>
+      <button class="dy-btn" data-w-csv data-testid="dy-w-csv" ${rec?.total ? '' : 'disabled'}>${L('সেভ (Excel/CSV)', 'Save (Excel/CSV)')}</button>
+    </div>
+    <p class="dy-note" data-testid="dy-w-status">${wst.prog || status}</p>
+    ${wst.note ? `<p class="dy-note">${esc(wst.note)}</p>` : ''}
+    ${wst.error ? `<p class="dy-note warn" data-testid="dy-w-error">${esc(wst.error)}</p>` : ''}
+    <div class="dy-row"><button class="dy-chip" data-w-all="1">${L('সব খুলুন', 'Open all')}</button><button class="dy-chip" data-w-all="0">${L('সব বন্ধ', 'Close all')}</button>
+      <span class="dy-note">${L(`${N(wst.advocates.length)} জন আইনজীবী`, `${wst.advocates.length} advocates`)}</span></div>
+    <div class="dy-w-list">${wst.advocates.map((a) => `<details class="dy-w-adv" data-testid="dy-w-adv">
+      <summary><b>${esc(a.name)}</b>${a.memberId ? ` <span class="dy-note">#${esc(a.memberId)}</span>` : ''} — <span data-testid="dy-w-count" class="${count(a) ? 'dy-w-n' : 'dy-note'}">${count(a) ? L(`${N(count(a))}টা মামলা`, `${count(a)} cases`) : L('মামলা নেই', 'no cases')}</span></summary>
+      ${count(a) ? `<table class="dy-table dy-w-table"><thead><tr><th>${L('কোর্ট', 'Court')}</th><th>${L('ক্রম', 'Item')}</th><th>${L('মামলা', 'Case')}</th><th>${L('পক্ষ', 'Parties')}</th><th>${L('ফলাফল', 'Result')}</th></tr></thead><tbody>${found(a)}</tbody></table>` : ''}
+      <div class="dy-note">${[a.alt && L('অন্য বানান: ', 'Other spellings: ') + esc(a.alt), a.phone && esc(a.phone), a.email && esc(a.email), a.note && esc(a.note)].filter(Boolean).join(' · ')}</div>
+      <button class="dy-btn" data-w-edit="${a.id}">${L('সম্পাদনা', 'Edit')}</button></details>`).join('')}</div>
+    ${dirSection()}
+    <form class="dy-form dy-w-new" data-w-new>
+      <h3 class="dy-h2">${L('নতুন নাম যোগ করুন', 'Add a name')}</h3>
+      <div class="dy-two">
+        <label>${L('নাম (কজ লিস্টে যেভাবে লেখা, ইংরেজিতে)', 'Name (as the cause lists write it)')}<input name="name" placeholder="Mahbubur Rahman" required data-testid="dy-w-name" /></label>
+        <label>${L('ঢাকা বারের Member ID (দিলে নাম ও ফোন নিজে আসে)', 'Dhaka Bar Member ID (fills the name and phone)')}<input name="memberId" inputmode="numeric" data-testid="dy-w-member" /></label>
+        <label>${L('মোবাইল', 'Mobile')}<input name="phone" type="tel" /></label>
+        <label>${L('ইমেইল', 'E-mail')}<input name="email" type="email" /></label>
+      </div>
+      <div class="dy-row"><button class="dy-btn main" data-testid="dy-w-add">＋ ${L('যোগ করুন', 'Add')}</button></div>
+    </form>
+    <details class="dy-w-bulk"><summary>${L('অনেকগুলো নাম একসাথে', 'Many names at once')}</summary>
+      <form class="dy-form" data-w-bulk><label>${L('প্রতি লাইনে একটা নাম', 'One name per line')}<textarea name="names" rows="6" data-testid="dy-w-bulk"></textarea></label>
+        <button class="dy-btn" data-testid="dy-w-bulk-add">＋ ${L('সব যোগ করুন', 'Add all')}</button></form></details>
+    <p class="dy-note">${L('তালিকা, ফোন ও ইমেইল শুধু আপনার Cloudflare-এ থাকে, অ্যাডমিন কী ছাড়া কেউ দেখতে পারে না; GitHub-এ যায় না। প্রতিদিন সন্ধ্যা ৪টা থেকে রাত ১টা পর্যন্ত, তালিকা বের হলে নিজে থেকে দেখা হয় আর ফোনে নোটিফিকেশন যায়। ইমেইল ও SMS পরের ধাপে।', 'The list, phones and e-mails stay in your Cloudflare only, readable with the admin key alone; never on GitHub. Every evening from 4 pm to 1 am, once the lists are out, they are read on their own and a notification goes to your phone. E-mail and SMS come next.')}</p>
+    <button class="dy-btn" data-w-out>${L('এই ডিভাইস থেকে অ্যাডমিন কী সরান', 'Remove the admin key from this device')}</button>
+  </section>`;
+  root.querySelector<HTMLSelectElement>('[data-w-day]')!.onchange = (e) => { wst.note = ''; void wLoad((e.target as HTMLSelectElement).value); };
+  root.querySelector<HTMLButtonElement>('[data-w-run]')!.onclick = () => { wst.note = ''; void wRun(); };
+  root.querySelector<HTMLButtonElement>('[data-w-push]')!.onclick = async () => {
+    try {
+      const r = await subscribe();
+      wst.note = r === 'on' ? L('এই ডিভাইসে নোটিফিকেশন চালু হয়েছে।', 'Notifications are on for this device.') : r === 'denied' ? L('ব্রাউজারে নোটিফিকেশনের অনুমতি দেওয়া হয়নি।', 'The browser did not allow notifications.') : L('এই ব্রাউজারে নোটিফিকেশন হয় না (iPhone/iPad-এ আগে Home Screen-এ যোগ করুন)।', 'This browser cannot get notifications (on iPhone/iPad add the page to the Home Screen first).');
+    } catch (e) { wst.note = (e as Error).message; }
+    drawLawyers();
+  };
+  root.querySelector<HTMLButtonElement>('[data-w-csv]')!.onclick = () => {
+    if (!rec) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([toCsv(rec, wst.advocates, en)], { type: 'text/csv;charset=utf-8' }));
+    a.download = `advocates-${rec.date}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  root.querySelectorAll<HTMLButtonElement>('[data-w-all]').forEach((b) => (b.onclick = () => root.querySelectorAll<HTMLDetailsElement>('.dy-w-adv').forEach((d) => (d.open = b.dataset.wAll === '1'))));
+  root.querySelector<HTMLFormElement>('[data-w-new]')!.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    await wSave([...wst.advocates, { name: get(f, 'name'), memberId: get(f, 'memberId'), phone: get(f, 'phone'), email: get(f, 'email') }]);
+    wst.note = L('যোগ হয়েছে। এই দিনের তালিকায় নতুন নামটা খুঁজতে “এখনই খুঁজুন” চাপুন।', 'Added. Tap “Search now” to look for the new name in this day’s lists.');
+    wAgain = true;
+    drawLawyers();
+  };
+  root.querySelector<HTMLFormElement>('[data-w-bulk]')!.onsubmit = async (e) => {
+    e.preventDefault();
+    const have = new Set(wst.advocates.map((a) => a.name.toLowerCase()));
+    const add = namesFrom(get(new FormData(e.target as HTMLFormElement), 'names')).filter((n) => !have.has(n.toLowerCase()));
+    await wSave([...wst.advocates, ...add.map((name) => ({ name }))]);
+    wst.note = L(`${N(add.length)}টা নাম যোগ হয়েছে।`, `${add.length} names added.`);
+    wAgain = true;
+    drawLawyers();
+  };
+  wireDir();
+  root.querySelectorAll<HTMLButtonElement>('[data-w-edit]').forEach((b) => (b.onclick = () => advocateForm(wst.advocates.find((a) => a.id === b.dataset.wEdit)!)));
+  root.querySelector<HTMLButtonElement>('[data-w-out]')!.onclick = () => { setWatchKey(''); void clearDir(); Object.assign(wst, { loaded: false, advocates: [], rec: null, error: '' }); st.view = 'day'; draw(); };
+  // after a name was added, "Search now" reads the day again from the start, so the new name is looked for too
+  if (wAgain) root.querySelector<HTMLButtonElement>('[data-w-run]')!.onclick = () => { wAgain = false; wst.note = ''; void wRun(true); };
+}
+let wAgain = false;
+// ── the bar directory (decisions.md 136): one folder per bar; the copy is on the server, brought here for search ──
+const statusOfBar = (b: Bar | undefined, n: number) => { const x = b?.statuses.find((y) => y.n === n); return x ? L(x.bn, x.en) : ''; };
+function dirSection(): string {
+  if (!wst.bars.length) return '';
+  const phase = (b: Bar) => b.job.phase === 'list' ? L('সার্ভারে কপি চলছে: তালিকার পাতা পড়া হচ্ছে', 'Copy under way: reading the list pages')
+    : b.job.phase === 'detail' ? L('সার্ভারে কপি চলছে: সদস্যদের পাতা (ইংরেজি নাম, ফোন) পড়া হচ্ছে', 'Copy under way: reading members’ pages (English name, phone)') : L('কপি সম্পূর্ণ; সপ্তাহে একবার হালনাগাদ হয়', 'Copy complete; brought up to date weekly');
+  const have = new Set(wst.advocates.map((a) => a.memberId).filter(Boolean));
+  return `<h3 class="dy-h2">${L('আইনজীবীদের ডিরেক্টরি', 'Directory of advocates')}</h3>
+    ${wst.bars.map((b) => `<details class="dy-w-adv dy-w-bar" data-testid="dy-w-bar" data-bar="${b.id}" ${wst.q || wst.openBars.has(b.id) ? 'open' : ''}>
+      <summary><b>📁 ${L(b.name.bn, b.name.en)}</b> — <span class="dy-note">${L(`সার্ভারে ${N(b.members)} জন, ${N(b.withDetail)} জনের ফোন ও ইংরেজি নাম · এই ডিভাইসে ${N(wst.local)} জন`, `${b.members} on the server, ${b.withDetail} with phone and English name · ${wst.local} on this device`)}</span></summary>
+      <p class="dy-note">${phase(b)}. <a href="${b.site}member/1" target="_blank" rel="noopener">${L('সমিতির সাইট', 'The bar’s site')} ↗</a></p>
+      <div class="dy-row"><button class="dy-btn" data-dir-sync="${b.id}" data-testid="dy-dir-sync">${L('ডিভাইসে নামান / হালনাগাদ', 'Bring to this device / update')}</button>
+        <span class="dy-note" data-testid="dy-dir-note">${esc(wst.dirNote)}</span></div>
+      <label>${L('Member ID, নাম (বাংলা বা ইংরেজি) বা ফোন', 'Member ID, name (Bangla or English) or phone')}<input data-dir-q="${b.id}" value="${esc(wst.q)}" data-testid="dy-dir-q" autocomplete="off" /></label>
+      <ul class="dy-tasklist" data-testid="dy-dir-found">${wst.found.filter((m) => m.bar === b.id).map((m) => `<li class="dy-task" data-testid="dy-dir-member">
+        <b>#${m.id} ${esc(m.en || m.bn)}</b><div class="dy-note">${m.en ? esc(m.bn) + ' · ' : ''}${esc(m.phone) || L('ফোন এখনো আসেনি', 'phone not read yet')} · ${statusOfBar(b, m.status)}</div>
+        <button class="dy-btn" data-dir-add="${m.bar}:${m.id}" ${have.has(String(m.id)) ? 'disabled' : ''}>${have.has(String(m.id)) ? L('তালিকায় আছে', 'On the list') : '＋ ' + L('তালিকায়', 'To the list')}</button></li>`).join('')}</ul>
+    </details>`).join('')}`;
+}
+/** a member as an advocate on the watch list: the English name (as the cause lists write it); read now if missing */
+async function memberToAdvocate(m: Member): Promise<Partial<Advocate>> {
+  let x = m;
+  if (!x.en) x = { ...x, ...(await dirApi.member(m.bar, m.id).catch(() => ({}))) };
+  return { name: x.en || x.bn, memberId: String(x.id), phone: x.phone, note: L('ঢাকা আইনজীবী সমিতি', 'Dhaka Bar Association') };
+}
+function wireDir(): void {
+  root.querySelectorAll<HTMLDetailsElement>('details[data-bar]').forEach((d) => d.addEventListener('toggle', () => { if (d.open) wst.openBars.add(d.dataset.bar!); else wst.openBars.delete(d.dataset.bar!); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-dir-sync]').forEach((b) => (b.onclick = async () => {
+    const bar = wst.bars.find((x) => x.id === b.dataset.dirSync)!;
+    b.disabled = true;
+    try {
+      wst.bars = await dirApi.bars();
+      const fresh = wst.bars.find((x) => x.id === bar.id)!;
+      const n = await syncDir(fresh, (i, all) => { const el = root.querySelector('[data-testid="dy-dir-note"]'); if (el) el.textContent = L(`${N(i)}/${N(all)} অংশ নামানো হয়েছে…`, `${i}/${all} parts brought…`); });
+      wst.local = await dirCount();
+      wst.dirNote = n ? L(`হালনাগাদ হয়েছে (${N(n)} অংশ)।`, `Updated (${n} parts).`) : L('এই ডিভাইসের কপি হালনাগাদ আছে।', 'This device’s copy is up to date.');
+    } catch (e) { wst.dirNote = (e as Error).message; }
+    drawLawyers();
+  }));
+  let timer = 0;
+  root.querySelectorAll<HTMLInputElement>('[data-dir-q]').forEach((x) => (x.oninput = () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(async () => {
+      wst.q = x.value;
+      wst.found = await findMembers(x.value, x.dataset.dirQ);
+      const pos = x.selectionStart;
+      drawLawyers();
+      const again = root.querySelector<HTMLInputElement>(`[data-dir-q="${x.dataset.dirQ}"]`);
+      again?.focus(); again?.setSelectionRange(pos, pos);
+    }, 200);
+  }));
+  root.querySelectorAll<HTMLButtonElement>('[data-dir-add]').forEach((b) => (b.onclick = async () => {
+    const [bar, id] = b.dataset.dirAdd!.split(':');
+    const m = wst.found.find((x) => x.bar === bar && x.id === +id);
+    if (!m) return;
+    b.disabled = true;
+    await wSave([...wst.advocates, await memberToAdvocate(m)]);
+    wst.note = L('যোগ হয়েছে। এই দিনের তালিকায় নতুন নামটা খুঁজতে “এখনই খুঁজুন” চাপুন।', 'Added. Tap “Search now” to look for the new name in this day’s lists.');
+    wAgain = true;
+    drawLawyers();
+  }));
+  // the add form: a Dhaka Bar member ID fills the name and phone
+  const f = root.querySelector<HTMLFormElement>('[data-w-new]');
+  const idBox = f?.querySelector<HTMLInputElement>('[name=memberId]');
+  if (f && idBox) idBox.onchange = async () => {
+    const id = +idBox.value.trim();
+    if (!id) return;
+    const m = (await memberById('dba', id).catch(() => undefined)) ?? { bar: 'dba', id, bn: '', en: '', phone: '', status: 0 };
+    const a = await memberToAdvocate(m);
+    const nm = f.querySelector<HTMLInputElement>('[name=name]')!;
+    const ph = f.querySelector<HTMLInputElement>('[name=phone]')!;
+    if (a.name && !nm.value) nm.value = a.name;
+    if (a.phone && !ph.value) ph.value = a.phone;
+  };
+}
+
+function advocateForm(a: Advocate): void {
+  open(`<h2>${esc(a.name)}</h2>
+    ${field('name', L('নাম (কজ লিস্টে যেভাবে লেখা)', 'Name (as the cause lists write it)'), a.name, 'required data-testid="dy-wf-name"')}
+    ${field('alt', L('অন্য বানান (কমা দিয়ে আলাদা)', 'Other spellings (comma separated)'), a.alt, 'data-testid="dy-wf-alt"')}
+    ${field('memberId', L('SCBA Member ID', 'SCBA Member ID'), a.memberId)}
+    ${field('phone', L('মোবাইল', 'Mobile'), a.phone, 'type="tel"')}
+    ${field('email', L('ইমেইল', 'E-mail'), a.email, 'type="email"')}
+    ${field('note', L('নোট', 'Note'), a.note)}
+    ${buttons(`<button type="button" class="dy-btn warn left" data-del>${L('তালিকা থেকে সরান', 'Remove from the list')}</button>`)}`,
+  async (f) => {
+    await wSave(wst.advocates.map((x) => (x.id === a.id ? { ...x, name: get(f, 'name'), alt: get(f, 'alt'), memberId: get(f, 'memberId'), phone: get(f, 'phone'), email: get(f, 'email'), note: get(f, 'note') } : x)));
+  },
+  (d) => twoStep(d, async () => { await wSave(wst.advocates.filter((x) => x.id !== a.id)); }));
+}
+
 // ── backup to a file (Drive backup comes next) ────────────────────────────────────────────────────────────────
 function exportFile(): void {
-  const blob = new Blob([JSON.stringify(toBackup(st.cases, st.hearings, st.courts), null, 1)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(toBackup(st.cases, st.hearings, st.courts, st.orders, st.todos), null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `case-diary-${today()}.json`;
@@ -648,6 +1063,9 @@ async function importFile(f: File): Promise<void> {
     }
     await db.putAll(m.cases, m.hearings);
     Object.assign(st, m);
+    st.orders = mergeTasks(st.orders, b.orders);
+    st.todos = mergeTasks(st.todos, b.todos);
+    await db.putTasks(st.orders, st.todos);
     draw();
   } catch {
     root.insertAdjacentHTML('afterbegin', `<p class="dy-note" style="color:var(--warn)" data-testid="dy-import-error">${L('এটা ডায়েরির ব্যাকআপ ফাইল নয়', 'This is not a diary backup file')}</p>`);

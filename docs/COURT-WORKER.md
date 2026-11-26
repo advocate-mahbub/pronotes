@@ -29,3 +29,37 @@ The token can only edit Workers; it cannot see anything else. Keep it only in Gi
 
 100,000 requests a day. A full search of one day reads about 60 High Court benches and 2 Appellate Division
 lists; the cache shares them among all users of the day.
+
+## The advocates' watch list (decisions.md 135) — admin only
+
+The diary's **Advocates** tab keeps a list of advocates (who agreed to it) and, every evening once the next working
+day's Supreme Court lists are out, finds their cases on every bench's list. The list, their phones and e-mails and
+the finds are kept only in your Cloudflare account (a KV store), behind an admin key. Nothing of it is on GitHub.
+
+One-time setup (about 10 minutes):
+
+1. Cloudflare dashboard → Storage & Databases → **KV** → Create a namespace, name `pronotes-watch`. Copy its **ID**
+   (a long hex string; it is not a secret).
+2. GitHub → `advocate-mahbub/pronotes` → Settings → Secrets and variables → Actions → **Variables** tab →
+   New repository variable: `WATCH_KV_ID` = that ID.
+3. Actions → **Court worker** → Run workflow (it now binds the KV store as `WATCH`).
+4. Cloudflare dashboard → Workers & Pages → `pronotes-court` → Settings → **Variables and Secrets** → Add →
+   type **Secret**, name `ADMIN_KEY`, value: a long random password of your own (20+ characters). Save.
+   Keep it in your password manager; never put it in GitHub or in a chat.
+5. Open `https://apps.mahbuburrahman.bd/diary/?view=lawyers`, enter the key. The **Advocates** tab now shows on
+   that device. Tap **Turn on notifications** (on iPhone/iPad: first Share → Add to Home Screen, open it from there).
+
+The check runs every 10 minutes from 16:00 to 00:50 Bangladesh time and reads 12 benches per run, so a full day
+(about 60–70 lists) is read in about an hour after the lists come out. **Search now** reads it at once.
+On the free plan a run has very little CPU time; if the Worker's log shows "exceeded CPU", lower `BATCH` in
+`worker/court/src/watch.js`.
+
+## The bar directory (decisions.md 136) — admin only
+
+The same scheduled runs make a copy of the Dhaka Bar Association's public member pages in the KV store: member ID,
+name in Bangla and English, phone and status — nothing else (the pages also show father's name, religion, addresses
+and more; those are not read). About 34,700 members: the list pages take about half a day of runs; the members'
+own pages (practising members only, about 31,000; 40 a run, whenever no cause list is being read) take a few days.
+Then the copy is brought up to date weekly, and a member's page is read again after 90 days.
+In the diary's Advocates tab, open the folder, tap **Bring to this device**, then search by member ID, name or phone.
+Nothing more to set up: it uses the same KV store and admin key. Other bars are added as `worker/court/src/bars/*.js`.

@@ -7,8 +7,10 @@
  * Worker's cache. Only the two pages below can be fetched: it is not an open proxy.
  *   GET /sc/benches?div=2&date=2026-11-24          → the benches (High Court Division) or courts (div=1, Appellate)
  *   GET /sc/list?div=2&court=42&bench=10478&date=… → the cases on that list
+ * And, for the owner only (admin key), the advocates' watch list and its evening check (watch.js, decisions.md 135).
  */
 import { parseBenches, parseList } from './parse.js';
+import { handle as watch, scheduled as watchRun } from './watch.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 const ORIGINS = ['https://apps.mahbuburrahman.bd', 'http://localhost:4174', 'http://localhost:5173'];
@@ -26,10 +28,13 @@ async function page(url) {
 }
 
 export default {
-  async fetch(req, _env, ctx) {
-    if (req.method === 'OPTIONS') return new Response(null, { headers: { ...headers(req), 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' } });
-    if (req.method !== 'GET') return bad(req, 'GET only', 405);
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (req.method === 'OPTIONS') return new Response(null, { headers: { ...headers(req), 'Access-Control-Allow-Methods': 'GET, PUT, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
+    if (url.pathname.startsWith('/watch/') || url.pathname.startsWith('/dir/')) {
+      return watch(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }));
+    }
+    if (req.method !== 'GET') return bad(req, 'GET only', 405);
     const q = url.searchParams;
     const div = q.get('div');
     const date = q.get('date') ?? '';
@@ -64,5 +69,9 @@ export default {
     const res = new Response(JSON.stringify(body), { headers: headers(req, { 'Cache-Control': `public, max-age=${ttl}` }) });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;
+  },
+  // every 10 minutes in the evening (wrangler.toml): the watch list's check of the next working day's lists
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(watchRun(env));
   },
 };

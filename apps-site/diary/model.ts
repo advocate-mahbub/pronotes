@@ -23,6 +23,8 @@ export interface Case {
   status?: Status;
   /** দেওয়ানি, ফৌজদারি, রিট …: free text, with the usual kinds offered */
   kind?: string;
+  /** for a matter not filed yet (দাখিল বাকি, decisions.md 133): the last day to file it */
+  fileBy?: Day;
   /** where the file is kept: rack, shelf, file number (decisions.md 129) */
   file?: string;
   /** which tier the case is in (decisions.md 126); unset: guessed from the court's name */
@@ -33,9 +35,9 @@ export interface Case {
   updated: number;
 }
 export type Level = 'lower' | 'hcd' | 'ad';
-export type Status = 'open' | 'disposed' | 'withdrawn' | 'appeal';
+export type Status = 'open' | 'tofile' | 'disposed' | 'withdrawn' | 'appeal';
 export const STATUSES: [Status, string, string][] = [
-  ['open', 'চলমান', 'Ongoing'], ['disposed', 'নিষ্পত্তি', 'Disposed'], ['withdrawn', 'প্রত্যাহার', 'Withdrawn'], ['appeal', 'আপিলে', 'On appeal'],
+  ['open', 'চলমান', 'Ongoing'], ['tofile', 'দাখিল বাকি', 'To be filed'], ['disposed', 'নিষ্পত্তি', 'Disposed'], ['withdrawn', 'প্রত্যাহার', 'Withdrawn'], ['appeal', 'আপিলে', 'On appeal'],
 ];
 export const statusOf = (c: Pick<Case, 'status' | 'closed'>): Status => c.status ?? (c.closed ? 'disposed' : 'open');
 /** the tier, as set, or as the court's name says: হাইকোর্ট / High Court, আপিল বিভাগ / Appellate Division */
@@ -110,9 +112,12 @@ export const PURPOSES = [
   'প্রতিবেদন দাখিল', 'ডিক্রি জারি', 'নথি তলব',
 ];
 
-/** a backup file; `courts` (the lawyer's own courts) since decisions.md 129 */
-export interface Backup { app: 'pronotes-diary'; version: 1; saved: number; cases: Case[]; hearings: Hearing[]; courts?: { name: string; tier: Level }[] }
-export const toBackup = (cases: Case[], hearings: Hearing[], courts?: Backup['courts']): Backup => ({ app: 'pronotes-diary', version: 1, saved: Date.now(), cases, hearings, ...(courts?.length ? { courts } : {}) });
+/** a backup file; `courts` (the lawyer's own courts) since decisions.md 129; `orders` and `todos` since 132 */
+export interface Backup { app: 'pronotes-diary'; version: 1; saved: number; cases: Case[]; hearings: Hearing[]; courts?: { name: string; tier: Level }[]; orders?: unknown[]; todos?: unknown[] }
+export const toBackup = (cases: Case[], hearings: Hearing[], courts?: Backup['courts'], orders?: unknown[], todos?: unknown[]): Backup => ({
+  app: 'pronotes-diary', version: 1, saved: Date.now(), cases, hearings,
+  ...(courts?.length ? { courts } : {}), ...(orders?.length ? { orders } : {}), ...(todos?.length ? { todos } : {}),
+});
 /** a backup merged in: the newer copy of each case and date wins, nothing is deleted */
 export function merge(cur: { cases: Case[]; hearings: Hearing[] }, b: Backup): { cases: Case[]; hearings: Hearing[] } {
   if (b?.app !== 'pronotes-diary' || !Array.isArray(b.cases) || !Array.isArray(b.hearings)) throw new Error('not a diary backup');
@@ -127,10 +132,10 @@ export function merge(cur: { cases: Case[]; hearings: Hearing[] }, b: Backup): {
 // ── the cases at a glance (decisions.md 128) ───────────────────────────────────────────────────────────────
 /** how far a date is from today: 0 today, 1 tomorrow, negative if passed */
 export const daysTo = (day: Day, from: Day) => Math.round((Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8)) - Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8))) / 86_400_000);
-export interface Glance { all: number; open: number; disposed: number; withdrawn: number; appeal: number; week: number; late: number; kinds: [string, number][] }
+export interface Glance { all: number; open: number; tofile: number; disposed: number; withdrawn: number; appeal: number; week: number; late: number; kinds: [string, number][] }
 /** counts for the cases page: by status, dates in the coming seven days, open cases whose next date is not written */
 export function glance(asOf: Day, cases: Case[], hs: Hearing[]): Glance {
-  const g: Glance = { all: cases.length, open: 0, disposed: 0, withdrawn: 0, appeal: 0, week: 0, late: missingNext(asOf, cases, hs).length, kinds: [] };
+  const g: Glance = { all: cases.length, open: 0, tofile: 0, disposed: 0, withdrawn: 0, appeal: 0, week: 0, late: missingNext(asOf, cases, hs).length, kinds: [] };
   const kinds = new Map<string, number>();
   const open = new Set<string>();
   for (const c of cases) {
@@ -146,4 +151,9 @@ export function glance(asOf: Day, cases: Case[], hs: Hearing[]): Glance {
 export function mobileOk(s: string): boolean {
   const d = s.replace(/[০-৯]/g, (x) => String('০১২৩৪৫৬৭৮৯'.indexOf(x))).replace(/[\s\-()]/g, '').replace(/^\+?88/, '');
   return /^01[3-9]\d{8}$/.test(d);
+}
+
+/** matters not filed yet (decisions.md 133): soonest last day first, those with no day written last */
+export function toFile(cases: Case[]): Case[] {
+  return cases.filter((c) => statusOf(c) === 'tofile').sort((a, b) => (a.fileBy ?? '9').localeCompare(b.fileBy ?? '9') || a.created - b.created);
 }

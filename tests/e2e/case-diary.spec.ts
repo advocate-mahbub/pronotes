@@ -50,7 +50,7 @@ test('case diary: English page has English menus', async ({ page }) => {
   await expect(page.getByTestId('dy-heads')).toContainText('Monday, 23 November 2026');
   await expect(page.getByTestId('dy-heads')).toContainText('8 Agrahayan 1433');
   await expect(page.getByRole('columnheader')).toHaveText(['Previous date', 'Court', 'Case no. / Parties', 'Step', 'Next date']);
-  await expect(page.locator('.dy-tab')).toHaveText(['Diary', 'Cases', 'Time limits']);
+  await expect(page.locator('.dy-tab')).toHaveText(['Diary', 'Calendar', 'Cases', 'Time limits']);
   // the cases page, with My courts, has no Bangla letter in English (decisions.md 129)
   await page.getByTestId('dy-tab-cases').click();
   await page.getByTestId('dy-ct').selectOption({ label: 'Joint District Judge' });
@@ -58,6 +58,11 @@ test('case diary: English page has English menus', async ({ page }) => {
   await page.getByTestId('dy-add-court').click();
   await expect(page.getByTestId('dy-my-court')).toContainText('Joint District Judge, 1st Court, Dhaka');
   expect(await page.locator('#dy').innerText()).not.toMatch(/[\u0980-\u09ff]/);
+  // the month and the day's watch in English too (decisions.md 132)
+  await page.getByTestId('dy-tab-month').click();
+  expect(await page.locator('#dy').innerText()).not.toMatch(/[\u0980-\u09ff]/);
+  await page.getByTestId('dy-tab-day').click();
+  await expect(page.getByTestId('dy-tasks')).toContainText('Orders running out');
 });
 
 // decisions.md 126: counting a time limit with the Supreme Court's calendar
@@ -155,6 +160,10 @@ test('case diary: advanced search — my cases over 30 days with counts, the arc
   await expect(page.locator('[data-print]')).toHaveText('প্রিন্ট');
   await page.getByTestId('dy-sc-name').fill('Mahbubur Rahman');
   await expect(page.locator('.dy-sc label.chk')).toContainText('ডায়েরিভুক্ত মামলা — উচ্চ আদালতে ০টা; সাথে আইনজীবী হিসেবে “Mahbubur Rahman” নাম আছে এমন মামলা');
+  // the dates are in the advanced part only (decisions.md 134)
+  await expect(page.getByTestId('dy-sc-from')).toBeHidden();
+  await expect(page.getByTestId('dy-sc-party')).toBeHidden();
+  await page.getByTestId('dy-sc-more').click();
   await page.getByTestId('dy-sc-30').click();
   await expect(page.getByTestId('dy-sc-from')).toHaveValue('2026-10-25');
   await page.getByTestId('dy-sc-go').click();
@@ -169,9 +178,8 @@ test('case diary: advanced search — my cases over 30 days with counts, the arc
   await expect(page.getByTestId('dy-sc-i-text')).toBeHidden();
   await page.getByTestId('dy-sc-i').click();
   await expect(page.getByTestId('dy-sc-i-text')).toContainText('শর্তগুলো একসাথে মেলানো হয়');
-  await expect(page.getByTestId('dy-sc-party')).toBeHidden();
   await expect(page.getByTestId('dy-sc-more')).toContainText('অ্যাডভান্সড সার্চ');
-  await page.getByTestId('dy-sc-more').click();
+  await expect(page.getByTestId('dy-sc-party')).toBeVisible(); // a range set keeps the advanced part open
   await page.getByTestId('dy-sc-result').fill('rule');
   await page.getByTestId('dy-sc-go').click();
   await expect(page.getByTestId('dy-sc-go')).toBeEnabled({ timeout: 20_000 });
@@ -291,4 +299,218 @@ test('case diary: my courts, kinds by tier, where the file is, two parts of the 
   await expect(page.getByTestId('dy-print-list')).toBeVisible();
   await expect(page.getByTestId('dy-print-list').locator('tbody tr')).toHaveCount(1);
   await expect(page.getByTestId('dy-glance')).toBeHidden();
+});
+
+// decisions.md 132: orders in force with their end, to-dos, the month; a diary made before keeps its cases
+test('case diary: orders running out, to-dos, the month calendar; an older diary opens with its cases', async ({ page }) => {
+  const d = new Date();
+  const day = (n: number) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  // a diary written by the first version (database version 1, cases and dates only)
+  await page.goto(APPS + '/laws/');
+  await page.evaluate(() => new Promise<void>((ok) => {
+    const r = indexedDB.open('pronotes-diary', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('cases', { keyPath: 'id' }); r.result.createObjectStore('hearings', { keyPath: 'id' }).createIndex('caseId', 'caseId'); };
+    r.onsuccess = () => {
+      const tx = r.result.transaction('cases', 'readwrite');
+      tx.objectStore('cases').put({ id: 'old1', court: 'যুগ্ম জেলা জজ, ১ম আদালত, ঢাকা', caseNo: 'স্বত্ব ৫/২০২০', parties: 'পুরনো বনাম মামলা', created: 1, updated: 1 });
+      tx.oncomplete = () => { r.result.close(); ok(); };
+    };
+  }));
+  await page.goto(APPS + '/diary/');
+  await page.getByTestId('dy-tab-cases').click();
+  await expect(page.getByTestId('dy-case')).toContainText('স্বত্ব ৫/২০২০');
+
+  // an order: a stay for 10 days from today
+  await page.getByTestId('dy-case').first().click();
+  await page.getByTestId('dy-new-order').click();
+  await page.getByTestId('dy-o-kind').selectOption('stay');
+  await page.getByTestId('dy-o-span').fill('10');
+  await page.getByTestId('dy-o-unit').selectOption('d');
+  await page.getByTestId('dy-save').click();
+  await expect(page.getByTestId('dy-order')).toContainText('স্থগিতাদেশ');
+  await expect(page.getByTestId('dy-order-left')).toContainText('১০ দিন বাকি');
+  // a to-do on the case, due tomorrow
+  await page.getByTestId('dy-new-todo').click();
+  await page.getByTestId('dy-t-text').fill('সার্টিফায়েড কপি তোলা');
+  await page.getByTestId('dy-t-due').fill(day(1));
+  await page.getByTestId('dy-save').click();
+  await expect(page.getByTestId('dy-todo')).toContainText('সার্টিফায়েড কপি তোলা');
+
+  // the day page: the order is watched; the to-do shows on its day, not before
+  await page.getByTestId('dy-tab-day').click();
+  await expect(page.getByTestId('dy-running-out').getByTestId('dy-order')).toContainText('স্বত্ব ৫/২০২০');
+  await expect(page.getByTestId('dy-tasks').getByTestId('dy-todo')).toHaveCount(0);
+  await page.locator('[data-go="1"]').click();
+  await expect(page.getByTestId('dy-tasks').getByTestId('dy-todo')).toHaveCount(1);
+  await page.getByTestId('dy-tasks').locator('[data-todo-done]').check();
+  await expect(page.getByTestId('dy-tasks').getByTestId('dy-todo')).toHaveCount(0);
+
+  // the month: the order's last day carries its mark; a day opens the diary
+  await page.getByTestId('dy-tab-month').click();
+  await expect(page.getByTestId('dy-month')).toBeVisible();
+  const until = day(10);
+  if (until.slice(0, 7) !== day(0).slice(0, 7)) await page.locator('[data-mgo="1"]').click();
+  await expect(page.locator(`td[data-day="${until}"] .m.o`)).toBeVisible();
+  await page.locator(`td[data-day="${until}"]`).click();
+  await expect(page.getByTestId('dy-heads')).toBeVisible();
+
+  // ended: no longer watched
+  await page.getByTestId('dy-running-out').locator('[data-order]').click();
+  await page.getByTestId('dy-o-ended').check();
+  await page.getByTestId('dy-save').click();
+  await expect(page.getByTestId('dy-running-out')).toHaveCount(0);
+});
+
+// decisions.md 133: a matter not filed yet, from the time-limit count; the 2026 court names
+test('case diary: “to be filed” from the time-limit count, then filed; the new civil court names', async ({ page }) => {
+  await page.goto(APPS + '/diary/');
+  await page.getByTestId('dy-tab-count').click();
+  await page.getByTestId('dy-c-days').fill('30');
+  await page.getByTestId('dy-c-days').dispatchEvent('change');
+  await page.getByTestId('dy-c-tofile').click();
+  await expect(page.getByTestId('dy-f-status')).toHaveValue('tofile');
+  await expect(page.getByTestId('dy-f-fileby')).not.toHaveValue('');
+  await page.getByTestId('dy-f-court').fill('জেলা জজ আদালত, ঢাকা');
+  await page.getByTestId('dy-f-parties').fill('করিম বনাম রহিম (আপিল করা হবে)');
+  await page.getByTestId('dy-save').click();
+  // the day page lists it with the days left
+  await page.getByTestId('dy-tab-day').click();
+  await expect(page.getByTestId('dy-tofile-item')).toContainText('করিম বনাম রহিম');
+  await expect(page.getByTestId('dy-tofile-left')).toContainText('দিন বাকি');
+  // the cases page counts it
+  await page.getByTestId('dy-tab-cases').click();
+  await expect(page.getByTestId('dy-glance-tofile')).toContainText('১');
+  await expect(page.getByTestId('dy-case')).toContainText('(দাখিল বাকি)');
+  // filed: number written, status ongoing — off the list
+  await page.getByTestId('dy-case').click();
+  await page.locator('[data-edit]').click();
+  await page.getByTestId('dy-f-no').fill('দেওয়ানি আপিল ১২/২০২৬');
+  await page.getByTestId('dy-f-status').selectOption('open');
+  await page.getByTestId('dy-save').click();
+  await page.getByTestId('dy-tab-day').click();
+  await expect(page.getByTestId('dy-tofile')).toHaveCount(0);
+  // a saved own court with the old name reads with the new one
+  await page.evaluate(() => localStorage.setItem('pn-diary-courts', JSON.stringify([{ name: 'সিনিয়র সহকারী জজ, ১ম আদালত, ঢাকা', tier: 'lower' }])));
+  await page.reload();
+  await page.getByTestId('dy-tab-cases').click();
+  await expect(page.locator('#dy')).toContainText('সিনিয়র সিভিল জজ, ১ম আদালত, ঢাকা');
+});
+
+// decisions.md 135: the advocates' watch list — the admin's page; the Worker keeps the list and the finds
+test('case diary: advocates’ watch list — admin key, names collapsed with their cases, add a name, save as CSV', async ({ page }) => {
+  type Adv = { id: string; name: string; [k: string]: unknown };
+  let list: Adv[] = [{ id: 'a1', name: 'Mahbubur Rahman', alt: '', memberId: '1234', phone: '01711111111', email: '', note: '', added: 1 }];
+  const auth: string[] = [];
+  const rec = (withNew: boolean) => ({ date: '2026-11-29', done: true, checked: Date.now(), total: withNew ? 3 : 2,
+    benches: [{ div: 2, court: 42, bench: 10478, name: 'Annex Building Court No. 18', judges: ['Justice A'] }], read: ['2:42:10478'],
+    hits: { a1: [{ div: 2, court: 42, bench: 10478, sl: 3, type: 'Civil Revision', no: 77, mark: '', year: 2024, district: 'Dhaka', first: 'Rahima Begum', second: 'Govt.', advocates: ['Mr. Mahbubor Rahaman'], result: '', heading: 'Motion' },
+      { div: 2, court: 42, bench: 10478, sl: 9, type: 'Writ Petition', no: 5, mark: '', year: 2026, district: 'Khulna', first: 'X', second: 'Y', advocates: ['Mr. Mahbubur Rahman'], result: 'Rule issued', heading: 'Motion' }],
+      ...(withNew ? { [list[1]?.id ?? 'x']: [{ div: 2, court: 42, bench: 10478, sl: 4, type: 'Civil Revision', no: 8, mark: '', year: 2025, district: 'Feni', first: 'P', second: 'Q', advocates: ['Mr. Abul Kashem'], result: '', heading: 'Motion' }] } : {}) } });
+  let ran = false;
+  await page.route('http://court.test/**', async (route) => {
+    const r = route.request();
+    const u = new URL(r.url());
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, PUT, POST' } });
+    auth.push(r.headers()['authorization'] ?? '');
+    const h = { 'Access-Control-Allow-Origin': '*' };
+    if (r.headers()['authorization'] !== 'Bearer test-key') return route.fulfill({ status: 401, json: { error: 'admin key needed' }, headers: h });
+    if (u.pathname === '/watch/list' && r.method() === 'PUT') { list = (r.postDataJSON().advocates as Partial<Adv>[]).map((a, i) => ({ alt: '', memberId: '', phone: '', email: '', note: '', added: 2, ...a, id: a.id ?? 'n' + i, name: a.name ?? '' })); return route.fulfill({ json: { advocates: list }, headers: h }); }
+    if (u.pathname === '/watch/list') return route.fulfill({ json: { advocates: list }, headers: h });
+    if (u.pathname === '/watch/days') return route.fulfill({ json: { days: ['2026-11-29'], next: '2026-11-29' }, headers: h });
+    if (u.pathname === '/watch/day') return route.fulfill({ json: rec(false), headers: h });
+    if (u.pathname === '/watch/run') { ran = true; return route.fulfill({ json: rec(u.searchParams.get('again') === '1' || ran), headers: h }); }
+    return route.fulfill({ status: 404, json: {}, headers: h });
+  });
+  await page.goto(APPS + '/diary/');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  // no key on this device: no tab
+  await expect(page.getByTestId('dy-tab-lawyers')).toHaveCount(0);
+  await page.goto(APPS + '/diary/?view=lawyers');
+  await page.getByTestId('dy-w-key').fill('wrong');
+  await page.getByTestId('dy-w-key-save').click();
+  await expect(page.getByTestId('dy-w-error')).toContainText('অ্যাডমিন কী মেলেনি');
+  await page.getByTestId('dy-w-key').fill('test-key');
+  await page.getByTestId('dy-w-key-save').click();
+  // each name collapsed, with the day's count; a tap shows the cases
+  const adv = page.getByTestId('dy-w-adv');
+  await expect(adv).toHaveCount(1);
+  await expect(adv.getByTestId('dy-w-count')).toHaveText('২টা মামলা');
+  await expect(adv.getByText('Civil Revision 77/2024')).toBeHidden();
+  await adv.locator('summary').click();
+  await expect(adv.getByText('Civil Revision 77/2024')).toBeVisible();
+  await expect(adv).toContainText('Annex Building Court No. 18');
+  await expect(page.getByTestId('dy-w-status')).toContainText('১টা বেঞ্চের মধ্যে ১টা দেখা হয়েছে ✓');
+  await expect(page.getByTestId('dy-tab-lawyers')).toBeVisible();
+  // a new name at the blank row at the bottom; then the day is read again for it
+  await page.getByTestId('dy-w-name').fill('Abul Kashem');
+  await page.getByTestId('dy-w-add').click();
+  await expect(page.getByTestId('dy-w-adv')).toHaveCount(2);
+  await page.getByTestId('dy-w-run').click();
+  await expect(page.getByTestId('dy-w-adv').nth(1).getByTestId('dy-w-count')).toHaveText('১টা মামলা');
+  // many names at once
+  await page.locator('.dy-w-bulk summary').click();
+  await page.getByTestId('dy-w-bulk').fill('Rezaul Karim\nAbul Kashem\nNasrin Akter');
+  await page.getByTestId('dy-w-bulk-add').click();
+  await expect(page.getByTestId('dy-w-adv')).toHaveCount(4);
+  // save the day's finds
+  const dl = page.waitForEvent('download');
+  await page.getByTestId('dy-w-csv').click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toBe('advocates-2026-11-29.csv');
+  const csv = await (await import('node:fs/promises')).readFile((await file.path())!, 'utf8');
+  expect(csv).toContain('Civil Revision 77/2024');
+  expect(csv).toContain('Mahbubur Rahman');
+  expect(auth.every((a) => a === 'Bearer test-key' || a === 'Bearer wrong')).toBe(true);
+  // English page: no Bangla
+  await page.goto(APPS + '/diary/?view=lawyers&lang=en');
+  await expect(page.getByTestId('dy-w-adv').first()).toBeVisible();
+  expect(await page.locator('#dy').innerText()).not.toMatch(/[\u0980-\u09ff]/);
+});
+
+// decisions.md 136: the bar directory — a folder per bar; brought to the device; found by ID, name or phone; added
+test('case diary: Dhaka Bar directory folder — bring to the device, find by ID, name or phone, add to the list', async ({ page }) => {
+  let list: { id: string; name: string; [k: string]: unknown }[] = [];
+  const shard = { 101: ['মোঃ আবুল কাশেম', 'MD. ABUL KASHEM', '01710000101', 1, '2026-11-26'], 102: ['রহিমা খাতুন', '', '', 1, ''], 1500: ['করিম উদ্দিন', 'KARIM UDDIN', '01820001500', 3, '2026-11-26'] };
+  const bar = { id: 'dba', name: { bn: 'ঢাকা আইনজীবী সমিতি', en: 'Dhaka Bar Association' }, site: 'https://dhakabarassociation.com/site/',
+    statuses: [{ n: 1, bn: 'সক্রিয়', en: 'Active Member' }, { n: 3, bn: 'বকেয়া', en: 'Defaulter' }], members: 3, withDetail: 2, updated: 5, job: { phase: 'detail' },
+    shards: { 0: { count: 2, detail: 1, updated: 5 }, 1: { count: 1, detail: 1, updated: 5 } } };
+  await page.route('http://court.test/**', async (route) => {
+    const r = route.request(); const u = new URL(r.url()); const h = { 'Access-Control-Allow-Origin': '*' };
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...h, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, PUT, POST' } });
+    if (u.pathname === '/watch/list' && r.method() === 'PUT') { list = r.postDataJSON().advocates.map((a: { name: string }, i: number) => ({ id: 'n' + i, ...a })); return route.fulfill({ json: { advocates: list }, headers: h }); }
+    if (u.pathname === '/watch/list') return route.fulfill({ json: { advocates: list }, headers: h });
+    if (u.pathname === '/watch/days') return route.fulfill({ json: { days: [], next: '2026-11-29' }, headers: h });
+    if (u.pathname === '/watch/day') return route.fulfill({ json: { date: '2026-11-29', benches: [], read: [], hits: {}, done: false }, headers: h });
+    if (u.pathname === '/dir/bars') return route.fulfill({ json: { bars: [bar] }, headers: h });
+    if (u.pathname === '/dir/shard') { const n = +u.searchParams.get('n')!; return route.fulfill({ json: { n, members: Object.fromEntries(Object.entries(shard).filter(([id]) => Math.floor(+id / 1000) === n)) }, headers: h }); }
+    if (u.pathname === '/dir/member') return route.fulfill({ json: { bar: 'dba', id: 102, bn: 'রহিমা খাতুন', en: 'RAHIMA KHATUN', phone: '01910000102', status: 1 }, headers: h });
+    return route.fulfill({ status: 404, json: {}, headers: h });
+  });
+  await page.goto(APPS + '/diary/');
+  await page.evaluate(() => { localStorage.setItem('pn-court-api', 'http://court.test'); localStorage.setItem('pn-watch-key', 'k'); });
+  await page.goto(APPS + '/diary/?view=lawyers');
+  const folder = page.getByTestId('dy-w-bar');
+  await expect(folder).toContainText('ঢাকা আইনজীবী সমিতি');
+  await folder.locator('summary').click();
+  await page.getByTestId('dy-dir-sync').click();
+  await expect(page.getByTestId('dy-dir-note')).toContainText('হালনাগাদ হয়েছে');
+  await expect(page.getByTestId('dy-w-bar')).toContainText('এই ডিভাইসে ৩ জন');
+  // by ID, by phone, by name in either script
+  await page.getByTestId('dy-dir-q').fill('101');
+  await expect(page.getByTestId('dy-dir-member')).toHaveCount(1);
+  await expect(page.getByTestId('dy-dir-member')).toContainText('MD. ABUL KASHEM');
+  await page.getByTestId('dy-dir-q').fill('01820');
+  await expect(page.getByTestId('dy-dir-member')).toContainText('KARIM UDDIN');
+  await expect(page.getByTestId('dy-dir-member')).toContainText('বকেয়া');
+  await page.getByTestId('dy-dir-q').fill('রহিমা');
+  await expect(page.getByTestId('dy-dir-member')).toContainText('ফোন এখনো আসেনি');
+  // added: the member's page is read for the English name and phone
+  await page.getByTestId('dy-dir-member').getByRole('button').click();
+  await expect(page.getByTestId('dy-w-adv').filter({ hasText: 'RAHIMA KHATUN' })).toHaveCount(1);
+  expect(list[0]).toMatchObject({ name: 'RAHIMA KHATUN', memberId: '102', phone: '01910000102' });
+  // the add form: a member ID fills the name and phone
+  await page.getByTestId('dy-w-member').fill('101');
+  await page.getByTestId('dy-w-member').dispatchEvent('change');
+  await expect(page.getByTestId('dy-w-name')).toHaveValue('MD. ABUL KASHEM');
 });

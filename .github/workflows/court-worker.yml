@@ -5,7 +5,7 @@ name: Court worker
 on:
   push:
     branches: [main]
-    paths: ['worker/court/**']
+    paths: ['worker/court/**', 'apps-site/diary/causelist.ts', 'apps-site/diary/dates.ts']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,8 +23,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WATCH_KV_ID: ${{ vars.WATCH_KV_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set; see docs/COURT-WORKER.md"; exit 0
           fi
+          # the watch list's store (decisions.md 135): a KV namespace id, kept as a repository variable
+          if [ -n "$WATCH_KV_ID" ]; then printf '\n[[kv_namespaces]]\nbinding = "WATCH"\nid = "%s"\n' "$WATCH_KV_ID" >> wrangler.toml; fi
           npx --yes wrangler@4 deploy

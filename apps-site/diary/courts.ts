@@ -13,8 +13,10 @@ export const COURT_TYPES: CourtType[] = [
   { bn: 'জেলা জজ আদালত', en: 'District Judge', tier: 'lower', group: 'civil' },
   { bn: 'অতিরিক্ত জেলা জজ আদালত', en: 'Additional District Judge', tier: 'lower', n: true, group: 'civil' },
   { bn: 'যুগ্ম জেলা জজ আদালত', en: 'Joint District Judge', tier: 'lower', n: true, group: 'civil' },
-  { bn: 'সিনিয়র সহকারী জজ আদালত', en: 'Senior Assistant Judge', tier: 'lower', n: true, group: 'civil' },
-  { bn: 'সহকারী জজ আদালত', en: 'Assistant Judge', tier: 'lower', n: true, group: 'civil' },
+  // Civil Courts (Amendment) Act 2026 (Act XII of 2026): Senior Assistant Judge → Senior Civil Judge,
+  // Assistant Judge → Civil Judge; s.25A reads the old names in other laws as the new ones (decisions.md 133)
+  { bn: 'সিনিয়র সিভিল জজ আদালত', en: 'Senior Civil Judge', tier: 'lower', n: true, group: 'civil' },
+  { bn: 'সিভিল জজ আদালত', en: 'Civil Judge', tier: 'lower', n: true, group: 'civil' },
   { bn: 'পারিবারিক আদালত', en: 'Family Court', tier: 'lower', n: true, group: 'civil' },
   { bn: 'অর্থঋণ আদালত', en: 'Artha Rin Adalat', tier: 'lower', n: true, group: 'civil' },
   { bn: 'স্মল কজেস আদালত', en: 'Small Causes Court', tier: 'lower', group: 'civil' },
@@ -73,7 +75,12 @@ export function courtName(t: CourtType, no: number, place: string, en = false): 
   return name.replace(/\u09af\u09bc/g, '\u09df');
 }
 /** the tier of a court named in a diary, when it is one of the court types */
-export const tierOfName = (name: string): Level | undefined => COURT_TYPES.find((t) => name.startsWith(t.bn.replace(/ আদালত$/, '')) || name.startsWith(t.en))?.tier;
+export const tierOfName = (name: string): Level | undefined => COURT_TYPES.find((t) => name.startsWith(t.bn.replace(/ আদালত$/, '')) || name.startsWith(t.en))?.tier
+  ?? (/^(সিনিয়র )?সহকারী জজ|^(Senior )?Assistant Judge/.test(name) ? 'lower' : undefined);
+/** a court's name with the 2026 names (decisions.md 133): সিনিয়র সহকারী জজ → সিনিয়র সিভিল জজ, সহকারী জজ → সিভিল জজ */
+export const newCourtName = (name: string): string => name
+  .replace(/^সিনিয়র সহকারী জজ/, 'সিনিয়র সিভিল জজ').replace(/^সহকারী জজ/, 'সিভিল জজ')
+  .replace(/^Senior Assistant Judge/, 'Senior Civil Judge').replace(/^Assistant Judge/, 'Civil Judge');
 
 /** the kinds of case each tier hears, with the law they come from */
 export interface CaseType { bn: string; law: string; tier: Level; group: 'civil' | 'criminal' | 'land' | 'other' }
@@ -155,7 +162,8 @@ export const typesFor = (tier: Level) => CASE_TYPES.filter((t) => t.tier === tie
 export interface MyCourt { name: string; tier: Level }
 const KEY = 'pn-diary-courts';
 export function loadMyCourts(): MyCourt[] {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string') : []; } catch { return []; }
+  // the lawyer's own list takes the 2026 names; cases already written keep the name they were written with
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string').map((c) => ({ ...c, name: newCourtName(c.name) })) : []; } catch { return []; }
 }
 export function saveMyCourts(list: MyCourt[]): void {
   try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* storage off */ }

@@ -54,6 +54,20 @@ async function shell(req: Request): Promise<Response> {
   }
 }
 
+// the advocates' watch list (decisions.md 135): the Worker sends a push with no content once the evening's lists are
+// read and something was found; the words are these, and a tap opens the list
+sw.addEventListener('push', (e: any) => e.waitUntil(sw.registration.showNotification('সুপ্রীম কোর্টের কার্যতালিকা', {
+  body: 'তালিকা এসেছে — আইনজীবীদের তালিকায় মামলা পাওয়া গেছে। দেখতে চাপুন।', icon: '/law-icon-192.png', tag: 'pn-watch', data: { url: '/diary/?view=lawyers' },
+})));
+sw.addEventListener('notificationclick', (e: any) => {
+  e.notification.close();
+  const url = e.notification.data?.url ?? '/diary/';
+  e.waitUntil(sw.clients.matchAll({ type: 'window' }).then((all: any[]) => {
+    const w = all.find((c) => new URL(c.url).pathname.startsWith('/diary/'));
+    return w ? w.navigate(url).then((c: any) => c?.focus()) : sw.clients.openWindow(url);
+  }));
+});
+
 sw.addEventListener('fetch', (e: any) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;

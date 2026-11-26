@@ -112,3 +112,46 @@ table.dy-mini { width: 100%; border-collapse: collapse; margin-top: 4px; }
 .dy-i { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 6px; padding: 0; border: 1px solid currentColor; border-radius: 50%; background: none; color: var(--muted); font: italic 600 13px/1 Georgia, serif; cursor: pointer; vertical-align: middle; }
 .dy-i[aria-expanded="true"] { color: var(--accent); }
 .dy-i-text { margin: 6px 0 0; }
+/* orders running out, to-dos, the month (decisions.md 132) */
+.dy-tasks { margin-top: 12px; }
+.dy-tasklist { list-style: none; padding: 0; margin: 6px 0 12px; }
+.dy-task { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; margin-bottom: 6px; background: var(--sheet); }
+.dy-task > .dy-note, .dy-task > b ~ .dy-note { grid-column: 1; }
+.dy-task > .dy-btn { grid-column: 2; grid-row: 1 / span 2; }
+.dy-task.fortnight { border-left-color: var(--accent); }
+.dy-task.week, .dy-task.today { border-left-color: #d98b00; }
+.dy-task.passed { border-left-color: var(--warn); }
+.dy-task.passed .dy-left, .dy-task.today .dy-left { color: var(--warn); font-weight: 600; }
+.dy-task.done { opacity: .6; }
+.dy-task.done span { text-decoration: line-through; }
+table.dy-month { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.dy-month th { font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 0; }
+.dy-month td { height: 64px; vertical-align: top; border: 1px solid var(--line); padding: 4px; cursor: pointer; font-size: 13px; }
+.dy-month td.out { background: none; cursor: default; }
+.dy-month td.shut { background: color-mix(in srgb, var(--muted) 12%, transparent); }
+.dy-month td.now { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dy-month td:hover:not(.out) { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.dy-month .n { display: block; font-weight: 600; }
+.m { display: inline-block; margin: 2px 2px 0 0; padding: 0 5px; border-radius: 999px; font-size: 12px; line-height: 18px; }
+.m.h { background: var(--accent); color: #fff; }
+.m.o { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.m.t { background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.shut-key { display: inline-block; width: 14px; height: 10px; vertical-align: middle; background: color-mix(in srgb, var(--muted) 25%, transparent); border-radius: 2px; }
+@media (max-width: 480px) { .dy-month td { height: 54px; padding: 2px; } .m { padding: 0 3px; font-size: 11px; } }
+@media print { .dy-tasks { display: none; } }
+/* দাখিল বাকি (decisions.md 133) */
+.m.f { background: color-mix(in srgb, #d98b00 22%, transparent); color: #8a5800; }
+/* the advocates' watch list (decisions.md 135) */
+.dy-w-list { margin: 8px 0 14px; }
+.dy-w-adv { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; background: var(--sheet); }
+.dy-w-adv > summary { cursor: pointer; }
+.dy-w-adv[open] > summary { margin-bottom: 8px; }
+.dy-w-n { color: var(--accent); font-weight: 600; }
+.dy-w-table { width: 100%; font-size: 14px; margin: 6px 0; }
+.dy-w-table td { vertical-align: top; }
+.dy-w-new { border-top: 1px solid var(--line); padding-top: 10px; }
+.dy-w-bulk { margin: 10px 0; }
+/* the bar directory (decisions.md 136) */
+.dy-w-bar { background: color-mix(in srgb, var(--accent) 5%, var(--sheet)); }
+.dy-w-bar label { display: block; margin: 8px 0; }
+.dy-w-bar input { width: 100%; }
