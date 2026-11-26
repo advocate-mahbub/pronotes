@@ -426,7 +426,9 @@ test('case diary: advocates’ watch list — admin key, names collapsed with th
   await page.reload();
   // no key on this device: no tab
   await expect(page.getByTestId('dy-tab-lawyers')).toHaveCount(0);
-  await page.goto(APPS + '/diary/?view=lawyers');
+  // the way in without a link: "Admin" at the foot of the cases page (decisions.md 139)
+  await page.getByTestId('dy-tab-cases').click();
+  await page.getByTestId('dy-admin').click();
   await page.getByTestId('dy-w-key').fill('wrong');
   await page.getByTestId('dy-w-key-save').click();
   await expect(page.getByTestId('dy-w-error')).toContainText('অ্যাডমিন কী মেলেনি');
@@ -442,6 +444,11 @@ test('case diary: advocates’ watch list — admin key, names collapsed with th
   await expect(adv).toContainText('Annex Building Court No. 18');
   await expect(page.getByTestId('dy-w-status')).toContainText('১টা বেঞ্চের মধ্যে ১টা দেখা হয়েছে ✓');
   await expect(page.getByTestId('dy-tab-lawyers')).toBeVisible();
+  await expect(page.getByTestId('dy-admin')).toHaveCount(0);
+  // the diary opens on the tab used last; the key stays on the device
+  await page.getByTestId('dy-tab-lawyers').click();
+  await page.goto(APPS + '/diary/');
+  await expect(page.getByTestId('dy-watch')).toBeVisible();
   // a new name at the blank row at the bottom; then the day is read again for it
   await page.getByTestId('dy-w-name').fill('Abul Kashem');
   await page.getByTestId('dy-w-add').click();

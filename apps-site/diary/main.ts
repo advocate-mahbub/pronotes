@@ -25,9 +25,11 @@ const nfc = (s: string) => s.trim().replace(/\u09af\u09bc/g, '\u09df');
 const N = (n: number) => (en ? String(n) : String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]));
 
 const params = new URLSearchParams(location.search);
+function lastView(): string { try { return localStorage.getItem('pn-diary-tab') ?? ''; } catch { return ''; } }
 const st = {
   cases: [] as Case[], hearings: [] as Hearing[],
-  view: (['cases', 'count', 'month', 'lawyers'].includes(params.get('view') ?? '') ? params.get('view') : 'day') as View,
+  // the tab asked for in the link, else the tab used last on this device (decisions.md 139)
+  view: (['cases', 'count', 'month', 'lawyers'].includes(params.get('view') ?? lastView()) ? params.get('view') ?? lastView() : 'day') as View,
   /** orders in force and to-dos (decisions.md 132); the month the calendar shows */
   orders: [] as Order[], todos: [] as Todo[], month: '',
   day: /^\d{4}-\d\d-\d\d$/.test(params.get('day') ?? '') ? params.get('day')! : today(),
@@ -54,7 +56,11 @@ function drawBar(): void {
   tools.className = 'law-tools';
   tools.append(sizeButtons(), langButton());
   bar.append(tools);
-  bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { st.view = b.dataset.tab as View; draw(); }));
+  bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => {
+    st.view = b.dataset.tab as View;
+    try { localStorage.setItem('pn-diary-tab', st.view); } catch { /* storage off */ }
+    draw();
+  }));
 }
 
 function draw(): void {
@@ -237,9 +243,12 @@ function drawCases(): void {
       <button class="dy-btn" data-export data-testid="dy-export">${L('ফাইলে রাখুন', 'Save to a file')}</button>
       <label class="dy-btn" style="display:inline-flex;align-items:center">${L('ফাইল থেকে আনুন', 'Bring from a file')}<input type="file" accept="application/json,.json" data-import hidden /></label>
     </div>
-    <p class="dy-note">${L('ডায়েরির সব তথ্য শুধু এই ডিভাইসে থাকে। নিয়মিত ফাইলে রাখুন (নিজের Drive বা কম্পিউটারে)। ফাইল থেকে আনলে কিছু মোছে না; একই মামলার নতুন কপিটা থাকে।', 'The diary stays on this device only. Save it to a file regularly (your own Drive or computer). Bringing a file back deletes nothing; the newer copy of each case is kept.')}</p>`;
+    <p class="dy-note">${L('ডায়েরির সব তথ্য শুধু এই ডিভাইসে থাকে। নিয়মিত ফাইলে রাখুন (নিজের Drive বা কম্পিউটারে)। ফাইল থেকে আনলে কিছু মোছে না; একই মামলার নতুন কপিটা থাকে।', 'The diary stays on this device only. Save it to a file regularly (your own Drive or computer). Bringing a file back deletes nothing; the newer copy of each case is kept.')}</p>
+    ${COURT_API && !watchKey() ? `<p class="dy-note dy-noprint"><a href="#" class="dy-link" data-admin data-testid="dy-admin">${L('অ্যাডমিন', 'Admin')}</a></p>` : ''}`;
   const s = root.querySelector<HTMLInputElement>('.dy-search')!;
   s.oninput = () => { st.q = s.value; const pos = s.selectionStart; drawCases(); const n = root.querySelector<HTMLInputElement>('.dy-search')!; n.focus(); n.setSelectionRange(pos, pos); };
+  // the way in to the advocates' list on a device that has no admin key yet (decisions.md 139)
+  root.querySelector<HTMLAnchorElement>('[data-admin]')?.addEventListener('click', (e) => { e.preventDefault(); st.view = 'lawyers'; draw(); });
   root.querySelector<HTMLButtonElement>('[data-new]')!.onclick = () => caseForm();
   root.querySelectorAll<HTMLLIElement>('[data-case]').forEach((li) => (li.onclick = () => { st.caseId = li.dataset.case!; st.view = 'case'; draw(); }));
   root.querySelectorAll<HTMLButtonElement>('[data-fs]').forEach((b) => (b.onclick = () => { st.fStatus = b.dataset.fs as typeof st.fStatus; drawCases(); }));
