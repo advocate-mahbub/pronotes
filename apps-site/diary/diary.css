@@ -141,3 +141,13 @@ table.dy-month { width: 100%; border-collapse: collapse; table-layout: fixed; }
 @media print { .dy-tasks { display: none; } }
 /* দাখিল বাকি (decisions.md 133) */
 .m.f { background: color-mix(in srgb, #d98b00 22%, transparent); color: #8a5800; }
+/* the advocates' watch list (decisions.md 135) */
+.dy-w-list { margin: 8px 0 14px; }
+.dy-w-adv { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; background: var(--sheet); }
+.dy-w-adv > summary { cursor: pointer; }
+.dy-w-adv[open] > summary { margin-bottom: 8px; }
+.dy-w-n { color: var(--accent); font-weight: 600; }
+.dy-w-table { width: 100%; font-size: 14px; margin: 6px 0; }
+.dy-w-table td { vertical-align: top; }
+.dy-w-new { border-top: 1px solid var(--line); padding-top: 10px; }
+.dy-w-bulk { margin: 10px 0; }

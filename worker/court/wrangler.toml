@@ -3,3 +3,9 @@ name = "pronotes-court"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+
+# The advocates' watch list (decisions.md 135): checked every 10 minutes from 16:00 to 00:50 Bangladesh time.
+# The KV namespace (binding WATCH) is added at deploy time from the repository variable WATCH_KV_ID, and the
+# admin key is a Worker secret (ADMIN_KEY) set in the Cloudflare dashboard: neither is written here.
+[triggers]
+crons = ["*/10 10-18 * * *"]
