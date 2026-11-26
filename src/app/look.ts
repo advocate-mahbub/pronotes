@@ -31,7 +31,7 @@ export function resolvedMode(theme: string): 'light' | 'dark' {
 export type LookStyle = 'default' | 'dark' | 'clear' | 'tinted';
 export const LOOK_STYLES: { id: LookStyle; label: string }[] = [
   { id: 'default', label: 'ডিফল্ট' },
-  { id: 'dark', label: 'গাঢ় (কালো)' },
+  { id: 'dark', label: 'গাঢ় (কালো)' },
   { id: 'clear', label: 'স্বচ্ছ' },
   { id: 'tinted', label: 'রঙিন আভা' },
 ];

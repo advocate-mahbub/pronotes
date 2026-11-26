@@ -294,7 +294,7 @@ export function Workspace(p: Props) {
         testid={liveOk ? 'live-mic' : recOk ? 'ai-voice' : 'mic'}
         className={'mic one-mic' + (liveOk ? ' is-live' : recOk ? ' ai-voice' : '') + (live.on || listening ? ' live' : '') + (deviceKb ? ' device' : '')}
         pressed={live.on || listening || deviceKb}
-        label={listening ? t('ভয়েস থামান') : holdAct ? t('ভয়েস: চাপলে Live, চেপে ধরলে রেকর্ড করে লেখা') : liveOk ? t('Live ভয়েস: বলার সাথে সাথে লেখা') : recOk ? t('AI ভয়েস টাইপিং (Gemini)') : t('ভয়েস টাইপিং')}>
+        label={listening ? t('ভয়েস থামান') : holdAct ? t('ভয়েস: চাপলে Live, চেপে ধরলে রেকর্ড করে লেখা') : liveOk ? t('Live ভয়েস: বলার সাথে সাথে লেখা') : recOk ? t('AI ভয়েস টাইপিং (Gemini)') : t('ভয়েস টাইপিং')}>
         {live.on ? <span aria-hidden="true">●</span> : MIC}
       </MicKey>
     );
@@ -850,25 +850,25 @@ export function Workspace(p: Props) {
               </div>
             ) : tapAct ? (
               <MicKey onTap={tapAct} onHold={holdAct} disabled={p.ansiTyping && !liveOk} className="kb-gap" testid="kb-voice-gap"
-                label={holdAct ? t('ভয়েস: চাপলে Live, চেপে ধরলে রেকর্ড করে লেখা') : t('ভয়েস টাইপিং')}><span aria-hidden="true" /></MicKey>
+                label={holdAct ? t('ভয়েস: চাপলে Live, চেপে ধরলে রেকর্ড করে লেখা') : t('ভয়েস টাইপিং')}><span aria-hidden="true" /></MicKey>
             ) : null
           ) : undefined;
           // 🌐 held (decisions.md 97): the iPhone's left / full / right, then floating (and split where it fits)
           const items: KbMenuItem[] = phoneKb
             ? landscape
               ? [
-                { id: 'hand-full', label: t('পুরো চওড়া কিবোর্ড'), icon: KB_ICONS.full, on: !phoneFloat && !splitLand, act: () => { setPhoneFloat(false); setSplitLand(false); } },
+                { id: 'hand-full', label: t('পুরো চওড়া কিবোর্ড'), icon: KB_ICONS.full, on: !phoneFloat && !splitLand, act: () => { setPhoneFloat(false); setSplitLand(false); } },
                 { id: 'float', label: t('ভাসমান'), icon: KB_ICONS.float, on: phoneFloat, act: () => setPhoneFloat(true) },
                 { id: 'split', label: t('Split কিবোর্ড'), icon: KB_ICONS.split, row: 3, on: !phoneFloat && splitLand, act: () => { setPhoneFloat(false); setSplitLand(true); } },
               ]
               : [
                 { id: 'hand-left', label: t('বাম হাতের কিবোর্ড'), icon: KB_ICONS.left, row: 3, on: !phoneFloat && hand === 'left', act: () => { setPhoneFloat(false); setHand('left'); } },
-                { id: 'hand-full', label: t('পুরো চওড়া কিবোর্ড'), icon: KB_ICONS.full, on: !phoneFloat && !hand, act: () => { setPhoneFloat(false); setHand(null); } },
+                { id: 'hand-full', label: t('পুরো চওড়া কিবোর্ড'), icon: KB_ICONS.full, on: !phoneFloat && !hand, act: () => { setPhoneFloat(false); setHand(null); } },
                 { id: 'hand-right', label: t('ডান হাতের কিবোর্ড'), icon: KB_ICONS.right, row: 3, on: !phoneFloat && hand === 'right', act: () => { setPhoneFloat(false); setHand('right'); } },
                 { id: 'float', label: t('ভাসমান'), icon: KB_ICONS.float, on: phoneFloat, act: () => setPhoneFloat(true) },
               ]
             : [
-              { id: 'dock', label: t('পুরো চওড়া কিবোর্ড'), icon: KB_ICONS.full, on: kbMode === 'dock', act: () => setKbMode('dock') },
+              { id: 'dock', label: t('পুরো চওড়া কিবোর্ড'), icon: KB_ICONS.full, on: kbMode === 'dock', act: () => setKbMode('dock') },
               { id: 'float', label: t('ভাসমান'), icon: KB_ICONS.float, on: kbMode === 'float', act: () => setKbMode('float') },
               { id: 'split-phone', label: t('Split কিবোর্ড'), icon: KB_ICONS.split, row: 3, on: kbMode === 'splitPhone', act: () => setKbMode('splitPhone') },
             ];

@@ -15,6 +15,7 @@ import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
 import { TableTools, SyncTableView } from './table-tools';
 import { WordShortcuts } from './word-shortcuts';
+import { SelectionKeys } from './selection-keys';
 import { SelectionMark } from './selection-mark';
 import { hasAltLayer, isAnsiKey, isToggleKey } from '../bornona-engine';
 
@@ -70,6 +71,8 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     SelectionMark,
     FormattingMarks,
     Pagination.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
+    // before the typing engine: Shift+←/→ move the selection's moving end (decisions.md 142)
+    SelectionKeys,
     BornonaExtension.configure(bornona),
     WordShortcuts.configure({
       getBijoyFont: () => bornona.getConfig().ansi?.bijoyFont,

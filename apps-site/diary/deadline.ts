@@ -15,7 +15,7 @@ const BN_NAMES: Record<string, string> = {
   'Holiday for Election': 'নির্বাচনের ছুটি', 'Shab-e-Barat': 'শবে বরাত', 'International Mother Language Day': 'আন্তর্জাতিক মাতৃভাষা দিবস',
   'Shab-e-Qadar': 'শবে কদর', 'Holiday by Executive Order': 'নির্বাহী আদেশে ছুটি', 'Independence and National Day': 'স্বাধীনতা ও জাতীয় দিবস',
   'Bangla New Year': 'পহেলা বৈশাখ', 'May Day': 'মে দিবস', 'July Mass Uprising Day': 'জুলাই গণঅভ্যুত্থান দিবস',
-  'Eid-e-Miladunnabi': 'ঈদে মিলাদুন্নবী', 'Janmastami': 'জন্মাষ্টমী', 'Victory Day': 'বিজয় দিবস', 'Christmas Day': 'বড়দিন',
+  'Eid-e-Miladunnabi': 'ঈদে মিলাদুন্নবী', 'Janmastami': 'জন্মাষ্টমী', 'Victory Day': 'বিজয় দিবস', 'Christmas Day': 'বড়দিন',
 };
 export type Forum = 'supreme' | 'lower';
 export interface Closed { closed: boolean; why?: string; known: boolean }

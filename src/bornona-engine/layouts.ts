@@ -38,7 +38,7 @@ export const BUILTIN_LAYOUTS: Layout[] = [
 /**
  * The owner's way of writing 1–16 annas (decisions.md 72, 74): ৴ ৵ ৶ for 1–3, ৷ = 4 and fours are added
  * (৷৴ = 5 … ৷৷৶ = 11), ৸ stands for 12 (৸৴ = 13 … ৸৶ = 15), ১৲ = 16 (the whole). ৹ is written only after
- * 4 and 8 annas (৷৹, ৷৷৹), where ৷ alone would read as a দাঁড়ি.
+ * 4 and 8 annas (৷৹, ৷৷৹), where ৷ alone would read as a দাঁড়ি.
  */
 export const ANNA_SIGNS: string[] = ['',
   '\u09F4', '\u09F5', '\u09F6', '\u09F7\u09F9', '\u09F7\u09F4', '\u09F7\u09F5', '\u09F7\u09F6', '\u09F7\u09F7\u09F9',

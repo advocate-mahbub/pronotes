@@ -31,7 +31,7 @@ export function mailFor(adv, rec) {
     <p>${esc(adv.name)},</p>
     <p>${bnDate(rec.date)} তারিখের সুপ্রীম কোর্টের কার্যতালিকায় আপনার নামে ${bnNum(hits.length)}টি মামলা আছে:</p>
     <table style="border-collapse:collapse;font-size:14px"><tr><th style="padding:6px;border:1px solid #ccc">কোর্ট</th><th style="padding:6px;border:1px solid #ccc">ক্রমিক</th><th style="padding:6px;border:1px solid #ccc">মামলা</th><th style="padding:6px;border:1px solid #ccc">পক্ষ</th><th style="padding:6px;border:1px solid #ccc">ফলাফল</th></tr>${rows}</table>
-    <p style="color:#666;font-size:13px">কার্যতালিকা সুপ্রীম কোর্টের সাইট থেকে নেওয়া; চূড়ান্ত তথ্যের জন্য সাইটের তালিকা দেখুন। আপনি রাজি হওয়ায় এই মেইল পাঠানো হলো; আর না চাইলে এই মেইলের উত্তরে জানান।</p></div>`;
+    <p style="color:#666;font-size:13px">কার্যতালিকা সুপ্রীম কোর্টের সাইট থেকে নেওয়া; চূড়ান্ত তথ্যের জন্য সাইটের তালিকা দেখুন। আপনি রাজি হওয়ায় এই মেইল পাঠানো হলো; আর না চাইলে এই মেইলের উত্তরে জানান।</p></div>`;
   const text = `${adv.name},\n${bnDate(rec.date)} তারিখের সুপ্রীম কোর্টের কার্যতালিকায় আপনার ${bnNum(hits.length)}টি মামলা:\n`
     + hits.map((f) => `- ${bench(f)?.name ?? f.court}, ক্রমিক ${f.sl}: ${caseNo(f)} — ${f.first} vs ${f.second}${f.result ? ` (${f.result})` : ''}`).join('\n')
     + '\n\nআর না চাইলে এই মেইলের উত্তরে জানান।';

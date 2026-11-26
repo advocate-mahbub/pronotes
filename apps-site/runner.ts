@@ -31,7 +31,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 
 const ERR: Record<string, [string, string]> = {
   'not-zip': ['এটা .zip ফাইল নয়', 'This is not a .zip file'],
-  zip64: ['ফাইলটা অনেক বড় (ZIP64) — খোলা যায় না', 'The file is too big (ZIP64)'],
+  zip64: ['ফাইলটা অনেক বড় (ZIP64) — খোলা যায় না', 'The file is too big (ZIP64)'],
   'too-many': ['zip-এ ৫০০০-এর বেশি ফাইল', 'More than 5000 files in the zip'],
   'too-big': ['খোলার পর ৩০০ MB-এর বেশি — রাখা যাবে না', 'Over 300 MB unpacked — too big'],
   encrypted: ['পাসওয়ার্ড দেওয়া zip খোলা যায় না', 'Password-protected zips cannot be opened'],
@@ -101,7 +101,7 @@ async function showList() {
     ...(message ? [h('p', { class: message.startsWith('⚠') ? 'err' : 'note', role: 'status', 'data-testid': 'apps-msg' }, message)] : []),
     apps.length ? list : h('p', { class: 'empty', 'data-testid': 'apps-empty' }, T('এখনো কোনো অ্যাপ নেই। ওয়েব অ্যাপের .zip যোগ করুন (ভেতরে index.html থাকতে হবে)।', 'No apps yet. Add a web app as a .zip (with an index.html inside).')),
     h('p', { class: 'note' }, T(
-      'অ্যাপ এই ডিভাইসেই থাকে, ইন্টারনেট ছাড়াও চলে। অ্যাপের লেখার ঘরে ProNotes-এর কিবোর্ড লেআউটে বাংলা লেখা যায় (কিবোর্ড বা ডিভাইসের নিজের কিবোর্ড দিয়ে)। অ্যাপগুলো ProNotes-এর ড্রাফট বা সেটিং দেখতে পারে না।',
+      'অ্যাপ এই ডিভাইসেই থাকে, ইন্টারনেট ছাড়াও চলে। অ্যাপের লেখার ঘরে ProNotes-এর কিবোর্ড লেআউটে বাংলা লেখা যায় (কিবোর্ড বা ডিভাইসের নিজের কিবোর্ড দিয়ে)। অ্যাপগুলো ProNotes-এর ড্রাফট বা সেটিং দেখতে পারে না।',
       'Apps stay on this device and work offline. Their text boxes type Bangla with the ProNotes keyboard layout (hardware or the device keyboard). Apps cannot see ProNotes drafts or settings.')),
   );
 }

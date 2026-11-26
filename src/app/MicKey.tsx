@@ -25,7 +25,7 @@ export function MicKey({ onTap, onHold, className = 'k mic-key', testid = 'strip
   const held = useRef(false);
   // one press = one action, even when a touch also sends the mouse-style events after it
   const down = useRef(false);
-  const label = l ?? (onHold ? t('ভয়েস: চাপলে Live, চেপে ধরলে রেকর্ড করে লেখা') : t('ভয়েস টাইপিং'));
+  const label = l ?? (onHold ? t('ভয়েস: চাপলে Live, চেপে ধরলে রেকর্ড করে লেখা') : t('ভয়েস টাইপিং'));
   return (
     <button type="button" className={className} data-testid={testid} aria-label={label} title={label} aria-pressed={pressed} disabled={disabled}
       data-hold={onHold ? 'yes' : undefined}

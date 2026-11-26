@@ -165,7 +165,7 @@ function ProviderKeyBox({ id, box }: { id: 'claude' | 'deepseek'; box: TextAiSet
       setStatus({ kind: 'ok', text: t('key কাজ করছে · {n}টা মডেল', { n: list.length }) });
     } catch (e) {
       const c = (e as { code?: string }).code;
-      setStatus({ kind: 'warn', text: c === 'key' ? t('key ঠিক নেই') : c === 'network' ? t('সাড়া পাওয়া গেল না (ইন্টারনেট নেই, নাকি এই সেবা ব্রাউজার থেকে ডাকতে দেয় না)') : t('যাচাই করা গেল না') });
+      setStatus({ kind: 'warn', text: c === 'key' ? t('key ঠিক নেই') : c === 'network' ? t('সাড়া পাওয়া গেল না (ইন্টারনেট নেই, নাকি এই সেবা ব্রাউজার থেকে ডাকতে দেয় না)') : t('যাচাই করা গেল না') });
     }
   };
   const name = PROVIDER_NAME[id];
@@ -174,7 +174,7 @@ function ProviderKeyBox({ id, box }: { id: 'claude' | 'deepseek'; box: TextAiSet
       <>
         <Line info={id === 'claude'
           ? 'console.anthropic.com → API Keys থেকে key নিন। এটা Claude অ্যাপের সাবস্ক্রিপশন থেকে আলাদা: API-র খরচ আলাদা, আগে টাকা ভরে (credit) রাখতে হয়। key শুধু এই ডিভাইসে থাকে, ব্যাকআপে বা GitHub-এ যায় না।'
-          : 'platform.deepseek.com → API keys থেকে key নিন; আগে টাকা ভরে রাখতে হয়। DeepSeek ব্রাউজার থেকে সরাসরি ডাকতে দেয় কি না নিশ্চিত নয়: “যাচাই”-এ সাড়া না এলে এই ডিভাইস থেকে চলবে না। key শুধু এই ডিভাইসে থাকে।'}>
+          : 'platform.deepseek.com → API keys থেকে key নিন; আগে টাকা ভরে রাখতে হয়। DeepSeek ব্রাউজার থেকে সরাসরি ডাকতে দেয় কি না নিশ্চিত নয়: “যাচাই”-এ সাড়া না এলে এই ডিভাইস থেকে চলবে না। key শুধু এই ডিভাইসে থাকে।'}>
           <input className="text" type="password" autoComplete="off" data-testid={'ai-' + id + '-key-in'} value={k} onChange={(e) => setK(e.target.value)} placeholder={id === 'claude' ? 'sk-ant-…' : 'sk-…'} />
           <button type="button" className="btn small primary" data-testid={'ai-' + id + '-key-save'} disabled={!k.trim()} onClick={() => { box.setKey(k); setK(''); setEditing(false); setModels([]); }}>{t('রাখুন')}</button>
         </Line>
@@ -226,7 +226,7 @@ function OllamaBox({ box }: { box: TextAiSettings['ollama'] }) {
   const download = async () => {
     const m = pull.trim();
     if (!m) return;
-    setStatus({ kind: 'busy', text: t('{m} নামানো হচ্ছে… (বড় মডেলে কয়েক মিনিট লাগে)', { m }) });
+    setStatus({ kind: 'busy', text: t('{m} নামানো হচ্ছে… (বড় মডেলে কয়েক মিনিট লাগে)', { m }) });
     try {
       await (await import('../ai/providers')).ollamaPull(box.url, m);
       setPull('');
@@ -335,7 +335,7 @@ function AiKeyBox({ ai }: { ai: AiSettings; voice: { corrections: string; bangla
           {(() => {
             const best = auto?.order.filter((x) => x.ms > 0 && x.ms < 1e9).sort((p, q) => p.ms - q.ms)[0];
             return best ? t('এখন: {m}', { m: short(best.model) }) + ' · ' + t('{s} সেকেন্ড', { s: (best.ms / 1000).toFixed(1) })
-              : t('প্রথমে Flash-Lite; আপনার কাজের সময় মেপে দ্রুততমটা আগে আসবে');
+              : t('প্রথমে Flash-Lite; আপনার কাজের সময় মেপে দ্রুততমটা আগে আসবে');
           })()}
           {' '}<button type="button" className="btn small" data-testid="ai-auto-measure" onClick={() => void measure()}>{t('আবার মাপুন')}</button>
         </p>
@@ -473,7 +473,7 @@ function VoiceTest({ ai, voice }: { ai: AiSettings; voice: { corrections: string
     } catch (e) {
       if (e instanceof ai2.VoiceError) setResult({ ok: false, text: t(ai2.VOICE_ERROR_TEXT[e.stage]) + ' (' + e.message + ')' });
       else if (e instanceof ai2.AiError) { const m = ai2.aiErrorMessage(e); setResult({ ok: false, text: t(m.text) + (m.detail ? ' (Google: ' + m.detail + ')' : '') }); }
-      else setResult({ ok: false, text: t('রেকর্ড করা কথা পড়া গেল না') + ' (' + ai2.errText(e) + ')' });
+      else setResult({ ok: false, text: t('রেকর্ড করা কথা পড়া গেল না') + ' (' + ai2.errText(e) + ')' });
     } finally {
       setState('idle');
     }
@@ -641,8 +641,8 @@ export function Settings(p: Props) {
             )}
           </Group>
           <Group title={t('অন-স্ক্রিন কিবোর্ড')} fold={{ id: 'kb-osk' }} info="ProNotes-এর নিজের কিবোর্ড খোলা থাকলে কার্সর নীল ও মোটা দেখায়; লেখায় চাপলে নিচে একটা ফোঁটা আসে, ধরে টানলে কার্সর সরে। Space চেপে টানলেও কার্সর সরে।">
-            <Check testid="kb-loupe" checked={loupe} onChange={(v) => { setLoupe(v); save('kb.loupe', v); }} label={t('কার্সর সরানোর সময় বড় করে দেখান')}
-              info="ফোঁটা বা Space টেনে কার্সর সরানোর সময় কার্সরের দুপাশের লেখা একটা ছোট জানালায় বড় করে দেখায়, যাতে কোন অক্ষরের পাশে কার্সর বসছে বোঝা যায়।" />
+            <Check testid="kb-loupe" checked={loupe} onChange={(v) => { setLoupe(v); save('kb.loupe', v); }} label={t('কার্সর সরানোর সময় বড় করে দেখান')}
+              info="ফোঁটা বা Space টেনে কার্সর সরানোর সময় কার্সরের দুপাশের লেখা একটা ছোট জানালায় বড় করে দেখায়, যাতে কোন অক্ষরের পাশে কার্সর বসছে বোঝা যায়।" />
             {/* the keys' Bangla font and its size (decisions.md 82): any Unicode font here, own files included */}
             <label className="srow"><span>{t('কী-এর বাংলা ফন্ট')}</span>
               <select data-testid="kb-font" value={p.appFonts.kb ?? ''} onChange={(e) => p.setAppFonts({ ...p.appFonts, kb: e.target.value })}>
@@ -666,7 +666,7 @@ export function Settings(p: Props) {
             </label>
             <FontSample font={p.appFonts.kbEn || p.appFonts.en || 'device'} kind="en" className="kb-font-sample" testid="kb-font-en-sample" />
             <Check testid="kb-split-anna" checked={splitAnna} onChange={(v) => { setSplitAnna(v); save('kb.splitAnna', v); }} label={t('স্প্লিট কিবোর্ডের মাঝে আনা-গণ্ডা')}
-              info="কিবোর্ড দুই ভাগ (Split) করলে মাঝের ফাঁকা জায়গায় আনা-গণ্ডার চিহ্ন (৴ ৵ ৶ … ১৲, ৻, ৹) থাকবে, ১২৩ না খুলেই লেখা যাবে।" />
+              info="কিবোর্ড দুই ভাগ (Split) করলে মাঝের ফাঁকা জায়গায় আনা-গণ্ডার চিহ্ন (৴ ৵ ৶ … ১৲, ৻, ৹) থাকবে, ১২৩ না খুলেই লেখা যাবে।" />
             <Check testid="kb-haptic" checked={haptic} onChange={(v) => { setHaptic(v); save('device.haptic', v); }} label={t('কী-তে হালকা কাঁপুনি (haptic)')}
               info="প্রতিটা কী চাপলে ফোন হালকা কাঁপে। Android-এ সরাসরি চলে। iPhone-এর Safari ওয়েব অ্যাপকে কাঁপানোর সুযোগ দেয় না; iOS 18 থেকে একটা কৌশলে হালকা “টিক” পাওয়া যায়, পুরোনো iOS-এ কিছু হয় না, আর Apple কৌশলটা যেকোনো সময় বন্ধ করতে পারে। শুধু এই ডিভাইসে।" />
             <Check testid="kb-click" checked={click} onChange={(v) => { setClick(v); save('device.keyClick', v); }} label={t('কী-এর শব্দ')}
@@ -715,7 +715,7 @@ export function Settings(p: Props) {
 
       {tab === 'voice' && (
         <>
-          <Group title={t('কৃত্রিম বুদ্ধিমত্তা (AI)')} fold={{ id: 'ai', summary: PROVIDER_NAME[p.textAi.provider] }} info="AI সহকারী (✦) কয়েকভাবে চলে। key ছাড়া: লেখা কপি করে আপনার Claude অ্যাপে পেস্ট করুন, উত্তর এনে দিন; ProNotes নিজে কিছু পাঠায় না। key দিলে এখান থেকেই চলে, প্রতিবার জিজ্ঞেস করে: Gemini (ফ্রি key), Claude (Anthropic API, খরচ আলাদা), DeepSeek (খরচ আলাদা), বা Ollama (নিজের কম্পিউটারে, ফ্রি)। সব ক্ষেত্রেই নাম, দাগ, দলিল নম্বর, ফোন আগে লুকানো হয় আর উত্তরে ফিরে আসে। ভয়েস টাইপিং সবসময় Gemini-তে চলে।">
+          <Group title={t('কৃত্রিম বুদ্ধিমত্তা (AI)')} fold={{ id: 'ai', summary: PROVIDER_NAME[p.textAi.provider] }} info="AI সহকারী (✦) কয়েকভাবে চলে। key ছাড়া: লেখা কপি করে আপনার Claude অ্যাপে পেস্ট করুন, উত্তর এনে দিন; ProNotes নিজে কিছু পাঠায় না। key দিলে এখান থেকেই চলে, প্রতিবার জিজ্ঞেস করে: Gemini (ফ্রি key), Claude (Anthropic API, খরচ আলাদা), DeepSeek (খরচ আলাদা), বা Ollama (নিজের কম্পিউটারে, ফ্রি)। সব ক্ষেত্রেই নাম, দাগ, দলিল নম্বর, ফোন আগে লুকানো হয় আর উত্তরে ফিরে আসে। ভয়েস টাইপিং সবসময় Gemini-তে চলে।">
             <label className="srow"><span>{t('লেখার কাজে')}</span>
               <select data-testid="ai-provider" value={p.textAi.provider} onChange={(e) => p.textAi.setProvider(e.target.value as TextProvider)}>
                 {PROVIDERS.map((x) => <option key={x} value={x}>{PROVIDER_NAME[x]}</option>)}
@@ -727,7 +727,7 @@ export function Settings(p: Props) {
             <h4 className="sub-h">{t('Gemini (ভয়েসও এতে চলে)')}</h4>
             <AiKeyBox ai={p.ai} voice={{ corrections: p.corrections, banglaDigits: p.voice.banglaDigits }} />
           </Group>
-          <Group title={t('ভয়েস টাইপিং')} fold={{ id: 'voice-typing' }} info="key ছাড়া বিকল্প (পরখ করে দেখুন): Google-এর ফ্রি Gboard কিবোর্ড অ্যাপ বসিয়ে বাংলা যোগ করুন, ProNotes-এ লেখার সময় সেই কিবোর্ডের মাইক চাপুন। ফোনের নিজের কিবোর্ডে যা আসে, ProNotes-এ সরাসরি বসে। Apple-এর নিজের ডিকটেশনে বাংলা আছে বলে নিশ্চিত হওয়া যায়নি।">
+          <Group title={t('ভয়েস টাইপিং')} fold={{ id: 'voice-typing' }} info="key ছাড়া বিকল্প (পরখ করে দেখুন): Google-এর ফ্রি Gboard কিবোর্ড অ্যাপ বসিয়ে বাংলা যোগ করুন, ProNotes-এ লেখার সময় সেই কিবোর্ডের মাইক চাপুন। ফোনের নিজের কিবোর্ডে যা আসে, ProNotes-এ সরাসরি বসে। Apple-এর নিজের ডিকটেশনে বাংলা আছে বলে নিশ্চিত হওয়া যায়নি।">
             <VoiceCards ai={p.ai} voice={{ corrections: p.corrections, banglaDigits: p.voice.banglaDigits }} modes={p.voiceModes} setModes={p.setVoiceModes}
               engine={<label className="srow"><span>{t('মাইক চলবে')}</span>
                 <select data-testid="voice-engine" value={p.voiceEngine} onChange={(e) => p.setVoiceEngine(e.target.value as 'auto' | 'ai' | 'device')}>
@@ -793,7 +793,7 @@ export function Settings(p: Props) {
             <label className="srow"><span>{t('মূল লেখা (pt)')}</span>
               <NumberField min={8} max={40} step={0.5} steppers testid="fmt-size" value={p.format.size} onChange={(n) => p.setFormat({ ...p.format, size: n })} />
             </label>
-            <label className="srow"><span>{t('বড় শিরোনাম (pt)')}</span>
+            <label className="srow"><span>{t('বড় শিরোনাম (pt)')}</span>
               <NumberField min={8} max={60} step={0.5} steppers testid="fmt-title" value={p.format.titleSize} onChange={(n) => p.setFormat({ ...p.format, titleSize: n })} />
             </label>
             <label className="srow"><span>{t('লাইন স্পেসিং')}</span>
@@ -808,7 +808,7 @@ export function Settings(p: Props) {
           <Group title={t('বিজয় (ANSI)')} fold={{ id: 'bijoy' }} info="Word থেকে কপি করলে শুধু SutonnyMJ-জাতীয় ফন্টের অংশ বদলায়, ইংরেজি অংশ যেমন আছে থাকে। টুলস ট্যাবের Converter-এ দুই দিকের রূপান্তর আছে।">
             <label className="srow"><span>{t('বিজয় লেখা দেখার ফন্ট')}</span>
               <select data-testid="ansi-font" value={p.ansiFont} onChange={(e) => p.setAnsiFont(e.target.value)}>
-                <option value="">{t('ফন্ট ছাড়া (ইংরেজি অক্ষরে দেখাবে)')}</option>
+                <option value="">{t('ফন্ট ছাড়া (ইংরেজি অক্ষরে দেখাবে)')}</option>
                 {ansiChoices.map((n) => <option key={n} value={n}>{n + (here(n, true) ? '' : ' ' + t('(এই ডিভাইসে নেই)'))}</option>)}
               </select>
             </label>
@@ -820,9 +820,9 @@ export function Settings(p: Props) {
             </label>
             <Check testid="auto-bijoy" checked={p.autoBijoy} onChange={p.setAutoBijoy} label={t('পেস্ট করা বিজয় লেখা ইউনিকোডে')} info="বিজয় লেখা পেস্ট করলে নিজে থেকে ইউনিকোডে বদলাও" />
             <Check testid="font-convert-ask" checked={convertAsk} onChange={setConvertAsk} label={t('ফন্ট বদলালে লেখা বদলানোর আগে জিজ্ঞেস করো')}
-              info="নির্বাচিত ইউনিকোড লেখায় বিজয় (ANSI) ফন্ট দিলে, বা উল্টোটা, অক্ষরগুলোই বদলে যায়। চালু থাকলে আগে জিজ্ঞেস করে (কতটা লেখা বদলাবে, পুরো ডকুমেন্ট কি না)। বন্ধ থাকলে সঙ্গে সঙ্গে বদলায়; ↶ দিয়ে ফেরানো যায়।" />
+              info="নির্বাচিত ইউনিকোড লেখায় বিজয় (ANSI) ফন্ট দিলে, বা উল্টোটা, অক্ষরগুলোই বদলে যায়। চালু থাকলে আগে জিজ্ঞেস করে (কতটা লেখা বদলাবে, পুরো ডকুমেন্ট কি না)। বন্ধ থাকলে সঙ্গে সঙ্গে বদলায়; ↶ দিয়ে ফেরানো যায়।" />
           </Group>
-          <Group title={t('নিজের ফন্ট ফাইল') + ' (' + num(p.fonts.length, p.uiLang) + ')'} fold={{ id: 'own-fonts' }} info="যে ফন্ট এই ডিভাইসে নেই (যেমন iPad-এ SutonnyOMJ), তার ফাইল (.ttf, .otf, .woff, .woff2, .ttc, .eot; একসাথে কয়েকটা) যোগ করুন, তাহলে পর্দায় সেই ফন্টেই দেখাবে। Google Drive চালু থাকলে ফাইলটা আপনার Drive-এর “ProNotes Fonts” ফোল্ডারেও রাখা হয়, অন্য ডিভাইসে Drive চালু করলে নিজে থেকে নেমে আসে। GitHub বা অন্য কোথাও যায় না।">
+          <Group title={t('নিজের ফন্ট ফাইল') + ' (' + num(p.fonts.length, p.uiLang) + ')'} fold={{ id: 'own-fonts' }} info="যে ফন্ট এই ডিভাইসে নেই (যেমন iPad-এ SutonnyOMJ), তার ফাইল (.ttf, .otf, .woff, .woff2, .ttc, .eot; একসাথে কয়েকটা) যোগ করুন, তাহলে পর্দায় সেই ফন্টেই দেখাবে। Google Drive চালু থাকলে ফাইলটা আপনার Drive-এর “ProNotes Fonts” ফোল্ডারেও রাখা হয়, অন্য ডিভাইসে Drive চালু করলে নিজে থেকে নেমে আসে। GitHub বা অন্য কোথাও যায় না।">
             <div className="row">
               <FileButton label={t('ইউনিকোড ফন্ট যোগ করুন')} accept={FONT_ACCEPT} testid="font-add-uni" multiple onFile={(f) => p.onAddFont(f, 'uni')} />
               <FileButton label={t('বিজয় (ANSI) ফন্ট যোগ করুন')} accept={FONT_ACCEPT} testid="font-add-ansi" multiple onFile={(f) => p.onAddFont(f, 'ansi')} />
@@ -900,10 +900,10 @@ export function Settings(p: Props) {
               <button type="button" aria-pressed={p.uiLang === 'en'} data-testid="ui-en" onClick={() => p.setUiLang('en')}>English</button>
             </div>
           </Group>
-          <Group title={t('চেহারা')} fold={{ id: 'app-colours' }} info="iPhone-এর Customize-এর মতো চার রকম চেহারা। ডিফল্ট: নিচের রঙের সেট, আলো বা অন্ধকারে। গাঢ় (কালো): পুরো কালো, সবসময় অন্ধকার — OLED পর্দায় চোখে আরাম, ব্যাটারিও বাঁচে। স্বচ্ছ: মেনু, ফিতা আর প্যানেল কাচের মতো; কতটা স্বচ্ছ, স্লাইডারে ঠিক করুন। রঙিন আভা: সব রং একটা রঙের আভা থেকে; স্লাইডারে রং বাছুন। লেখার পাতা সবসময় শক্ত রঙে থাকে, যাতে লেখা পড়া সহজ থাকে। ডিভাইসে “Reduce Transparency” চালু থাকলে কাচ বন্ধ থাকে। কিবোর্ড “অ্যাপের রং অনুযায়ী” থাকলে চেহারার সাথে বদলায়। ব্যাকআপে যায়।">
+          <Group title={t('চেহারা')} fold={{ id: 'app-colours' }} info="iPhone-এর Customize-এর মতো চার রকম চেহারা। ডিফল্ট: নিচের রঙের সেট, আলো বা অন্ধকারে। গাঢ় (কালো): পুরো কালো, সবসময় অন্ধকার — OLED পর্দায় চোখে আরাম, ব্যাটারিও বাঁচে। স্বচ্ছ: মেনু, ফিতা আর প্যানেল কাচের মতো; কতটা স্বচ্ছ, স্লাইডারে ঠিক করুন। রঙিন আভা: সব রং একটা রঙের আভা থেকে; স্লাইডারে রং বাছুন। লেখার পাতা সবসময় শক্ত রঙে থাকে, যাতে লেখা পড়া সহজ থাকে। ডিভাইসে “Reduce Transparency” চালু থাকলে কাচ বন্ধ থাকে। কিবোর্ড “অ্যাপের রং অনুযায়ী” থাকলে চেহারার সাথে বদলায়। ব্যাকআপে যায়।">
             <LookField theme={p.theme} setTheme={p.setTheme} />
           </Group>
-          <Group title={t('অ্যাপের ফন্ট')} fold={{ id: 'app-fonts' }} info="মেনু, বাটন আর কিবোর্ডের কী-এর লেখার ফন্ট — বাংলা আর English আলাদা। ডকুমেন্টের লেখার ফন্ট আলাদা (হোম → ফন্টের ঘর)। বিজয় (ANSI) ফন্ট এখানে আসে না: মেনুর লেখা ইউনিকোডে, বিজয় ফন্টে ভেঙে যেত। Kalpurush অ্যাপের সাথেই আসে (খোলা লাইসেন্স, SIL OFL)।">
+          <Group title={t('অ্যাপের ফন্ট')} fold={{ id: 'app-fonts' }} info="মেনু, বাটন আর কিবোর্ডের কী-এর লেখার ফন্ট — বাংলা আর English আলাদা। ডকুমেন্টের লেখার ফন্ট আলাদা (হোম → ফন্টের ঘর)। বিজয় (ANSI) ফন্ট এখানে আসে না: মেনুর লেখা ইউনিকোডে, বিজয় ফন্টে ভেঙে যেত। Kalpurush অ্যাপের সাথেই আসে (খোলা লাইসেন্স, SIL OFL)।">
             <label className="srow"><span>{t('বাংলা')}</span>
               <select data-testid="app-font-bn" value={p.appFonts.bn} onChange={(e) => p.setAppFonts({ ...p.appFonts, bn: e.target.value })}>
                 {appBn.map((n) => <option key={n} value={n}>{n === DEFAULT_APP_BN ? n + ' (' + t('ডিফল্ট') + ')' : n}</option>)}
@@ -925,7 +925,7 @@ export function Settings(p: Props) {
               <FontSample font={p.appFonts.bn || DEFAULT_APP_BN} kind="uni" />
               <FontSample font={p.appFonts.en || 'device'} kind="en" />
             </div>
-            <p className="note">{t('তালিকায় নেই? ফন্ট ফাইল যোগ করুন')} — <button type="button" className="linkbtn" data-testid="app-font-add" onClick={() => { save('device.fold.own-fonts', true); setTab('font'); }}>{t('ফন্ট ও বিজয়')}</button></p>
+            <p className="note">{t('তালিকায় নেই? ফন্ট ফাইল যোগ করুন')} — <button type="button" className="linkbtn" data-testid="app-font-add" onClick={() => { save('device.fold.own-fonts', true); setTab('font'); }}>{t('ফন্ট ও বিজয়')}</button></p>
           </Group>
           <Group title={t('ব্যাকআপ')} info="সব ড্রাফট (ট্র্যাশসহ), শেখা শব্দ, নিজের লেআউট, ভয়েসের সংশোধন আর সেটিংস একটা ফাইলে (ফন্ট ফাইল বাদে)। দুই জায়গায় রাখা যায়: এই ডিভাইসে (iPad-এ Files বা iCloud Drive) আর আপনার নিজের Google Drive-এর “ProNotes Backups” ফোল্ডারে। Drive-এ Gemini key কখনো যায় না। ফেরত আনলে একই ড্রাফট আলাদা কপি হয় না: যেটা পরে বদলানো হয়েছে সেটা থাকে, অন্যটা ড্রাফটের ভার্সন-ইতিহাসে রাখা হয়, তাই কিছু হারায় না।" fold={{ id: 'backup', summary: !p.backupInfo.last.drive && !p.backupInfo.last.device ? t('এখনো কোনো ব্যাকআপ নেওয়া হয়নি')
             : t('শেষ ব্যাকআপ') + ': ' + formatDateTime(Math.max(p.backupInfo.last.drive ?? 0, p.backupInfo.last.device ?? 0), p.uiLang) }}>
@@ -945,7 +945,7 @@ export function Settings(p: Props) {
                 ? <button type="button" className="btn primary" data-testid="drive-backup" disabled={p.drive.busy} onClick={p.drive.onBackup}>{p.drive.busy ? t('কাজ চলছে…') : '☁ ' + t('Google Drive-এ')}</button>
                 : <button type="button" className="btn" data-testid="drive-connect" onClick={p.drive.onConnect}>☁ {t('Google দিয়ে যুক্ত করুন')}</button>)}
             </div>
-            <Check testid="backup-fonts" checked={withFonts} onChange={setWithFonts} label={t('ফন্টও রাখুন')} info="নিজের যোগ করা ফন্ট ফাইলগুলোও এই ডিভাইসের ব্যাকআপ ফাইলে যায়, তাই Google Drive ছাড়াও নতুন ডিভাইসে ফন্টসহ সব ফেরত আসে। ফাইল বড় হয় (প্রতিটা ফন্ট ০.৫–২ MB)। ফাইলটা কাউকে দিলে ফন্টও তার কাছে যায় — SutonnyOMJ-এর মতো লাইসেন্সের ফন্ট থাকলে খেয়াল রাখবেন। Drive-এর ব্যাকআপে ফন্ট যায় না, কারণ ফন্ট আলাদা “ProNotes Fonts” ফোল্ডারে থাকে।" />
+            <Check testid="backup-fonts" checked={withFonts} onChange={setWithFonts} label={t('ফন্টও রাখুন')} info="নিজের যোগ করা ফন্ট ফাইলগুলোও এই ডিভাইসের ব্যাকআপ ফাইলে যায়, তাই Google Drive ছাড়াও নতুন ডিভাইসে ফন্টসহ সব ফেরত আসে। ফাইল বড় হয় (প্রতিটা ফন্ট ০.৫–২ MB)। ফাইলটা কাউকে দিলে ফন্টও তার কাছে যায় — SutonnyOMJ-এর মতো লাইসেন্সের ফন্ট থাকলে খেয়াল রাখবেন। Drive-এর ব্যাকআপে ফন্ট যায় না, কারণ ফন্ট আলাদা “ProNotes Fonts” ফোল্ডারে থাকে।" />
             <Check testid="backup-oxford" checked={withOxford} onChange={setWithOxford} label={t('Oxford ডিকশনারির ডেটাও রাখুন')} info="আমদানি করা Oxford আইনের ডেটা বড়, আর অন্যকে দেওয়ার জিনিস নয় — তাই ডিফল্টে ব্যাকআপে যায় না; দরকার হলে Drive-এ রাখা ZIP থেকে আবার আনা যায়। আপনার নিজের শব্দ, বাংলা অর্থ আর সম্পর্ক সবসময় ব্যাকআপে যায়। Drive-এর ব্যাকআপেও একই নিয়ম।" />
             {p.ai.key && (
               <Check testid="backup-key" checked={withKey} onChange={setWithKey} label={t('Gemini key-ও ব্যাকআপে')} info="শুধু এই ডিভাইসের ফাইলে Gemini key-ও রাখুন (ফাইলটা তখন পাসওয়ার্ডের মতো গোপনে রাখবেন)। Drive-এ key যায় না।" />
@@ -969,7 +969,7 @@ export function Settings(p: Props) {
               <>
                 <Check testid="drive-auto" checked={p.drive.auto} onChange={p.drive.setAuto} label={t('Drive-এ নিজে থেকে ব্যাকআপ')}
                   info="Google Drive যুক্ত থাকা অবস্থায় ড্রাফট বদলালে ProNotes পেছনে গেলে আর প্রতি ১৫ মিনিটে নীরবে Drive-এ ব্যাকআপ নেয়। Google-এর অনুমতি প্রায় এক ঘণ্টা থাকে; মেয়াদ গেলে আবার যুক্ত করতে হয়।" />
-                <Line info="নতুন ব্যাকআপ Drive-এ ঠিকমতো রাখা হলে তবেই সবচেয়ে পুরোনোগুলো Drive-এর Trash-এ যায়; ৩০ দিন পর্যন্ত drive.google.com-এর Trash থেকে ফেরত আনা যায়। সংখ্যা কমালে পরের ব্যাকআপের সময় বাড়তিগুলো সরে।">
+                <Line info="নতুন ব্যাকআপ Drive-এ ঠিকমতো রাখা হলে তবেই সবচেয়ে পুরোনোগুলো Drive-এর Trash-এ যায়; ৩০ দিন পর্যন্ত drive.google.com-এর Trash থেকে ফেরত আনা যায়। সংখ্যা কমালে পরের ব্যাকআপের সময় বাড়তিগুলো সরে।">
                   <label className="srow"><span>{t('Drive-এ রাখুন')}</span>
                     <select data-testid="drive-keep" value={p.drive.keep} onChange={(e) => p.drive.setKeep(Number(e.target.value))}>
                       {KEEP_CHOICES.map((n) => <option key={n} value={n}>{n ? t('শেষ {n}টা', { n }) : t('সবগুলো')}</option>)}
@@ -1021,7 +1021,7 @@ export function Settings(p: Props) {
               <Line info="এই প্রিভিউতে অফলাইন ও ইনস্টল চলে না। নিজের https সাইটে বসানোর পর চলবে।"><span className="state warn" data-testid="app-status">{t('অফলাইন: এই প্রিভিউতে নেই')}</span></Line>
             ) : (
               <>
-                <Line info={p.app.offlineReady ? 'অফলাইন: চালু। একবার খোলার পর ইন্টারনেট ছাড়াও লেখা, সেভ, Word ফাইল ও প্রিন্ট চলবে (সরাসরি ভয়েস বাদে)।' : 'অফলাইন কপি তৈরি হচ্ছে… একবার পুরো লোড হলে ইন্টারনেট ছাড়াও চলবে।'}>
+                <Line info={p.app.offlineReady ? 'অফলাইন: চালু। একবার খোলার পর ইন্টারনেট ছাড়াও লেখা, সেভ, Word ফাইল ও প্রিন্ট চলবে (সরাসরি ভয়েস বাদে)।' : 'অফলাইন কপি তৈরি হচ্ছে… একবার পুরো লোড হলে ইন্টারনেট ছাড়াও চলবে।'}>
                   <span className={'state ' + (p.app.offlineReady ? 'ok' : 'warn')} data-testid="app-status">{p.app.offlineReady ? t('অফলাইন: চালু') : t('অফলাইন কপি তৈরি হচ্ছে…')}</span>
                 </Line>
                 {p.app.standalone ? (
@@ -1232,7 +1232,7 @@ function LookField({ theme, setTheme }: { theme: 'auto' | 'light' | 'dark'; setT
           </button>
         ))}
       </div>
-      {look.style === 'dark' ? <p className="note" data-testid="look-dark-note">{t('গাঢ় (কালো) সবসময় অন্ধকারে থাকে।')}</p> : (
+      {look.style === 'dark' ? <p className="note" data-testid="look-dark-note">{t('গাঢ় (কালো) সবসময় অন্ধকারে থাকে।')}</p> : (
         <div className="seg small" role="radiogroup" aria-label={t('আলো না অন্ধকার')}>
           {([['light', '☀ ' + t('সবসময় আলো')], ['dark', '☾ ' + t('সবসময় অন্ধকার')], ['auto', t('অটো')]] as const).map(([v, label]) => (
             <button key={v} type="button" role="radio" aria-checked={theme === v} aria-pressed={theme === v} data-testid={'look-mode-' + v} onClick={() => setTheme(v)}>{label}</button>

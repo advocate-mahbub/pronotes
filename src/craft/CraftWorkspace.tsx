@@ -187,7 +187,7 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
     checking: 'অ্যাপ খোঁজা হচ্ছে…',
     loading: 'অ্যাপ লোড হচ্ছে… (প্রথমবার কিছুটা সময় লাগে)',
     ready: dirty ? 'সেভ না করা পরিবর্তন আছে' : 'প্রস্তুত',
-    slow: 'অ্যাপ এখনো সাড়া দিচ্ছে না — ইন্টারনেট ধীর হতে পারে',
+    slow: 'অ্যাপ এখনো সাড়া দিচ্ছে না — ইন্টারনেট ধীর হতে পারে',
     failed: 'অ্যাপ চালু হলো না',
     missing: 'এই সাইটে অ্যাপটির ফাইল নেই',
   };

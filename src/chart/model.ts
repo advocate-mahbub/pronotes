@@ -74,7 +74,7 @@ export function annaText(f: Frac): string {
 /**
  * আনা-গণ্ডা written in signs, the owner's way (decisions.md 75):
  * annas ৴ ৵ ৶ ৷ ৸ (৹ after 4 and 8, ১৲ = 16), then ganda in digits, kara as ৷ (৸ = 3 kara), kranti as ৴,
- * til in digits. ৻ marks a skipped unit: no anna (৻৯৷৷ = ৯ গণ্ডা ২ কড়া), no ganda (৵৻৷৷ = ২ আনা ২ কড়া,
+ * til in digits. ৻ marks a skipped unit: no anna (৻৯৷৷ = ৯ গণ্ডা ২ কড়া), no ganda (৵৻৷৷ = ২ আনা ২ কড়া,
  * ৵৻১০ = ২ আনা ১০ তিল), or til right after ganda (৵৯৻১০). Example: ৵৯৷৷৴৴১০.
  * Null when it is not this notation.
  */

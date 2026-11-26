@@ -227,7 +227,7 @@ function resultCard(r: Result | null): HTMLElement {
     const signs = ex ? null : annaSigns(each);
     const anna = h('td', {}, ex ? '—' : en ? '' : approx + annaText(each));
     if (signs && !en) anna.append(h('span', { class: 'why sign' }, signs));
-    if (en && !ex) anna.textContent = approx + annaText(each).replace(/[০-৯]/g, (d) => String(BN.indexOf(d))).replace('আনা', 'anna').replace('গণ্ডা', 'ganda').replace('কড়া', 'kara').replace('কড়া', 'kara').replace('ক্রান্তি', 'kranti').replace('তিল', 'til');
+    if (en && !ex) anna.textContent = approx + annaText(each).replace(/[০-৯]/g, (d) => String(BN.indexOf(d))).replace('আনা', 'anna').replace('গণ্ডা', 'ganda').replace('কড়া', 'kara').replace('কড়া', 'kara').replace('ক্রান্তি', 'kranti').replace('তিল', 'til');
     body.append(h('tr', { class: ex ? 'ex' : '', 'data-testid': 'inh-row-' + s.key + (s.branch !== undefined ? '-' + s.branch : '') },
       name, h('td', { class: 'n' }, ex ? '0' : fracText(s.each)), h('td', { class: 'n hide-s' }, ex ? '0' : pct(s.each)), anna, ...(showLand ? [h('td', { class: 'n' }, ex ? '—' : landOf(s.each))] : [])));
   }

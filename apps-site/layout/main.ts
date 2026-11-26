@@ -96,7 +96,7 @@ function draw() {
 }
 
 function drawStart() {
-  const pick = h('select', { 'data-testid': 'lg-draft', 'aria-label': T('খসড়া', 'Draft') }) as HTMLSelectElement;
+  const pick = h('select', { 'data-testid': 'lg-draft', 'aria-label': T('খসড়া', 'Draft') }) as HTMLSelectElement;
   for (const d of drafts) pick.append(new Option(d.meta.name || T('নামহীন', 'Untitled'), d.id, false, d.id === cur.id));
   pick.onchange = () => { cur = drafts.find((d) => d.id === pick.value) ?? cur; sel = null; draw(); };
   const tpl = h('select', { 'data-testid': 'lg-template', 'aria-label': T('টেমপ্লেট', 'Template') }) as HTMLSelectElement;
@@ -108,7 +108,7 @@ function drawStart() {
     cur = newDraft({ name: (en ? t.en : t.bn).replace(/ \(.*\)$/, '') + T(' (নিজের)', ' (own)'), developer: '', version: '1.0', comment: T('ভিত্তি: ', 'Based on: ') + (en ? t.en : t.bn) }, t.map());
     cur.touch = { split: false, anna: false, ...(t.touch ?? {}) };
     drafts.unshift(cur); sel = null; touch(); draw();
-    say(T('নতুন খসড়া: ', 'New draft: ') + cur.meta.name);
+    say(T('নতুন খসড়া: ', 'New draft: ') + cur.meta.name);
   };
   const file = h('input', { type: 'file', accept: '.avrolayout,.json,.kmx,.kmp', hidden: '', 'data-testid': 'lg-import-file' }) as HTMLInputElement;
   file.onchange = async () => {
@@ -124,7 +124,7 @@ function drawStart() {
   };
   const open = h('button', { type: 'button', class: 'btn', 'data-testid': 'lg-import' }, T('ফাইল থেকে খুলুন…', 'Open a file…'));
   open.onclick = () => file.click();
-  const del = h('button', { type: 'button', class: 'btn', 'data-testid': 'lg-delete' }, T('এই খসড়া মুছুন', 'Delete this draft'));
+  const del = h('button', { type: 'button', class: 'btn', 'data-testid': 'lg-delete' }, T('এই খসড়া মুছুন', 'Delete this draft'));
   del.onclick = () => {
     if (!confirm(T('“' + cur.meta.name + '” মুছবেন?', 'Delete “' + cur.meta.name + '”?'))) return;
     drafts = drafts.filter((d) => d.id !== cur.id);
@@ -174,7 +174,7 @@ function drawKeys() {
   return h('section', { class: 'card', style: 'display:grid;gap:10px' }, tabs, kbd,
     tc.split ? h('p', { class: 'note' }, T('দুই ভাগ শুধু Keyman-এর iPad লেআউটে যায়, ProNotes-এর নিজের Split কিবোর্ডের মতো করে কাটা (৭, Y, H, B থেকে ডান হাত); ফোন পুরো কিবোর্ডই পায়। Avro আর OpenBangla কম্পিউটারের কিবোর্ড, সেখানে ভাগের প্রশ্ন নেই। নিচের সারিতে দুই হাতের কাছেই স্পেস।',
       'The split goes into Keyman’s iPad layout only, cut like ProNotes’ own split keyboard (the right hand from 7, Y, H, B); the phone keeps the whole keyboard. Avro and OpenBangla are computer keyboards, so they have no split. The bottom row has a space under each thumb.')) : '',
-    h('p', { class: 'note' }, T('বড় অক্ষর = এই লেয়ারে কী বসবে; কোণের ছোটটা = তার Shift; ডানে নিচে = ইংরেজি কিবোর্ডে কী-টার ছাপা অক্ষর। কী চাপলে নিচে বদলানো যাবে।',
+    h('p', { class: 'note' }, T('বড় অক্ষর = এই লেয়ারে কী বসবে; কোণের ছোটটা = তার Shift; ডানে নিচে = ইংরেজি কিবোর্ডে কী-টার ছাপা অক্ষর। কী চাপলে নিচে বদলানো যাবে।',
       'Big = what this layer types; the small one in the corner = its Shift; bottom right = the letter printed on an English keyboard. Tap a key to change it below.')), np);
 }
 

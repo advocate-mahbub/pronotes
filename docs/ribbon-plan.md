@@ -113,7 +113,7 @@ Track Changes, Compare, Comments, Citation/Bibliography/Index, Shape, Equation, 
 
 ধাপ ক করা হয়েছে, সঙ্গে iPadOS/iOS ধাঁচের Liquid Glass:
 
-- প্রতিটা tab নামসহ দলে (`group()` in `Ribbon.tsx`); দলের নাম শুধু চওড়া ribbon-এ দেখায়।
+- প্রতিটা tab নামসহ দলে (`group()` in `Ribbon.tsx`); দলের নাম শুধু চওড়া ribbon-এ দেখায়।
 - রং ও highlight সামনে; খোঁজা/বদলানো হোম-এ শুধু "⋯"-তে, মূল জায়গা টুলস।
 - কোন tool "⋯"-তে যাবে তা ঠিক হয় ribbon-এর মাপ দেখে (`NARROW_RIBBON` = ১০৮০ px)। সামনের কপিগুলো পাতায় থাকে, সরু হলে শুধু লুকায়।
 - টুলসে আইনি অভিধানের বোতাম (`tools-dictionary`)।

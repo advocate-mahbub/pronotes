@@ -111,7 +111,7 @@ function PasteKey({ editor }: { editor: Editor }) {
         onContextMenu={(e) => e.preventDefault()}>{PASTE_ICON}</button>
       {open && (
         <div className="clip-list" role="menu" data-testid="clip-list" style={{ left: at.left, bottom: at.bottom }} onPointerDown={(e) => e.preventDefault()}>
-          {list.length === 0 && <p className="muted">{t('এখনো কিছু কপি করা হয়নি')}</p>}
+          {list.length === 0 && <p className="muted">{t('এখনো কিছু কপি করা হয়নি')}</p>}
           {list.map((c, i) => (
             <button key={i} type="button" role="menuitem" tabIndex={-1} data-testid={'clip-' + i} title={c} onClick={() => { put(c); setOpen(false); }}>{c}</button>
           ))}

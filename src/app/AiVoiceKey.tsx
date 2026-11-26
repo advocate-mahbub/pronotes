@@ -155,7 +155,7 @@ export function useAiVoice({ editor, gemini, say, onOpenSettings, disabled, voic
       setState('held');
       if ((e as Error).name === 'AbortError') return;
       if (e instanceof VoiceError) return fail(VOICE_ERROR_TEXT[e.stage], e.message);
-      if (!(e instanceof AiError)) return fail('রেকর্ড করা কথা পড়া গেল না', errText(e));
+      if (!(e instanceof AiError)) return fail('রেকর্ড করা কথা পড়া গেল না', errText(e));
       const m = aiErrorMessage(e);
       say(m.detail ? t(m.text) + ' (Google: ' + m.detail + ')' : m.text);
     } finally {

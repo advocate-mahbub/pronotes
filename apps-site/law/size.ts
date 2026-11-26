@@ -37,7 +37,7 @@ export function sizeButtons(): HTMLSpanElement {
     b.type = 'button';
     b.dataset.testid = step < 0 ? 'size-down' : 'size-up';
     b.textContent = (en ? 'A' : 'অ') + (step < 0 ? '−' : '+');
-    b.setAttribute('aria-label', en ? (step < 0 ? 'Smaller text' : 'Larger text') : (step < 0 ? 'লেখা ছোট করুন' : 'লেখা বড় করুন'));
+    b.setAttribute('aria-label', en ? (step < 0 ? 'Smaller text' : 'Larger text') : (step < 0 ? 'লেখা ছোট করুন' : 'লেখা বড় করুন'));
     b.onclick = () => {
       const i = SIZES.indexOf(currentSize());
       const next = SIZES[Math.min(SIZES.length - 1, Math.max(0, i + step))];

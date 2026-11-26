@@ -102,7 +102,7 @@ export const CASE_TYPES: CaseType[] = [
   { bn: 'অগ্রক্রয় মামলা', law: 'রাষ্ট্রীয় অধিগ্রহণ ও প্রজাস্বত্ব আইন ধারা ৯৬; অকৃষি প্রজাস্বত্ব আইন ধারা ২৪', tier: 'lower', group: 'civil' },
   { bn: 'প্রবেট মামলা', law: 'উত্তরাধিকার আইন ১৯২৫', tier: 'lower', group: 'civil' },
   { bn: 'সাকসেশন মামলা', law: 'উত্তরাধিকার আইন ১৯২৫ ধারা ৩৭২', tier: 'lower', group: 'civil' },
-  { bn: 'বাড়ি ভাড়া মামলা', law: 'বাড়ি ভাড়া নিয়ন্ত্রণ আইন ১৯৯১', tier: 'lower', group: 'civil' },
+  { bn: 'বাড়ি ভাড়া মামলা', law: 'বাড়ি ভাড়া নিয়ন্ত্রণ আইন ১৯৯১', tier: 'lower', group: 'civil' },
   { bn: 'সালিশ মামলা', law: 'সালিশ আইন ২০০১', tier: 'lower', group: 'civil' },
   // জজ কোর্ট — ফৌজদারি
   { bn: 'সি.আর. মামলা', law: 'ফৌজদারি কার্যবিধি ধারা ২০০ (নালিশি)', tier: 'lower', group: 'criminal' },
