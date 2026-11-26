@@ -1,4 +1,4 @@
-# Bar associations' member lists (decisions.md 140)
+# Bar associations' member lists (decisions.md 140, 142)
 
 Which bars publish their members online, and how the directory reads them. Only the facts about each site are
 written here; no member's data is ever in this repository. The copy lives in the Worker's KV store, admin only.
@@ -27,3 +27,29 @@ copying them would spread data the bars did not publish.
 - **Its list is a file** (Excel, a PDF turned into a table, a printed list typed up): in the diary's Advocates tab,
   "New folder", then "Fill from a CSV file". Columns: `id` (or LIN/roll), `name`, `name_bn`, `phone` (or mobile),
   `status`, `extra` (or sanad). Filling again replaces the folder's copy.
+
+## How the directory is laid out (decisions.md 143)
+
+- **Supreme Court**: the Supreme Court Bar Association, one list — member ID, name, mobile, e-mail and SCBA's own
+  mark beside a name (+, *, **, ***), shown as SCBA shows it.
+- **Judge courts**: the Bar Council's seven groups (Article 5(2) of the Bangladesh Legal Practitioners and Bar Council
+  Order, 1972; the groups follow the former greater districts), each with its districts, and under a district its bars.
+  Each member: name, the bar's member number, the Bar Council sanad number, mobile, e-mail and home district where
+  the bar publishes them. The groups are in `apps-site/diary/districts.ts`; the three hill districts are put in group C.
+- A district whose bar has no list of its own here is read from its district judiciary site's **lawyers' portal**
+  (`<district>.judiciary.gov.bd/bn/servicve-box-detail/lawyer’s-portal`): name and mobile only, as much as the district
+  put up (Bogura's had 14 when seen, Jashore's several hundred). The mobile number stands for an ID there.
+  ⚠ The portal pages could not be read raw from here; the reading is loose (a row or line with a mobile number is one
+  lawyer). A district whose subdomain is spelled otherwise shows the error in its folder; fix the spelling in
+  `slugOf` in `worker/court/src/bars/judiciary.js`.
+- Every district also offers a folder from a file, for the bar's own full list.
+
+| Field | Supreme Court Bar | Dhaka, Gazipur | Chittagong | Rajshahi | Judiciary portals | File |
+|---|---|---|---|---|---|---|
+| ID | member ID | member ID | member ID | RABA ID | mobile | `id` |
+| Bar's own no. | — | — | LIN | (the ID) | — | `bar_no` |
+| Bar Council sanad no. | — | — | — | ✓ | — | `sanad` |
+| Mobile | ✓ | ✓ (member page) | ✓ | ✓ | ✓ | `phone` |
+| E-mail | ✓ | ✓ (member page) | ✓ | — | — | `email` |
+| Home district | — | ✓ (member page) | — | — | — | `district` |
+| SCBA mark | ✓ | — | — | — | — | — |

@@ -6,6 +6,8 @@
 export const id = 'raba';
 export const name = { bn: 'রাজশাহী আইনজীবী সমিতি', en: 'Rajshahi Advocate Bar Association' };
 export const site = 'https://raba.com.bd/';
+export const court = 'judge';
+export const district = 'Rajshahi';
 export const kind = 'paged';
 export const STATUSES = [{ n: 0, en: 'Member', bn: 'সদস্য' }];
 export const start = 1;
@@ -24,7 +26,7 @@ export function parseList(html) {
     const id = cell(row, 'raba_id_no');
     if (!/^\d+$/.test(id)) continue;
     const sanad = cell(row, 'members_id');
-    members.push({ id: +id, en: cell(row, 'first_name'), phone: cell(row, 'mobile').slice(0, 40), statusText: cell(row, 'remark').slice(0, 40), extra: sanad ? 'Sanad ' + sanad : '' });
+    members.push({ id: +id, en: cell(row, 'first_name'), phone: cell(row, 'mobile').slice(0, 40), statusText: cell(row, 'remark').slice(0, 40), sanad: sanad.slice(0, 30) });
   }
   return { total, members };
 }

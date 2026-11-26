@@ -479,11 +479,11 @@ test('case diary: advocates’ watch list — admin key, names collapsed with th
 test('case diary: Dhaka Bar directory folder — bring to the device, find by ID, name or phone, add to the list', async ({ page }) => {
   let list: { id: string; name: string; [k: string]: unknown }[] = [];
   const shard = { 101: ['মোঃ আবুল কাশেম', 'MD. ABUL KASHEM', '01710000101', 1, '2026-11-26'], 102: ['রহিমা খাতুন', '', '', 1, ''], 1500: ['করিম উদ্দিন', 'KARIM UDDIN', '01820001500', 3, '2026-11-26'] };
-  const scba = { id: 'scba', kind: 'bulk', name: { bn: 'সুপ্রীম কোর্ট আইনজীবী সমিতি', en: 'Supreme Court Bar Association' }, site: 'https://scba.org.bd/members_directory.php', statuses: [], members: 0, withDetail: 0, updated: 1, job: { phase: 'list', error: 'api.scba.org.bd 503' }, shards: {} };
+  const scba = { id: 'scba', court: 'supreme', district: '', kind: 'bulk', name: { bn: 'সুপ্রীম কোর্ট আইনজীবী সমিতি', en: 'Supreme Court Bar Association' }, site: 'https://scba.org.bd/members_directory.php', statuses: [], members: 0, withDetail: 0, updated: 1, job: { phase: 'list', error: 'api.scba.org.bd 503' }, shards: {} };
   const folders: Record<string, unknown>[] = [];
   let imported: Record<string, string>[] = [];
   let mailed = '';
-  const bar = { kind: 'paged', detail: true, id: 'dba', name: { bn: 'ঢাকা আইনজীবী সমিতি', en: 'Dhaka Bar Association' }, site: 'https://dhakabarassociation.com/site/',
+  const bar = { kind: 'paged', detail: true, court: 'judge', district: 'Dhaka', id: 'dba', name: { bn: 'ঢাকা আইনজীবী সমিতি', en: 'Dhaka Bar Association' }, site: 'https://dhakabarassociation.com/site/',
     statuses: [{ n: 1, bn: 'সক্রিয়', en: 'Active Member' }, { n: 3, bn: 'বকেয়া', en: 'Defaulter' }], members: 3, withDetail: 2, updated: 5, job: { phase: 'detail' },
     shards: { 0: { count: 2, detail: 1, updated: 5 }, 1: { count: 1, detail: 1, updated: 5 } } };
   await page.route('http://court.test/**', async (route) => {
@@ -494,9 +494,9 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
     if (u.pathname === '/watch/days') return route.fulfill({ json: { days: [], next: '2026-11-29' }, headers: h });
     if (u.pathname === '/watch/day') return route.fulfill({ json: { date: '2026-11-29', benches: [], read: [], hits: {}, done: false }, headers: h });
     if (u.pathname === '/dir/bars') return route.fulfill({ json: { bars: [scba, bar, ...folders] }, headers: h });
-    if (u.pathname === '/dir/folder' && r.method() === 'POST') { folders.push({ id: 'f-sylhet', kind: 'file', name: { bn: r.postDataJSON().bn, en: r.postDataJSON().en }, site: '', statuses: [], members: 0, withDetail: 0, updated: 2, job: { phase: 'done' }, shards: {} }); return route.fulfill({ json: { id: 'f-sylhet' }, headers: h }); }
+    if (u.pathname === '/dir/folder' && r.method() === 'POST') { folders.push({ id: 'f-sylhet', kind: 'file', court: r.postDataJSON().court, district: r.postDataJSON().district, name: { bn: r.postDataJSON().bn, en: r.postDataJSON().en }, site: '', statuses: [], members: 0, withDetail: 0, updated: 2, job: { phase: 'done' }, shards: {} }); return route.fulfill({ json: { id: 'f-sylhet' }, headers: h }); }
     if (u.pathname === '/dir/import') { imported = r.postDataJSON().rows; Object.assign(folders[0], { members: imported.length, shards: { 0: { count: imported.length, detail: imported.length, updated: 3 } } }); return route.fulfill({ json: { members: imported.length }, headers: h }); }
-    if (u.pathname === '/dir/shard' && u.searchParams.get('bar') === 'f-sylhet') return route.fulfill({ json: { n: 0, members: Object.fromEntries(imported.map((x) => [x.id, ['', x.name, x.phone, '', '2026-11-27', '']])) }, headers: h });
+    if (u.pathname === '/dir/shard' && u.searchParams.get('bar') === 'f-sylhet') return route.fulfill({ json: { n: 0, members: Object.fromEntries(imported.map((x) => [x.id, ['', x.name, x.phone, '', '2026-11-27', '', x.email, x.sanad, x.district, '']])) }, headers: h });
     if (u.pathname === '/watch/mail') { mailed = u.searchParams.get('id')!; return route.fulfill({ json: { sent: 'r@x.y' }, headers: h }); }
     if (u.pathname === '/dir/shard') { const n = +u.searchParams.get('n')!; return route.fulfill({ json: { n, members: Object.fromEntries(Object.entries(shard).filter(([id]) => Math.floor(+id / 1000) === n)) }, headers: h }); }
     if (u.pathname === '/dir/member') { const id = +u.searchParams.get('id')!; return id === 102 ? route.fulfill({ json: { bar: 'dba', id: 102, bn: 'রহিমা খাতুন', en: 'RAHIMA KHATUN', phone: '01910000102', status: 1 }, headers: h })
@@ -511,6 +511,13 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
   await page.getByTestId('dy-w-bar').first().locator('summary').click();
   await expect(page.getByTestId('dy-dir-error')).toContainText('api.scba.org.bd 503');
   await page.getByTestId('dy-w-bar').first().locator('summary').click();
+  // judge courts by the Bar Council's seven groups (decisions.md 143): Dhaka is in group A
+  await expect(page.getByTestId('dy-dir-group')).toHaveCount(7);
+  const groupA = page.getByTestId('dy-dir-group').first();
+  await expect(groupA).toContainText('গ্রুপ ক');
+  await expect(groupA).toContainText('৬টা জেলা · ১টা তালিকা');
+  await groupA.locator('summary').first().click();
+  await expect(groupA.getByTestId('dy-dir-district').filter({ hasText: 'নরসিংদী' })).toContainText('অনলাইনে তালিকা পাইনি');
   const folder = page.getByTestId('dy-w-bar').filter({ hasText: 'ঢাকা আইনজীবী সমিতি' });
   await expect(folder).toContainText('ঢাকা আইনজীবী সমিতি');
   await folder.locator('summary').click();
@@ -540,17 +547,29 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
   await page.getByTestId('dy-w-member').dispatchEvent('change');
   await expect(page.getByTestId('dy-w-name')).toHaveValue('MD. ABUL KASHEM');
   // a folder for a bar whose list is in a file (decisions.md 140)
-  await page.getByTestId('dy-dir-new').locator('summary').click();
+  // a district with no list online: its button fills the new-folder form
+  const groupD = page.getByTestId('dy-dir-group').nth(3);
+  await groupD.locator('summary').first().click();
+  await groupD.getByTestId('dy-dir-district').filter({ hasText: 'সিলেট' }).locator('[data-dir-new-for]').click();
+  await expect(page.getByTestId('dy-dir-new-en')).toHaveValue('Sylhet District Bar Association');
+  await expect(page.getByTestId('dy-dir-new-district')).toHaveValue('Sylhet');
   await page.getByTestId('dy-dir-new-bn').fill('সিলেট জেলা আইনজীবী সমিতি');
-  await page.getByTestId('dy-dir-new-en').fill('Sylhet District Bar Association');
   await page.getByTestId('dy-dir-new-save').click();
   const syl = page.getByTestId('dy-w-bar').filter({ hasText: 'সিলেট জেলা আইনজীবী সমিতি' });
   await expect(syl).toHaveAttribute('open', '');
-  await syl.getByTestId('dy-dir-file').setInputFiles({ name: 'sylhet.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeffMember ID,Name,Mobile\n7,SHAMIM AHMED,01711000007\n8,"KHAN, RUBINA",\n') });
+  await syl.getByTestId('dy-dir-file').setInputFiles({ name: 'sylhet.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeffMember ID,Name,Mobile,Email,Sanad No,District\n7,SHAMIM AHMED,01711000007,s@x.bd,1842,Sylhet\n8,"KHAN, RUBINA",,,,\n') });
   await expect(syl.getByTestId('dy-dir-note')).toContainText('২ জন রাখা হয়েছে');
-  expect(imported).toEqual([{ id: '7', name: 'SHAMIM AHMED', phone: '01711000007' }, { id: '8', name: 'KHAN, RUBINA', phone: '' }]);
+  expect(imported).toEqual([{ id: '7', name: 'SHAMIM AHMED', phone: '01711000007', email: 's@x.bd', sanad: '1842', district: 'Sylhet' }, { id: '8', name: 'KHAN, RUBINA', phone: '', email: '', sanad: '', district: '' }]);
   await syl.getByTestId('dy-dir-q').fill('rubina');
   await expect(syl.getByTestId('dy-dir-member')).toContainText('KHAN, RUBINA');
+  // every judge court bar at once: by e-mail, sanad or district; the bar's name beside each
+  await page.getByTestId('dy-dir-q-judge').fill('s@x.bd');
+  await expect(page.getByTestId('dy-dir-found-judge').getByTestId('dy-dir-member')).toHaveCount(1);
+  await expect(page.getByTestId('dy-dir-found-judge')).toContainText('সনদ 1842');
+  await expect(page.getByTestId('dy-dir-found-judge')).toContainText('জেলা: Sylhet');
+  await expect(page.getByTestId('dy-dir-found-judge')).toContainText('সিলেট জেলা আইনজীবী সমিতি');
+  await page.getByTestId('dy-dir-q-judge').fill('1842');
+  await expect(page.getByTestId('dy-dir-found-judge')).toContainText('SHAMIM AHMED');
   // the agreed advocate's e-mail (decisions.md 141): the switch on their form; the send button on their row
   await page.getByTestId('dy-w-adv').filter({ hasText: 'RAHIMA KHATUN' }).locator('summary').click();
   await page.getByTestId('dy-w-adv').filter({ hasText: 'RAHIMA KHATUN' }).locator('[data-w-edit]').click();
