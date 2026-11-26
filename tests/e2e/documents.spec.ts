@@ -102,7 +102,8 @@ test('backup on one device, restore on another', async ({ page, browser }) => {
   await expect(other.getByTestId('toast')).toContainText('নতুন ১টা');
   await rows(other).filter({ hasText: 'তফসিল খসড়া' }).locator('.doc').click();
   await expect(editor(other)).toHaveText('দলিল');
-  // restoring again adds nothing
+  // restoring again adds nothing (opening a draft closed Settings: open it again)
+  await section(other, 'app');
   await other.getByTestId('restore-file').setInputFiles(file);
   await expect(other.getByTestId('toast')).toContainText('আগে থেকেই ছিল');
   await expect(rows(other)).toHaveCount(2);

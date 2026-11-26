@@ -16,6 +16,7 @@ import { AUTO_MODEL } from '../ai/gemini';
 import { OLLAMA_URL, type TextAiConfig, type TextProvider } from '../ai/providers';
 import { DEFAULT_VOICE_MODES, type VoiceModes } from './voice-modes';
 import { agoKey, agoN, type BackupLast, type ToastAction } from './backup-status';
+import { setOwnKeyboard } from './bornona-input';
 import { Settings, type FontInfo } from './Settings';
 import { InfoSheet, VersionsSheet } from './DocSheets';
 import type { ListPrefs } from './Sidebar';
@@ -190,6 +191,8 @@ export function App() {
   const [phone, setPhone] = useState(() => phoneQuery?.matches ?? false);
   // touch devices (phone and iPad): the device's own keyboard types Bornona; ⌨ switches to the on-screen keyboard
   const kbVisible = coarse || phone ? kbPhone : kbTablet;
+  // one keyboard in the whole app: Bangla boxes outside the page follow the page's choice (owner's note 9)
+  useEffect(() => setOwnKeyboard(coarse && kbVisible), [kbVisible]);
   /** Ask the browser not to clear this site's data (Safari otherwise may after 7 days unused, outside the home screen). */
   const [persisted, setPersisted] = useState<boolean | null>(null);
   /** One microphone key: AI voice (Gemini) or the device's voice. 'auto' = AI when a key is set. */
@@ -346,6 +349,19 @@ export function App() {
   useEffect(() => save('kb', kbTablet), [kbTablet]);
   useEffect(() => save('kbPhone', kbPhone), [kbPhone]);
   useEffect(() => save('side', sideOpen), [sideOpen]);
+  // Settings closes by itself when the user goes on with something else: a tap on the page, the ribbon, the list or
+  // the top bar (owner's note 6). What Settings opens itself (dialogs, menus, file pickers) and the keyboards stay.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const keep = '[data-testid="settings-panel"], [data-testid="settings"], .modal, .pop, .popover, .sheet, [role="dialog"], [role="menu"], [role="listbox"], [data-testid="osk"], .kb-float, .kb-row, [data-testid="toast"], [data-testid="update-banner"]';
+    const away = (e: PointerEvent) => {
+      const el = e.target as Element | null;
+      if (!el || !el.isConnected || el.closest(keep)) return;
+      setSettingsOpen(false);
+    };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [settingsOpen]);
   useEffect(() => save('format', format), [format]);
   useEffect(() => save('voice', voice), [voice]);
   useEffect(() => save('autoBijoy', autoBijoy), [autoBijoy]);
@@ -691,7 +707,7 @@ export function App() {
       const f = await exportAll(prefs(), new Date(), undefined, false, load('device.backupOxford', false));
       await uploadBackup(tk, driveBackupName(), JSON.stringify(f), undefined, thisDevice);
       // only after the new one is safely in Drive: the oldest beyond the chosen number go to the Trash
-      const gone = await pruneBackups(tk, driveKeep).catch(() => 0);
+      const gone = await pruneBackups(tk, driveKeep, undefined, thisDevice).catch(() => 0); // only this device's own
       markBackup('drive');
       if (!quiet) say(gone ? '{n}টা ড্রাফট Google Drive-এ রাখা হলো; পুরোনো {m}টা ব্যাকআপ Trash-এ গেল' : '{n}টা ড্রাফট Google Drive-এ রাখা হলো', { n: f.docs.length, m: gone });
       setDriveList(await listBackups(tk));
@@ -721,6 +737,8 @@ export function App() {
     return () => { document.removeEventListener('visibilitychange', onHide); clearInterval(t); };
   }, []);
   // no backup for too long: say so when ProNotes opens or comes back, with the ways to do it now
+  /** The reminder rests for a while once one of its actions was chosen (or the user is signing in to Drive for it). */
+  const snoozeRemind = (hours = 2) => save('device.backupSnooze', Math.max(load('device.backupSnooze', 0), Date.now() + hours * 3600_000));
   const remindRef = useRef({ run: (_tries?: number) => {} });
   remindRef.current.run = (tries = 0) => {
     if (!backupRemind || !docs.length) return;
@@ -733,8 +751,10 @@ export function App() {
     const now = Date.now();
     if (now - last < backupRemind * 3600_000 || now < load('device.backupSnooze', 0)) return;
     const acts: ToastAction[] = [
-      ...(driveEnabled() && navigator.onLine ? [{ id: 'remind-drive', label: 'Drive-এ নিন', run: () => void driveBackup() }] : []),
-      { id: 'remind-device', label: 'ডিভাইসে নিন', run: () => void backup() },
+      // once chosen, not asked again while it is being done: the Drive sign-in reloads the page and a device backup opens
+      // the share sheet, and both used to bring the same reminder back (owner's note 11)
+      ...(driveEnabled() && navigator.onLine ? [{ id: 'remind-drive', label: 'Drive-এ নিন', run: () => { snoozeRemind(); void driveBackup(); } }] : []),
+      { id: 'remind-device', label: 'ডিভাইসে নিন', run: () => { snoozeRemind(); void backup(); } },
       { id: 'remind-later', label: 'পরে', run: () => save('device.backupSnooze', Date.now() + 12 * 3600_000) },
     ];
     if (!lastBackup.drive && !lastBackup.device) say('এখনো কোনো ব্যাকআপ নেওয়া হয়নি', undefined, acts);
@@ -1126,7 +1146,8 @@ export function App() {
       onCreateFolder={async (name) => { await createFolder(name); await refresh(); say('ফোল্ডার তৈরি হয়েছে'); }}
       onRenameFolder={async (id, name) => { await renameFolder(id, name); await refresh(); }}
       onDeleteFolder={async (id) => { const n = await deleteFolder(id); await refresh(); say('ফোল্ডার মোছা হলো; ভেতরের {n}টা ডকুমেন্ট আছে, শুধু ফোল্ডারের বাইরে এসেছে', { n }); }}
-      onClose={wide ? undefined : () => setSideOpen(false)} />
+      // ✕ on every screen: on a wide screen (iPad, computer) it hides the docked list, as ☰ does (owner's note 5)
+      onClose={() => setSideOpen(false)} />
   );
   const statusText = t({ saved: 'এই ডিভাইসে সেভ হয়েছে', saving: 'সেভ হচ্ছে…', error: 'সেভ করা যায়নি' }[saveState]);
 

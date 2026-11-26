@@ -15,7 +15,8 @@
  */
 import { parseBenches, parseList } from './parse.js';
 import { nameIn } from '../../../apps-site/diary/causelist.ts';
-import { dirHandle, dirStep } from './dir.js';
+import { dirHandle, dirRun } from './dir.js';
+import { mailDue, mailFor, mailReady, mailRound, sendMail, smsReady } from './mail.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** benches read per run: a free Worker may make 50 requests per run, and has little CPU time */
@@ -45,7 +46,7 @@ export function targetDay(now = Date.now()) {
 /** an advocate as kept: only these fields, trimmed and bounded */
 export function cleanAdvocate(a, now = Date.now()) {
   const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  const out = { id: s(a?.id, 40) || crypto.randomUUID(), name: s(a?.name, 120), alt: s(a?.alt, 300), memberId: s(a?.memberId, 20), phone: s(a?.phone, 30), email: s(a?.email, 120), note: s(a?.note, 300), added: typeof a?.added === 'number' ? a.added : now };
+  const out = { id: s(a?.id, 40) || crypto.randomUUID(), name: s(a?.name, 120), alt: s(a?.alt, 300), memberId: s(a?.memberId, 20), phone: s(a?.phone, 30), email: s(a?.email, 120), note: s(a?.note, 300), added: typeof a?.added === 'number' ? a.added : now, bar: s(a?.bar, 30), notify: a?.notify === true };
   return out.name ? out : null;
 }
 /** the names an advocate goes by in the lists: the name and the other spellings (comma separated) */
@@ -129,8 +130,15 @@ export async function scheduled(env, now = Date.now(), { get } = {}) {
       await putJSON(env.WATCH, 'day:' + day, rec);
     }
     if (rec.benches.length && !rec.done) return; // the lists take this run's requests
+    // the agreed advocates' e-mails (decisions.md 141): they take this run's requests while any are due
+    const advocates = await getJSON(env.WATCH, 'list', []);
+    if (rec.done && mailReady(env) && mailDue(rec, advocates)) {
+      await mailRound(env, rec, advocates, get);
+      await putJSON(env.WATCH, 'day:' + day, rec);
+      return;
+    }
   }
-  await dirStep(env, 'dba', { now, ...(get ? { get } : {}) }).catch(() => {});
+  await dirRun(env, { now, ...(get ? { get } : {}) }).catch(() => {});
 }
 
 // ── Web Push without a payload (RFC 8292 VAPID): the notification's words are the service worker's own ─────────
@@ -190,7 +198,19 @@ export async function handle(req, env, url, json) {
     await putJSON(kv, 'list', list);
     return json({ advocates: list });
   }
-  if (p === '/watch/days' && req.method === 'GET') return json({ days: await getJSON(kv, 'days', []), next: targetDay() });
+  if (p === '/watch/days' && req.method === 'GET') return json({ days: await getJSON(kv, 'days', []), next: targetDay(), mail: mailReady(env), sms: smsReady(env) });
+  // e-mail one advocate their cases of a day now (the admin's own action)
+  if (p === '/watch/mail' && req.method === 'POST') {
+    if (!okDay) return json({ error: 'date=YYYY-MM-DD' }, 400);
+    const a = (await getJSON(kv, 'list', [])).find((x) => x.id === url.searchParams.get('id'));
+    const rec = await getJSON(kv, 'day:' + day, null);
+    if (!a?.email) return json({ error: 'no e-mail for this advocate' }, 400);
+    if (!rec?.hits?.[a.id]?.length) return json({ error: 'no cases that day' }, 400);
+    try { await sendMail(env, a.email, mailFor(a, rec)); } catch (e) { return json({ error: String(e.message ?? e) }, 502); }
+    (rec.mailed ??= {})[a.id] = rec.hits[a.id].length;
+    await putJSON(kv, 'day:' + day, rec);
+    return json({ sent: a.email });
+  }
   if (p === '/watch/day' && req.method === 'GET') return okDay ? json(await getJSON(kv, 'day:' + day, { date: day, benches: [], read: [], hits: {}, done: false })) : json({ error: 'date=YYYY-MM-DD' }, 400);
   if (p === '/watch/run' && req.method === 'POST') {
     if (!okDay) return json({ error: 'date=YYYY-MM-DD' }, 400);

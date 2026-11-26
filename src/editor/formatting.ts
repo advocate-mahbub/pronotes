@@ -4,7 +4,7 @@
  * twips for indents (1440 = 1 inch), points for spacing, percent for character scale.
  */
 import { Extension, Node, mergeAttributes } from '@tiptap/core';
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 export type LineRule = 'auto' | 'atLeast' | 'exact';
@@ -93,6 +93,37 @@ declare module '@tiptap/core' {
   }
 }
 
+/** The page is a legal draft: paragraph styles there carry their own indents (STYLE_INDENTS). */
+function isLegalView(editor: { view?: { dom?: Element } }): boolean {
+  try {
+    return Boolean(editor.view?.dom?.closest?.('[data-kind="legal"]'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Increase/Decrease Indent like Word: EVERY paragraph in the selection moves one step from its own indent
+ * (the style's indent counts in legal drafts), instead of all taking the first paragraph's value.
+ */
+export function indentEach(state: EditorState, tr: Transaction, dispatch: ((tr: Transaction) => void) | undefined, dir: 1 | -1, legal: boolean): boolean {
+  const { from, to } = state.selection;
+  let changed = false;
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name !== 'paragraph' && node.type.name !== 'heading') return true;
+    const cur = effectiveIndent(node.attrs, legal).indL;
+    const next = Math.max(0, cur + dir * INDENT_STEP);
+    if (next !== cur) {
+      const own = legal ? STYLE_INDENTS[String(node.attrs.pstyle || 'normal')]?.indL ?? 0 : 0;
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, indL: next === own ? null : next });
+      changed = true;
+    }
+    return false;
+  });
+  if (changed && dispatch) dispatch(tr);
+  return changed;
+}
+
 const P_ATTRS: (keyof ParagraphFormat)[] = ['indL', 'indR', 'first', 'spBefore', 'spAfter', 'lineRule', 'lineVal', 'keepNext', 'keepLines', 'breakBefore', 'widow'];
 
 export const ParagraphFormatting = Extension.create({
@@ -142,18 +173,15 @@ export const ParagraphFormatting = Extension.create({
       setParagraphFormat: (attrs) => setBoth(attrs as Record<string, unknown>),
       indentMore:
         () =>
-        ({ editor, state, chain }) => {
-          if (editor.isActive('listItem') || editor.isActive('taskItem')) return chain().sinkListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run();
-          const cur = (state.selection.$from.parent.attrs.indL as number | null) ?? 0;
-          return setBoth({ indL: cur + INDENT_STEP })({ commands: editor.commands as never });
+        ({ editor, state, tr, dispatch }) => {
+          if (editor.isActive('listItem') || editor.isActive('taskItem')) return editor.chain().sinkListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run();
+          return indentEach(state, tr, dispatch, 1, isLegalView(editor));
         },
       indentLess:
         () =>
-        ({ editor, state, chain }) => {
-          if (editor.isActive('listItem') || editor.isActive('taskItem')) return chain().liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run();
-          const cur = (state.selection.$from.parent.attrs.indL as number | null) ?? 0;
-          const next = Math.max(0, cur - INDENT_STEP);
-          return setBoth({ indL: next === 0 ? null : next })({ commands: editor.commands as never });
+        ({ editor, state, tr, dispatch }) => {
+          if (editor.isActive('listItem') || editor.isActive('taskItem')) return editor.chain().liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run();
+          return indentEach(state, tr, dispatch, -1, isLegalView(editor));
         },
     };
   },

@@ -14,7 +14,12 @@ export const STATUSES = [
   { n: 7, en: 'Justice', bn: 'বিচারপতি' }, { n: 8, en: 'Suspended', bn: 'স্থগিত' }, { n: 9, en: 'Sanad Suspended', bn: 'সনদ স্থগিত' },
   { n: 10, en: 'Cancel', bn: 'বাতিল' }, { n: 11, en: 'Gap', bn: 'বিরতি' }, { n: 12, en: 'Inactive', bn: 'নিষ্ক্রিয়' },
 ];
+export const kind = 'paged';
 export const PER_PAGE = 12;
+/** where a status's list starts, the next place, and whether the list is read through */
+export const start = 0;
+export const next = (off) => off + PER_PAGE;
+export const done = (total, off) => off >= total;
 export const listUrl = (status, offset) => site + `member/${status}` + (offset ? `/${offset}` : '');
 export const detailUrl = (memberId) => site + `member-details/${memberId}`;
 
@@ -34,3 +39,12 @@ export function parseDetail(html) {
   const status = html.match(/<h5>Member Status<\/h5>\s*<p[^>]*>([^<]*)</)?.[1] ?? '';
   return { en: text(nm[1]), phone: phone.replace(/[^\d+,/ ]/g, '').trim().slice(0, 40), status: status.trim() };
 }
+
+/** the same software at another bar's site (decisions.md 140): the same pages, statuses and member pages */
+export function sameAs(id2, name2, site2) {
+  return { id: id2, name: name2, site: site2, kind, STATUSES, PER_PAGE, start, next, done, parseList, parseDetail,
+    listUrl: (status, offset) => site2 + `member/${status}` + (offset ? `/${offset}` : ''),
+    detailUrl: (memberId) => site2 + `member-details/${memberId}` };
+}
+/** Gazipur District Bar Association — the same software as Dhaka's (seen at gazipurdistrictbarassociation.com/site/member/1) */
+export const gazipur = sameAs('gdba', { bn: 'গাজীপুর জেলা আইনজীবী সমিতি', en: 'Gazipur District Bar Association' }, 'https://gazipurdistrictbarassociation.com/site/');

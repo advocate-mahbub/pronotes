@@ -1306,4 +1306,6 @@ export const EN: Record<string, string> = {
   "আদালতের দৈনিক ডায়েরি: আগের ও পরের তারিখ, পদক্ষেপ — তথ্য শুধু এই ডিভাইসে — নতুন ট্যাবে": "Daily court diary: previous and next dates, steps — data on this device only — in a new tab",
   "বাংলাদেশের সব আইন — কোনটা চালু, কোনটা রহিত; নাম বা সন লিখে খুঁজুন — নতুন ট্যাবে": "Every law of Bangladesh — in force or repealed; search by name or year — in a new tab",
   "মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্যা অনুযায়ী জমি ভাগ — নতুন ট্যাবে": "Muslim, Hindu and Christian inheritance shares, and land split by hissa — in a new tab",
+  "মাইক থেকে কোনো শব্দ আসছে না: অন্য অ্যাপ মাইক ধরে রেখেছে কি না দেখুন, তারপর ▶ চাপুন": "No sound is coming from the microphone: check whether another app is holding it, then tap ▶",
+  "কথা শোনা যাচ্ছে কিন্তু Gemini লেখা ফেরত দিচ্ছে না: আজকের ফ্রি সীমা শেষ হতে পারে, বা Settings-এর Live মডেলটা এই key-তে চলে না": "Speech is heard but Gemini returns no text: today's free limit may be used up, or the Live model chosen in Settings does not work with this key",
 };

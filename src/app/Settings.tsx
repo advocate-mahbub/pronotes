@@ -982,7 +982,7 @@ export function Settings(p: Props) {
                   </label>
                 </Line>
                 <button type="button" className="fold" data-testid="drive-refresh" aria-expanded={driveOpen} disabled={p.drive.busy && !p.drive.list}
-                  onClick={() => { if (!driveOpen && !p.drive.list) p.drive.onRefresh(); setDriveOpen(!driveOpen); }}>
+                  onClick={() => { if (!driveOpen) p.drive.onRefresh(); setDriveOpen(!driveOpen); }}>
                   <span className="fold-arrow" aria-hidden="true">{driveOpen ? '▾' : '▸'}</span>
                   {t('Drive-এর ব্যাকআপগুলো')}
                   {p.drive.list && <small> · {t('{n}টা', { n: p.drive.list.length })}</small>}

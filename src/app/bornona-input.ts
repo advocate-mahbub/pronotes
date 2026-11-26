@@ -10,6 +10,27 @@ let active: Box | null = null;
 /** The box the on-screen keyboard should type into (null = the editor). */
 export const activeBornonaBox = (): Box | null => (active && document.activeElement === active ? active : null);
 
+/**
+ * One keyboard everywhere (owner's note 9): while the ProNotes keyboard is the chosen one, every Bangla box keeps the
+ * device's own keyboard closed (inputmode="none"), the same rule as the page, so renaming a draft or searching never
+ * opens a second keyboard. With the device keyboard chosen, the boxes get their own input mode back.
+ */
+let ownKeyboard = false;
+const boxes = new Set<Box>();
+function applyMode(el: Box) {
+  if (el.dataset.pnInputmode === undefined) el.dataset.pnInputmode = el.getAttribute('inputmode') ?? '';
+  const own = el.dataset.pnInputmode;
+  if (ownKeyboard) el.setAttribute('inputmode', 'none');
+  else if (own) el.setAttribute('inputmode', own);
+  else el.removeAttribute('inputmode');
+}
+/** The ProNotes keyboard is (true) or is not (false) the keyboard in use now. */
+export function setOwnKeyboard(on: boolean) {
+  ownKeyboard = on;
+  for (const b of boxes) applyMode(b);
+}
+export const ownKeyboardOn = () => ownKeyboard;
+
 function setValue(el: Box, value: string, caret: number) {
   const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
@@ -102,7 +123,10 @@ export function attachBornona(el: Box, getConfig: () => BornonaConfig, onToggleL
   h.addEventListener('paste', paste);
   h.addEventListener('focus', focus);
   h.addEventListener('blur', blur);
+  boxes.add(el);
+  applyMode(el);
   return () => {
+    boxes.delete(el);
     h.removeEventListener('keydown', key);
     h.removeEventListener('beforeinput', before);
     h.removeEventListener('paste', paste);

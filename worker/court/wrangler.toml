@@ -3,6 +3,8 @@ name = "pronotes-court"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+# plain variables set in the Cloudflare dashboard (MAIL_FROM, MAIL_REPLY_TO) stay across deploys (decisions.md 141)
+keep_vars = true
 
 # Every 5 minutes: the advocates' watch list in the evening (decisions.md 135), and the bar directory's copy
 # whenever no list is being read (decisions.md 136).

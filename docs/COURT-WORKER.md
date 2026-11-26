@@ -63,3 +63,21 @@ own pages (practising members only, about 31,000; 40 a run, whenever no cause li
 Then the copy is brought up to date weekly, and a member's page is read again after 90 days.
 In the diary's Advocates tab, open the folder, tap **Bring to this device**, then search by member ID, name or phone.
 Nothing more to set up: it uses the same KV store and admin key. Other bars are added as `worker/court/src/bars/*.js`.
+
+## More bars, and e-mail to the agreed advocates (decisions.md 140, 141)
+
+The directory now also copies the Supreme Court Bar, Chittagong, Rajshahi and Gazipur lists (see docs/BARS.md), one
+bar at a time by the same scheduled runs. A bar whose site fails shows the reason in its folder and is tried again an
+hour later. Bars without a readable site: make a folder in the diary and fill it from a CSV file.
+
+E-mail (Resend):
+1. Cloudflare → Workers & Pages → `pronotes-court` → Settings → Variables and Secrets → Add → **Secret**
+   `RESEND_API_KEY` = the key from resend.com (never in GitHub or a chat).
+2. Add → **Text** `MAIL_FROM` = the sender, on the domain verified at Resend, e.g. `ProNotes <notify@mahbuburrahman.bd>`.
+   Optional `MAIL_REPLY_TO` = where replies go (your own address).
+3. In the diary, open an advocate (Edit) and tick "Agreed". Once that evening's lists are read, each agreed advocate
+   with an e-mail and cases gets one e-mail (20 a run; Resend's free plan sends 100 a day). "Send by e-mail" on an
+   advocate's row sends at once.
+
+SMS: the place is kept (`sendSms` in `worker/court/src/mail.js`, secrets `SMS_URL`, `SMS_KEY`); once a gateway is
+chosen its call is written there and the SMS button turns on.

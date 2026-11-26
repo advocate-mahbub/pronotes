@@ -38,7 +38,8 @@ test('🎙 Live with a Gemini key: setup, audio, words into the page; pause and 
   await expect(page.getByTestId('live-strip')).toHaveClass(/live/);
   await expect(page.getByTestId('editor')).toContainText('বাদী পক্ষের জবানবন্দি।');
   expect(seen.urls[0]).toContain('key=AIzaTEST1234');
-  expect(seen.setup).toMatchObject({ model: 'models/gemini-3.1-flash-live-preview', inputAudioTranscription: { languageCodes: ['bn-BD'] } });
+  // the dedicated speech-to-text model first, text out (decisions.md 138)
+  expect(seen.setup).toMatchObject({ model: 'models/gemini-3.5-transcribe-live', generationConfig: { responseModalities: ['TEXT'] }, inputAudioTranscription: { languageCodes: ['bn-BD'] } });
   await expect.poll(() => seen.audio).toBeGreaterThan(2);
   expect(seen.mime).toBe('audio/pcm;rate=16000');
 

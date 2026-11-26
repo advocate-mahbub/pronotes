@@ -105,11 +105,20 @@ export async function backupFolder(token: string, f: Fetch = fetch): Promise<str
   return folderNamed(DRIVE_FOLDER, token, f);
 }
 
+/**
+ * Every folder of ProNotes' own with this name, oldest first. Two devices that connected at the same moment can each
+ * have made one; the oldest is the one every device writes into, and lists read them all (owner's note 10).
+ */
+async function foldersNamed(name: string, token: string, f: Fetch = fetch): Promise<string[]> {
+  const query = `name='${q(name)}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+  const found = await call<{ files: { id: string }[] }>(`${API}/files?${new URLSearchParams({ q: query, fields: 'files(id)', spaces: 'drive', orderBy: 'createdTime' })}`, { method: 'GET' }, token, f);
+  return (found.files ?? []).map((x) => x.id);
+}
+
 /** A folder of ProNotes' own in Drive by name (made the first time). drive.file: only folders ProNotes made. */
 async function folderNamed(name: string, token: string, f: Fetch = fetch): Promise<string> {
-  const query = `name='${q(name)}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
-  const found = await call<{ files: { id: string }[] }>(`${API}/files?${new URLSearchParams({ q: query, fields: 'files(id)', spaces: 'drive' })}`, { method: 'GET' }, token, f);
-  if (found.files?.[0]) return found.files[0].id;
+  const ids = await foldersNamed(name, token, f);
+  if (ids[0]) return ids[0];
   const made = await call<{ id: string }>(`${API}/files?fields=id`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, mimeType: 'application/vnd.google-apps.folder' }),
@@ -142,10 +151,11 @@ export async function uploadBackup(token: string, name: string, json: string, f:
 
 export interface DriveBackup { id: string; name: string; createdTime: string; size?: string; appProperties?: { device?: string } }
 /** The latest backups in the folder, newest first. */
-export async function listBackups(token: string, f: Fetch = fetch, max = 15): Promise<DriveBackup[]> {
-  const folder = await backupFolder(token, f);
+export async function listBackups(token: string, f: Fetch = fetch, max = 60): Promise<DriveBackup[]> {
+  const folders = await foldersNamed(DRIVE_FOLDER, token, f);
+  if (!folders.length) folders.push(await backupFolder(token, f));
   const r = await call<{ files: DriveBackup[] }>(`${API}/files?${new URLSearchParams({
-    q: `'${q(folder)}' in parents and trashed=false`, orderBy: 'createdTime desc', pageSize: String(max), fields: 'files(id,name,createdTime,size,appProperties)',
+    q: `(${folders.map((id) => `'${q(id)}' in parents`).join(' or ')}) and trashed=false`, orderBy: 'createdTime desc', pageSize: String(max), fields: 'files(id,name,createdTime,size,appProperties)',
   })}`, { method: 'GET' }, token, f);
   return r.files ?? [];
 }
@@ -155,11 +165,16 @@ export async function trashBackup(token: string, id: string, f: Fetch = fetch): 
   await call(`${API}/files/${encodeURIComponent(id)}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }, token, f);
 }
 
-/** Keep the newest `keep` backups (0 = all); the older ones go to the Trash. Returns how many went. */
-export async function pruneBackups(token: string, keep: number, f: Fetch = fetch): Promise<number> {
+/**
+ * Keep the newest `keep` backups (0 = all); the older ones go to the Trash. Returns how many went.
+ * With `device`, only that device's own backups are counted and removed: an iPad backing up every 15 minutes must
+ * never push a computer's backups out of Drive (owner's note 10).
+ */
+export async function pruneBackups(token: string, keep: number, f: Fetch = fetch, device = ''): Promise<number> {
   if (!keep) return 0;
-  const all = await listBackups(token, f, 100);
-  const old = all.slice(keep).filter((b) => /^pronotes-backup-.*\.json$/.test(b.name)); // only our own backup files
+  const all = (await listBackups(token, f, 1000)).filter((b) => /^pronotes-backup-.*\.json$/.test(b.name)); // only our own backup files
+  const mine = device ? all.filter((b) => b.appProperties?.device === device) : all;
+  const old = mine.slice(keep);
   for (const b of old) await trashBackup(token, b.id, f);
   return old.length;
 }
