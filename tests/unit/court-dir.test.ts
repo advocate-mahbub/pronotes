@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS modules of the Worker
-import { dirStep, dirMember, dirHandle, LIST_PAGES } from '../../worker/court/src/dir.js';
+import { dirStep, dirMember, dirHandle, dirRun, cleanImport, shardOf, LIST_PAGES } from '../../worker/court/src/dir.js';
+// @ts-expect-error plain JS module of the Worker
+import { parseList as rabaList } from '../../worker/court/src/bars/raba.js';
 // @ts-expect-error plain JS module of the Worker
 import { parseList, parseDetail, STATUSES } from '../../worker/court/src/bars/dhaka.js';
 // @ts-expect-error plain JS module of the Worker
@@ -58,7 +60,7 @@ describe('the directory copy', () => {
     i = await dirStep(env, 'dba', { get: get(calls), now: Date.parse('2026-11-26T10:05:00Z') });
     expect(i.withDetail).toBe(30);
     const s = JSON.parse(env.WATCH.m.get('dir:dba:s:0')!);
-    expect(s[7]).toEqual(['সদস্য 7', 'MEMBER NUMBER 7', '01700000007', 1, '2026-11-26']);
+    expect(s[7]).toEqual(['সদস্য 7', 'MEMBER NUMBER 7', '01700000007', 1, '2026-11-26', '']);
     expect(JSON.stringify(s)).not.toContain('NOT READ');
     expect(JSON.stringify(s)).not.toContain('example.com');
     i = await dirStep(env, 'dba', { get: get(calls), now: Date.parse('2026-11-26T10:10:00Z') });
@@ -79,12 +81,89 @@ describe('the directory copy', () => {
     const r = await dirHandle(new Request('https://w.test/dir/shard?bar=dba&n=1'), env, new URL('https://w.test/dir/shard?bar=dba&n=1'), json);
     expect(Object.keys(r.b.members)).toEqual(['1234']);
     const bars = await dirHandle(new Request('https://w.test/dir/bars'), env, new URL('https://w.test/dir/bars'), json);
-    expect(bars.b.bars[0]).toMatchObject({ id: 'dba', members: 1, withDetail: 1 });
+    expect(bars.b.bars.find((b: { id: string }) => b.id === 'dba')).toMatchObject({ id: 'dba', members: 1, withDetail: 1 });
   });
   it('the scheduled run: the directory, unless the evening’s lists are being read', async () => {
     const env = { WATCH: kv() };
     const calls: string[] = [];
     await scheduled(env, Date.parse('2026-11-26T04:00:00Z'), { get: get(calls) }); // 10:00 BD
+    expect(env.WATCH.m.has('dir:scba:index')).toBe(true); // the first bar with work left
+  });
+});
+
+// decisions.md 140: more bars — Rajshahi (pages), Supreme Court Bar and Chittagong (one list from their API), folders from files
+describe('more bars', () => {
+  const rabaPage = (total: number, ids: number[]) => `<caption class="pdb-list-count"><span class="list-display-count">Total Records Found: ${total}, showing 20 per page</span></caption><tbody>` + ids.map((id) => `<tr><td class="serial_no-field">
+${id - 1000}</td><td class="raba_id_no-field">
+${id}</td><td class="members_id-field">
+${id - 990}(A)</td><td class="first_name-field">
+<a href="https://raba.com.bd/details/?pdb=1">Member ${id}</a></td><td class="mobile-field">
+<span class="textarea">0170000${id}</span></td><td class="photo-field"><img src="x.jpg" /></td><td class="remark-field">${id === 1002 ? '<span class="textarea">Dead\n09-07-2021</span>' : ''}</td></tr>`).join('') + '</tbody>';
+  it('Rajshahi: RABA ID, English name, mobile, sanad number, remark', () => {
+    expect(rabaList(rabaPage(30, [1001, 1002]))).toEqual({ total: 30, members: [
+      { id: 1001, en: 'Member 1001', phone: '01700001001', statusText: '', extra: 'Sanad 11(A)' },
+      { id: 1002, en: 'Member 1002', phone: '01700001002', statusText: 'Dead 09-07-2021', extra: 'Sanad 12(A)' }] });
+  });
+  it('Rajshahi read page by page to the last; done', async () => {
+    const env = { WATCH: kv() };
+    const calls: string[] = [];
+    const get = async (u: string) => { calls.push(u); const p = +u.match(/listpage=(\d+)/)![1]; return rabaPage(30, Array.from({ length: 20 }, (_, i) => 1000 + (p - 1) * 20 + i + 1).filter((x) => x <= 1030)); };
+    const i = await dirStep(env, 'raba', { get, now: Date.parse('2026-11-27T04:00:00Z') });
+    expect(calls).toEqual(['https://raba.com.bd/membership/?listpage=1&instance=1', 'https://raba.com.bd/membership/?listpage=2&instance=1']);
+    expect(i.members).toBe(30);
+    expect(i.job.phase).toBe('done');
+    expect(JSON.parse(env.WATCH.m.get('dir:raba:s:1')!)['1005']).toEqual(['', 'Member 1005', '01700001005', 0, '2026-11-27', 'Sanad 15(A)']);
+  });
+  it('Supreme Court Bar: one POST to its API; only ID, name, mobile, status kept; Chittagong keeps the LIN', async () => {
+    const env = { WATCH: kv() };
+    const asked: [string, RequestInit | undefined][] = [];
+    const list = [{ memberId: 12, memberName: 'ABUL  KASHEM', mobile: '01700000012', status: 'Active', picture: 'p.jpg', vTelOffice: '9', barDateOfEnrollment: 'x' },
+      { memberId: 2005, memberName: 'Z', mobile: '', status: 'Died' }, { memberId: null, memberName: 'no id' }];
+    const get = async (u: string, init?: RequestInit) => { asked.push([u, init]); return JSON.stringify(u.includes('cdba') ? list.map((m) => ({ ...m, linNo: 77 })) : list); };
+    const i = await dirStep(env, 'scba', { get, now: Date.parse('2026-11-27T04:00:00Z') });
+    expect(asked).toEqual([['https://api.scba.org.bd/api/esl/memberlist', { method: 'POST' }]]);
+    expect(i).toMatchObject({ members: 2, job: { phase: 'done', error: '' } });
+    const s0 = JSON.parse(env.WATCH.m.get('dir:scba:s:0')!);
+    expect(s0['12']).toEqual(['', 'ABUL KASHEM', '01700000012', 'Active', '2026-11-27', '']);
+    expect(JSON.stringify(s0)).not.toContain('p.jpg');
+    await dirStep(env, 'cdba', { get, now: Date.parse('2026-11-27T04:00:00Z') });
+    expect(JSON.parse(env.WATCH.m.get('dir:cdba:s:2')!)['2005'][5]).toBe('LIN 77');
+  });
+  it('a site that fails: the error is kept, the next bar has its turn, it is tried again an hour later', async () => {
+    const env = { WATCH: kv() };
+    const now = Date.parse('2026-11-27T04:00:00Z');
+    const bad = async () => { throw new Error('api.scba.org.bd 503'); };
+    let i = await dirRun(env, { get: bad, now });
+    expect(i.job.error).toBe('api.scba.org.bd 503');
+    i = await dirRun(env, { get: async () => listPage(0, []), now: now + 60e3 });
     expect(env.WATCH.m.has('dir:dba:index')).toBe(true);
+  });
+  it('a folder from a file: made, filled, searched like the others, removed', async () => {
+    const env = { WATCH: kv() };
+    const json = (b: unknown, status = 200) => ({ b, status });
+    const call = (path: string, init: RequestInit = {}) => dirHandle(new Request('https://w.test' + path, init), env, new URL('https://w.test' + path), json);
+    const made = await call('/dir/folder', { method: 'POST', body: JSON.stringify({ bn: 'সিলেট জেলা আইনজীবী সমিতি', en: 'Sylhet District Bar Association' }) });
+    expect(made.b.id).toBe('f-sylhet-district-bar-asso');
+    const id = made.b.id;
+    const put = await call(`/dir/import?bar=${id}`, { method: 'PUT', body: JSON.stringify({ rows: [{ id: '5', name: 'A B', phone: '017' }, { id: '5', name: 'dup' }, { id: '', name: 'x' }, { id: 'S-1200', name_bn: 'ক খ' }] }) });
+    expect(put.b).toEqual({ members: 2 });
+    const bars = await call('/dir/bars');
+    expect(bars.b.bars.find((b: { id: string }) => b.id === id)).toMatchObject({ kind: 'file', members: 2, name: { en: 'Sylhet District Bar Association' } });
+    expect((await call(`/dir/import?bar=dba`, { method: 'PUT', body: '{"rows":[]}' })).status).toBe(400);
+    expect((await call(`/dir/folder?bar=${id}`, { method: 'DELETE' })).b).toEqual({ removed: id });
+    expect([...env.WATCH.m.keys()].some((k) => k.startsWith(`dir:${id}`))).toBe(false);
+    expect(shardOf('S-1200')).toBe(1);
+    expect(cleanImport([{ id: ' 9 ', name: ' X  Y ' }])).toEqual([{ id: '9', en: 'X Y', bn: '', phone: '', statusText: '', extra: '' }]);
+  });
+});
+describe('Gazipur: Dhaka’s software at another site', () => {
+  it('its own pages; the same reading', async () => {
+    // @ts-expect-error plain JS module of the Worker
+    const { gazipur } = await import('../../worker/court/src/bars/dhaka.js');
+    expect(gazipur.listUrl(1, 24)).toBe('https://gazipurdistrictbarassociation.com/site/member/1/24');
+    expect(gazipur.detailUrl(23)).toBe('https://gazipurdistrictbarassociation.com/site/member-details/23');
+    const env = { WATCH: kv() };
+    const i = await dirStep(env, 'gdba', { get: async (u: string) => (/member\/1$/.test(u) ? listPage(2, [4, 12]) : listPage(0, [])), now: Date.parse('2026-11-27T04:00:00Z') });
+    expect(i.members).toBe(2);
   });
 });

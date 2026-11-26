@@ -7,7 +7,13 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { COURT_API } from './causelist';
 
-export interface Advocate { id: string; name: string; alt: string; memberId: string; phone: string; email: string; note: string; added: number }
+export interface Advocate {
+  id: string; name: string; alt: string; memberId: string; phone: string; email: string; note: string; added: number;
+  /** the directory folder the member ID belongs to (decisions.md 140); none: Dhaka Bar */
+  bar?: string;
+  /** agreed to be told of their cases by e-mail (and SMS once a gateway is set up) — decisions.md 141 */
+  notify?: boolean;
+}
 export interface Found { div: number; court: number; bench: number; sl: number; type: string; no: number; mark: string; year: number; district: string; first: string; second: string; advocates: string[]; result: string; heading: string }
 export interface WBench { div: number; court: number; bench: number; name: string; judges: string[]; note?: string }
 export interface DayRec { date: string; benches: WBench[]; read: string[]; hits: Record<string, Found[]>; checked?: number; done: boolean; total?: number }
@@ -25,7 +31,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   list: () => call<{ advocates: Advocate[] }>('/watch/list').then((j) => j.advocates),
   save: (advocates: Partial<Advocate>[]) => call<{ advocates: Advocate[] }>('/watch/list', { method: 'PUT', body: JSON.stringify({ advocates }) }).then((j) => j.advocates),
-  days: () => call<{ days: string[]; next: string }>('/watch/days'),
+  days: () => call<{ days: string[]; next: string; mail?: boolean; sms?: boolean }>('/watch/days'),
+  mail: (d: string, id: string) => call<{ sent: string }>(`/watch/mail?date=${d}&id=${encodeURIComponent(id)}`, { method: 'POST' }).then((j) => j.sent),
   day: (d: string) => call<DayRec>('/watch/day?date=' + d),
   run: (d: string, again = false) => call<DayRec>(`/watch/run?date=${d}${again ? '&again=1' : ''}`, { method: 'POST' }),
   vapid: () => call<{ key: string }>('/watch/vapid').then((j) => j.key),
@@ -68,14 +75,17 @@ export async function subscribe(): Promise<'on' | 'denied' | 'unsupported'> {
 }
 
 // ── the bar directory (decisions.md 136): the Worker's copy, brought to the admin's device for a quick search ─────
-export interface Bar { id: string; name: { bn: string; en: string }; site: string; statuses: { n: number; bn: string; en: string }[]; members: number; withDetail: number; updated: number; job: { phase: string; si?: number; off?: number; totals?: Record<string, number> }; shards: Record<string, { count: number; detail: number; updated: number }> }
-/** a member as kept: [Bangla name, English name, phone, status, day read] */
-export type Row = [string, string, string, number, string];
-export interface Member { bar: string; id: number; bn: string; en: string; phone: string; status: number }
+export interface Bar { id: string; name: { bn: string; en: string }; site: string; kind: 'paged' | 'bulk' | 'file'; detail?: boolean; statuses: { n: number; bn: string; en: string }[]; members: number; withDetail: number; updated: number; job: { phase: string; si?: number; off?: number; totals?: Record<string, number>; error?: string }; shards: Record<string, { count: number; detail: number; updated: number }> }
+/** a member as kept: [Bangla name, English name, phone, status (the bar's number or its words), day read, extra (LIN, sanad)] */
+export type Row = [string, string, string, number | string, string, string?];
+export interface Member { bar: string; id: string; bn: string; en: string; phone: string; status: number | string; extra?: string }
 export const dirApi = {
   bars: () => call<{ bars: Bar[] }>('/dir/bars').then((j) => j.bars),
   shard: (bar: string, n: number) => call<{ members: Record<string, Row> }>(`/dir/shard?bar=${bar}&n=${n}`).then((j) => j.members),
-  member: (bar: string, id: number) => call<Member>(`/dir/member?bar=${bar}&id=${id}`),
+  member: (bar: string, id: string) => call<Member>(`/dir/member?bar=${bar}&id=${id}`).then((m) => ({ ...m, bar, id: String(m.id) })),
+  folder: (bn: string, en: string, site: string) => call<{ id: string }>('/dir/folder', { method: 'POST', body: JSON.stringify({ bn, en, site }) }).then((j) => j.id),
+  removeFolder: (bar: string) => call<{ removed: string }>(`/dir/folder?bar=${bar}`, { method: 'DELETE' }),
+  fill: (bar: string, rows: Record<string, string>[]) => call<{ members: number }>(`/dir/import?bar=${bar}`, { method: 'PUT', body: JSON.stringify({ rows }) }).then((j) => j.members),
 };
 let dirp: Promise<IDBPDatabase> | null = null;
 const dirDb = () => (dirp ??= openDB('pronotes-dir', 1, { upgrade(d) { d.createObjectStore('shards'); } }));
@@ -104,11 +114,11 @@ async function all(): Promise<Member[]> {
   for (const key of (await d.getAllKeys('shards')) as string[]) {
     const bar = key.split(':')[0];
     const { members } = (await d.get('shards', key)) as { members: Record<string, Row> };
-    for (const [id, m] of Object.entries(members)) out.push({ bar, id: +id, bn: m[0], en: m[1], phone: m[2], status: m[3] });
+    for (const [id, m] of Object.entries(members)) out.push({ bar, id, bn: m[0], en: m[1], phone: m[2], status: m[3], extra: m[5] ?? '' });
   }
-  return (memo = out.sort((a, b) => a.id - b.id));
+  return (memo = out.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })));
 }
-export const dirCount = async () => (await all()).length;
+export const dirCount = async (bar = '') => (await all()).filter((m) => !bar || m.bar === bar).length;
 export const clearDir = async () => { memo = null; await (await dirDb()).clear('shards'); };
 const fold = (s: string) => s.toLowerCase().replace(/[.\s,-]+/g, ' ').trim();
 const digits = (s: string) => s.replace(/\D/g, '');
@@ -122,11 +132,49 @@ export async function findMembers(q: string, bar = '', max = 30): Promise<Member
   if (!t) return [];
   if (/^\+?[\d\s-]+$/.test(t)) {
     const d = digits(t);
-    const byId = list.filter((m) => String(m.id) === d);
+    const byId = list.filter((m) => m.id.replace(/\D/g, '') === d || digits(m.extra ?? '') === d);
     const byPhone = d.length >= 4 ? list.filter((m) => digits(m.phone).includes(d.replace(/^88/, ''))) : [];
     return [...byId, ...byPhone.filter((m) => !byId.includes(m))].slice(0, max);
   }
   const words = fold(t).split(' ').filter(Boolean);
-  return list.filter((m) => { const h = fold(m.bn + ' ' + m.en); return words.every((w) => h.includes(w)); }).slice(0, max);
+  const exact = list.filter((m) => fold(m.id) === fold(t));
+  return [...exact, ...list.filter((m) => { const h = fold(m.bn + ' ' + m.en + ' ' + (m.extra ?? '')); return !exact.includes(m) && words.every((w) => h.includes(w)); })].slice(0, max);
 }
-export const memberById = async (bar: string, id: number) => (await all()).find((m) => m.bar === bar && m.id === id);
+export const memberById = async (bar: string, id: string) => (await all()).find((m) => m.bar === bar && m.id === id);
+/** a folder's device copy removed (the folder was removed) */
+export async function dropDir(bar: string): Promise<void> {
+  const d = await dirDb();
+  for (const k of (await d.getAllKeys('shards')) as string[]) if (k.startsWith(bar + ':')) await d.delete('shards', k);
+  memo = null;
+}
+/**
+ * A CSV file (from Excel or a bar's own list) as rows. The first line names the columns; these are understood:
+ * id / member id / lin / roll; name / name (english); name_bn / নাম; phone / mobile / মোবাইল; status; extra / sanad.
+ */
+export function parseCsv(text: string): Record<string, string>[] {
+  const rows: string[][] = [];
+  let cur: string[] = []; let f = ''; let q = false;
+  const t = text.replace(/^\ufeff/, '');
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"' && t[i + 1] === '"') { f += '"'; i++; } else if (c === '"') q = false; else f += c; continue; }
+    if (c === '"') q = true;
+    else if (c === ',' || c === '\t' || c === ';') { cur.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; cur.push(f); f = ''; if (cur.some((x) => x.trim())) rows.push(cur); cur = []; }
+    else f += c;
+  }
+  cur.push(f); if (cur.some((x) => x.trim())) rows.push(cur);
+  if (rows.length < 2) return [];
+  const key = (h: string) => {
+    const x = h.trim().toLowerCase().replace(/[^a-z\u0980-\u09ff]+/g, ' ').trim();
+    if (/^(id|member id|memberid|lin|roll|roll no|member no|membership no|আইডি|সদস্য নং)$/.test(x)) return 'id';
+    if (/^(name bn|bangla name|নাম)$/.test(x)) return 'name_bn';
+    if (/^(name|name english|english name|member name)$/.test(x)) return 'name';
+    if (/^(phone|mobile|mobile no|mobile number|cell|ফোন|মোবাইল)$/.test(x)) return 'phone';
+    if (/^(status|remark|অবস্থা)$/.test(x)) return 'status';
+    if (/^(extra|sanad|sanad no|bbc sanad no|enrolment|enrollment)$/.test(x)) return 'extra';
+    return '';
+  };
+  const keys = rows[0].map(key);
+  return rows.slice(1).map((r) => Object.fromEntries(keys.map((k, i) => [k, r[i] ?? '']).filter(([k]) => k)));
+}

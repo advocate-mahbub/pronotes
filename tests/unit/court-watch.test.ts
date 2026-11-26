@@ -20,7 +20,7 @@ describe('watch list', () => {
     expect(targetDay(Date.parse('2026-11-27T02:00:00Z'))).toBe('2026-11-29'); // Friday morning
   });
   it('keeps only the known fields; a name is needed', () => {
-    expect(cleanAdvocate({ name: '  Abul Kashem ', phone: '017', evil: 'x', id: 'a' }, 5)).toEqual({ id: 'a', name: 'Abul Kashem', alt: '', memberId: '', phone: '017', email: '', note: '', added: 5 });
+    expect(cleanAdvocate({ name: '  Abul Kashem ', phone: '017', evil: 'x', id: 'a' }, 5)).toEqual({ id: 'a', name: 'Abul Kashem', alt: '', memberId: '', phone: '017', email: '', note: '', added: 5, bar: '', notify: false });
     expect(cleanAdvocate({ name: ' ' })).toBeNull();
   });
   it('finds each advocate by the name or another spelling, spelled the usual ways', () => {
@@ -72,5 +72,43 @@ describe('watch list', () => {
     const [head, body, sig] = jwt.split('.');
     expect(JSON.parse(new TextDecoder().decode(unb64u(body)))).toMatchObject({ aud: 'https://fcm.googleapis.com', sub: 'https://apps.mahbuburrahman.bd' });
     expect(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k.publicKey, unb64u(sig), new TextEncoder().encode(`${head}.${body}`))).toBe(true);
+  });
+});
+
+// decisions.md 141: e-mail to the agreed advocates (Resend); SMS has a place but no gateway yet
+// @ts-expect-error plain JS module of the Worker
+import { mailFor, mailRound, sendMail, sendSms, MAIL_BATCH } from '../../worker/court/src/mail.js';
+describe('telling the advocates', () => {
+  const rec = { date: '2026-11-29', benches: [{ div: 2, court: 42, bench: 1, name: 'Court No. 18', judges: ['Justice A'] }],
+    hits: { a: [{ div: 2, court: 42, bench: 1, sl: 3, type: 'Civil Revision', no: 7, mark: '', year: 2026, district: 'Dhaka', first: 'X <b>', second: 'Y', heading: 'Motion', result: '', advocates: [] }] } as Record<string, unknown[]> };
+  it('the message: the day in Bangla, the court, the case; names escaped', () => {
+    const m = mailFor({ id: 'a', name: 'Abul Kashem' }, rec);
+    expect(m.subject).toBe('সুপ্রীম কোর্টের কার্যতালিকা ২৯-১১-২০২৬: আপনার ১টি মামলা');
+    expect(m.html).toContain('Court No. 18');
+    expect(m.html).toContain('Civil Revision 7/2026');
+    expect(m.html).toContain('X &lt;b&gt;');
+    expect(m.text).toContain('Court No. 18, ক্রমিক 3');
+  });
+  it('sent through Resend with the key; nothing without it', async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const get = async (url: string, init: RequestInit) => { sent.push({ url, init }); return new Response('{"id":"1"}'); };
+    await expect(sendMail({}, 'a@b.c', { subject: 's', html: 'h', text: 't' }, get)).rejects.toThrow('RESEND_API_KEY');
+    await sendMail({ RESEND_API_KEY: 'k', MAIL_FROM: 'Me <n@mahbuburrahman.bd>' }, 'a@b.c', { subject: 's', html: 'h', text: 't' }, get);
+    expect(sent[0].url).toBe('https://api.resend.com/emails');
+    expect((sent[0].init.headers as Record<string, string>).Authorization).toBe('Bearer k');
+    expect(JSON.parse(sent[0].init.body as string)).toMatchObject({ from: 'Me <n@mahbuburrahman.bd>', to: ['a@b.c'], subject: 's' });
+    await expect(sendSms({})).rejects.toThrow('SMS not set up');
+  });
+  it('only the agreed, with an e-mail and new cases; once each; a batch at a time', async () => {
+    const env = { RESEND_API_KEY: 'k' };
+    const to: string[] = [];
+    const get = async (_u: string, init: RequestInit) => { to.push(JSON.parse(init.body as string).to[0]); return new Response('{}'); };
+    const many = Array.from({ length: MAIL_BATCH + 2 }, (_, i) => ({ id: 'm' + i, name: 'M' + i, email: `m${i}@x.y`, notify: true }));
+    const r = { ...rec, hits: { ...rec.hits, ...Object.fromEntries(many.map((m) => [m.id, rec.hits.a])) } } as typeof rec & { mailed?: Record<string, number> };
+    const advocates = [{ id: 'a', name: 'A', email: 'a@x.y', notify: false }, { id: 'b', name: 'B', email: '', notify: true }, ...many];
+    expect(await mailRound(env, r, advocates, get)).toBe(MAIL_BATCH);
+    expect(to).not.toContain('a@x.y');
+    expect(await mailRound(env, r, advocates, get)).toBe(2);
+    expect(await mailRound(env, r, advocates, get)).toBe(0);
   });
 });
