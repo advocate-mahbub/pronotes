@@ -49,7 +49,37 @@ copying them would spread data the bars did not publish.
 | ID | member ID | member ID | member ID | RABA ID | mobile | `id` |
 | Bar's own no. | — | — | LIN | (the ID) | — | `bar_no` |
 | Bar Council sanad no. | — | — | — | ✓ | — | `sanad` |
-| Mobile | ✓ | ✓ (member page) | ✓ | ✓ | ✓ | `phone` |
+| Phones (all, comma separated) | mobile + office | ✓ (member page) | mobile + office | ✓ | ✓ | `phone`, `phone 2` … `phone 5`, `whatsapp`, `office phone` |
 | E-mail | ✓ | ✓ (member page) | ✓ | — | — | `email` |
 | Home district | — | ✓ (member page) | — | — | — | `district` |
 | SCBA mark | ✓ | — | — | — | — | — |
+| Website | — | — | — | — | — | `website` |
+
+## Two tabs, every number, the order of work (decisions.md 145)
+
+- The advocates' page has two tabs: **Supreme Court** (the watch list on the High Court and Appellate cause lists, and
+  the Supreme Court Bar's list) and **District courts** (the seven groups). The judge courts' cause lists
+  (causelist.judiciary.gov.bd) are not read yet; a name added from the district tab is looked for in the Supreme
+  Court lists for now.
+- A member's phone field keeps every number the bar gives, comma separated, the main one first (SCBA and Chittagong:
+  the mobile and the office phone, not the emergency contact). On the watch list an advocate has a main mobile and up
+  to four more, each marked mobile, WhatsApp, chamber or home, and a website. The directory finds a member by any of
+  these numbers, typed with or without +88.
+- A district search finds a member by their home district or by their bar's district, in either script ("ঢাকা" or
+  "Dhaka" finds the whole Dhaka Bar). Results come 60 at a time, with the total.
+- **Order of work** (`runOrder` in `worker/court/src/dir.js`, shown in the app as "the server's order of work"): first
+  every bar never copied whose list is quick (bulk lists, the districts' portals, list pages); then the members' own
+  pages (Dhaka: about 40 a run, every five minutes outside the evening's cause-list reading — some 9,000 a day ⚠
+  rough); then the weekly copies again. Each bar's index keeps `waiting`, the members whose page is still to be read.
+
+## The judge courts' own watch list; a district tapped (decisions.md 146)
+
+- The district tab has its own watch list, kept apart from the Supreme Court's (KV `jlist`; `/watch/list?court=judge`).
+  A member added with "＋ To the list" goes to the list of the tab it was added from. The evening's check reads the
+  Supreme Court's list in the Supreme Court's cause lists; the judge courts' list waits for the judge courts' cause
+  lists (causelist.judiciary.gov.bd), which are not read yet. E-mailing stays with the Supreme Court list.
+- A member's home district is a link: tapped inside a bar's folder it lists that bar's members of that district (for
+  Dhaka Bar: "সুনামগঞ্জ" → its members from Sunamganj); tapped in the judge-wide search, everyone of that district
+  in every judge court bar. A district is matched in Bangla or English. Inside one bar, a district typed means the
+  home district only; in the judge-wide box it also means the bar's district. Dhaka's home districts fill in as the
+  members' own pages are read, so the counts grow until that is done.

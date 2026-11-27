@@ -3,6 +3,7 @@
  * admin's directory (decisions.md 140). Each list page (20 to a page) gives the RABA ID, the Bar Council sanad number,
  * the name in English, the mobile and a remark (such as "Dead"); nothing else is read.
  */
+import { joinPhones } from './phones.js';
 export const id = 'raba';
 export const name = { bn: 'রাজশাহী আইনজীবী সমিতি', en: 'Rajshahi Advocate Bar Association' };
 export const site = 'https://raba.com.bd/';
@@ -26,7 +27,7 @@ export function parseList(html) {
     const id = cell(row, 'raba_id_no');
     if (!/^\d+$/.test(id)) continue;
     const sanad = cell(row, 'members_id');
-    members.push({ id: +id, en: cell(row, 'first_name'), phone: cell(row, 'mobile').slice(0, 40), statusText: cell(row, 'remark').slice(0, 40), sanad: sanad.slice(0, 30) });
+    members.push({ id: +id, en: cell(row, 'first_name'), phone: joinPhones(cell(row, 'mobile')), statusText: cell(row, 'remark').slice(0, 40), sanad: sanad.slice(0, 30) });
   }
   return { total, members };
 }

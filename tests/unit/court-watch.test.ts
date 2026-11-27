@@ -20,8 +20,12 @@ describe('watch list', () => {
     expect(targetDay(Date.parse('2026-11-27T02:00:00Z'))).toBe('2026-11-29'); // Friday morning
   });
   it('keeps only the known fields; a name is needed', () => {
-    expect(cleanAdvocate({ name: '  Abul Kashem ', phone: '017', evil: 'x', id: 'a' }, 5)).toEqual({ id: 'a', name: 'Abul Kashem', alt: '', memberId: '', phone: '017', email: '', note: '', added: 5, bar: '', notify: false });
+    expect(cleanAdvocate({ name: '  Abul Kashem ', phone: '017', evil: 'x', id: 'a' }, 5)).toEqual({ id: 'a', name: 'Abul Kashem', alt: '', memberId: '', phone: '017', phones: [], email: '', web: '', note: '', added: 5, bar: '', notify: false });
     expect(cleanAdvocate({ name: ' ' })).toBeNull();
+    // decisions.md 144: up to four more numbers, each with what it is; a website
+    const more = cleanAdvocate({ name: 'A', phones: [{ no: ' 01811 ', tag: 'whatsapp' }, { no: '029', tag: 'evil' }, { no: '' }, { no: '3' }, { no: '4' }, { no: '5' }], web: ' https://a.bd ' }, 1);
+    expect(more.phones).toEqual([{ no: '01811', tag: 'whatsapp' }, { no: '029', tag: '' }, { no: '3', tag: '' }, { no: '4', tag: '' }]);
+    expect(more.web).toBe('https://a.bd');
   });
   it('finds each advocate by the name or another spelling, spelled the usual ways', () => {
     const rows = [row(1, ['Mr. Mahbubor Rahaman']), row(2, ['Mr. A.K.M. Fazlul Haque']), row(3, ['Mrs. Z'])];
@@ -60,6 +64,11 @@ describe('watch list', () => {
     expect((await call('/watch/list', 'secret-key')).b).toEqual({ advocates: [] });
     const put = await call('/watch/list', 'secret-key', { method: 'PUT', body: JSON.stringify({ advocates: [{ name: 'Abul Kashem', email: 'a@b.c' }, { name: '' }] }) });
     expect(put.b.advocates).toHaveLength(1);
+    // decisions.md 146: the judge courts' own list, kept apart; the evening's check reads the Supreme Court's only
+    await call('/watch/list?court=judge', 'secret-key', { method: 'PUT', body: JSON.stringify({ advocates: [{ name: 'Nasrin Akter' }] }) });
+    expect((await call('/watch/list?court=judge', 'secret-key')).b.advocates.map((a: { name: string }) => a.name)).toEqual(['Nasrin Akter']);
+    expect((await call('/watch/list', 'secret-key')).b.advocates.map((a: { name: string }) => a.name)).toEqual(['Abul Kashem']);
+    expect(JSON.parse(env.WATCH.m.get('jlist')!)).toHaveLength(1);
     expect((await handle(new Request('https://w.test/watch/list'), { WATCH: kv() }, new URL('https://w.test/watch/list'), json)).status).toBe(503);
   });
   it('the push header is a signed VAPID token for the push service', async () => {

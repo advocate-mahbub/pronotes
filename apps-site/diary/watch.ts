@@ -13,7 +13,15 @@ export interface Advocate {
   bar?: string;
   /** agreed to be told of their cases by e-mail (and SMS once a gateway is set up) — decisions.md 141 */
   notify?: boolean;
+  /** up to four more numbers, each with what it is, and a website (decisions.md 145) */
+  phones?: { no: string; tag: PhoneTag }[];
+  web?: string;
 }
+/** what a further number is: '' a mobile, WhatsApp, the chamber's, home (decisions.md 145) */
+export type PhoneTag = '' | 'whatsapp' | 'chamber' | 'home';
+export const PHONE_TAGS: PhoneTag[] = ['', 'whatsapp', 'chamber', 'home'];
+/** an advocate's every number: the main one first */
+export const allPhones = (a: Pick<Advocate, 'phone' | 'phones'>): string[] => [a.phone, ...(a.phones ?? []).map((p) => p.no)].filter(Boolean);
 export interface Found { div: number; court: number; bench: number; sl: number; type: string; no: number; mark: string; year: number; district: string; first: string; second: string; advocates: string[]; result: string; heading: string }
 export interface WBench { div: number; court: number; bench: number; name: string; judges: string[]; note?: string }
 export interface DayRec { date: string; benches: WBench[]; read: string[]; hits: Record<string, Found[]>; checked?: number; done: boolean; total?: number }
@@ -29,8 +37,9 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return j as T;
 }
 export const api = {
-  list: () => call<{ advocates: Advocate[] }>('/watch/list').then((j) => j.advocates),
-  save: (advocates: Partial<Advocate>[]) => call<{ advocates: Advocate[] }>('/watch/list', { method: 'PUT', body: JSON.stringify({ advocates }) }).then((j) => j.advocates),
+  /** the Supreme Court's list, or the judge courts' own (decisions.md 146) */
+  list: (court: 'supreme' | 'judge' = 'supreme') => call<{ advocates: Advocate[] }>('/watch/list' + (court === 'judge' ? '?court=judge' : '')).then((j) => j.advocates),
+  save: (advocates: Partial<Advocate>[], court: 'supreme' | 'judge' = 'supreme') => call<{ advocates: Advocate[] }>('/watch/list' + (court === 'judge' ? '?court=judge' : ''), { method: 'PUT', body: JSON.stringify({ advocates }) }).then((j) => j.advocates),
   days: () => call<{ days: string[]; next: string; mail?: boolean; sms?: boolean }>('/watch/days'),
   mail: (d: string, id: string) => call<{ sent: string }>(`/watch/mail?date=${d}&id=${encodeURIComponent(id)}`, { method: 'POST' }).then((j) => j.sent),
   day: (d: string) => call<DayRec>('/watch/day?date=' + d),
@@ -75,18 +84,22 @@ export async function subscribe(): Promise<'on' | 'denied' | 'unsupported'> {
 }
 
 // ── the bar directory (decisions.md 136): the Worker's copy, brought to the admin's device for a quick search ─────
-export interface Bar { id: string; name: { bn: string; en: string }; site: string; kind: 'paged' | 'bulk' | 'file'; detail?: boolean; court?: 'supreme' | 'judge'; district?: string; statuses: { n: number; bn: string; en: string }[]; members: number; withDetail: number; updated: number; job: { phase: string; si?: number; off?: number; totals?: Record<string, number>; error?: string }; shards: Record<string, { count: number; detail: number; updated: number }> }
+export interface Bar { id: string; name: { bn: string; en: string }; site: string; kind: 'paged' | 'bulk' | 'file'; detail?: boolean; court?: 'supreme' | 'judge'; district?: string; statuses: { n: number; bn: string; en: string }[]; members: number; withDetail: number; waiting?: number; updated: number; job: { phase: string; si?: number; off?: number; totals?: Record<string, number>; error?: string }; shards: Record<string, { count: number; detail: number; updated: number }> }
 /**
  * A member as kept: [Bangla name, English name, phone, status (the bar's number or its words), day read, the bar's own
- * member no. (LIN), e-mail, Bar Council sanad no., home district, SCBA star mark] — older copies have the first six.
+ * member no. (LIN), e-mail, Bar Council sanad no., home district, SCBA star mark, website] — older copies have fewer.
+ * The phone field holds every number the bar gives, comma separated, the main one first (decisions.md 145).
  */
-export type Row = [string, string, string, number | string, string, string?, string?, string?, string?, string?];
+export type Row = [string, string, string, number | string, string, string?, string?, string?, string?, string?, string?];
 export interface Member {
   bar: string; id: string; bn: string; en: string; phone: string; status: number | string;
-  barNo?: string; email?: string; sanad?: string; district?: string; mark?: string;
+  barNo?: string; email?: string; sanad?: string; district?: string; mark?: string; web?: string;
 }
+/** the numbers in a phone field, each on its own */
+export const phonesOf = (s: string): string[] => (s ?? '').split(/[,;/]+/).map((x) => x.trim()).filter((x) => x.replace(/\D/g, '').length >= 5);
 export const dirApi = {
-  bars: () => call<{ bars: Bar[] }>('/dir/bars').then((j) => j.bars),
+  /** the bars, and the order the server's scheduled runs serve them in (decisions.md 145) */
+  bars: () => call<{ bars: Bar[]; queue?: string[] }>('/dir/bars').then((j) => ({ bars: j.bars, queue: j.queue ?? [] })),
   shard: (bar: string, n: number) => call<{ members: Record<string, Row> }>(`/dir/shard?bar=${bar}&n=${n}`).then((j) => j.members),
   member: (bar: string, id: string) => call<Member>(`/dir/member?bar=${bar}&id=${id}`).then((m) => ({ ...m, bar, id: String(m.id) })),
   folder: (bn: string, en: string, site: string, court = 'judge', district = '') => call<{ id: string }>('/dir/folder', { method: 'POST', body: JSON.stringify({ bn, en, site, court, district }) }).then((j) => j.id),
@@ -120,7 +133,7 @@ async function all(): Promise<Member[]> {
   for (const key of (await d.getAllKeys('shards')) as string[]) {
     const bar = key.split(':')[0];
     const { members } = (await d.get('shards', key)) as { members: Record<string, Row> };
-    for (const [id, m] of Object.entries(members)) out.push({ bar, id, bn: m[0], en: m[1], phone: m[2], status: m[3], barNo: m[5] ?? '', email: m[6] ?? '', sanad: m[7] ?? '', district: m[8] ?? '', mark: m[9] ?? '' });
+    for (const [id, m] of Object.entries(members)) out.push({ bar, id, bn: m[0], en: m[1], phone: m[2], status: m[3], barNo: m[5] ?? '', email: m[6] ?? '', sanad: m[7] ?? '', district: m[8] ?? '', mark: m[9] ?? '', web: m[10] ?? '' });
   }
   return (memo = out.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })));
 }
@@ -128,24 +141,33 @@ export const dirCount = async (bar = '') => (await all()).filter((m) => !bar || 
 export const clearDir = async () => { memo = null; await (await dirDb()).clear('shards'); };
 const fold = (s: string) => s.toLowerCase().replace(/[.\s,-]+/g, ' ').trim();
 const digits = (s: string) => s.replace(/\D/g, '');
+/** what else a member is found by: words (the bar's district, in both scripts) and numbers (those the admin added
+ * on the watch list) — decisions.md 145 */
+export interface FindMore { text?: (m: Member) => string; phones?: (m: Member) => string[] }
+/** a number as typed or kept, for comparing: digits only, without the country code */
+const local = (s: string) => digits(s).replace(/^880?(?=1)/, '0').replace(/^88(?=0)/, '');
 /**
- * Members by what was typed: a number alone is a member ID (exact first) or part of a phone; anything else, words of
- * the Bangla or English name, in any order. At most `max`.
+ * Every member matching what was typed: a number alone is a member ID, bar no. or sanad (exact first), or part of any
+ * of their numbers; anything else, words of the Bangla or English name, e-mail, home district or the bar's district,
+ * in any order.
  */
-export async function findMembers(q: string, bar: string | ((m: Member) => boolean) = '', max = 30): Promise<Member[]> {
+export async function matchMembers(q: string, bar: string | ((m: Member) => boolean) = '', more: FindMore = {}): Promise<Member[]> {
   const list = (await all()).filter((m) => (typeof bar === 'function' ? bar(m) : !bar || m.bar === bar));
   const t = q.trim();
   if (!t) return [];
   if (/^\+?[\d\s-]+$/.test(t)) {
     const d = digits(t);
     const byId = list.filter((m) => m.id.replace(/\D/g, '') === d || digits(m.barNo ?? '') === d || digits(m.sanad ?? '') === d);
-    const byPhone = d.length >= 4 ? list.filter((m) => digits(m.phone).includes(d.replace(/^88/, ''))) : [];
-    return [...byId, ...byPhone.filter((m) => !byId.includes(m))].slice(0, max);
+    const l = local(t);
+    const byPhone = d.length >= 4 ? list.filter((m) => [...phonesOf(m.phone), ...(more.phones?.(m) ?? [])].some((p) => local(p).includes(l))) : [];
+    return [...byId, ...byPhone.filter((m) => !byId.includes(m))];
   }
   const words = fold(t).split(' ').filter(Boolean);
   const exact = list.filter((m) => fold(m.id) === fold(t));
-  return [...exact, ...list.filter((m) => { const h = fold([m.bn, m.en, m.barNo, m.sanad, m.email, m.district].join(' ')); return !exact.includes(m) && words.every((w) => h.includes(w)); })].slice(0, max);
+  return [...exact, ...list.filter((m) => { const h = fold([m.bn, m.en, m.barNo, m.sanad, m.email, m.district, more.text?.(m) ?? ''].join(' ')); return !exact.includes(m) && words.every((w) => h.includes(w)); })];
 }
+/** the first `max` of them */
+export const findMembers = async (q: string, bar: string | ((m: Member) => boolean) = '', max = 30, more: FindMore = {}): Promise<Member[]> => (await matchMembers(q, bar, more)).slice(0, max);
 export const memberById = async (bar: string, id: string) => (await all()).find((m) => m.bar === bar && m.id === id);
 /** a folder's device copy removed (the folder was removed) */
 export async function dropDir(bar: string): Promise<void> {
@@ -157,7 +179,8 @@ export async function dropDir(bar: string): Promise<void> {
  * A CSV file (from Excel or a bar's own list) as rows. The first line names the columns; these are understood:
  * id / member id / roll; name / name (english); name_bn / নাম; phone / mobile / মোবাইল; email / ইমেইল; sanad / bar council no
  * (Bar Council's number) / সনদ; bar no / LIN / member no (the bar's own number; the ID when there is no id column);
- * district / home district / জেলা; status. (decisions.md 143)
+ * district / home district / জেলা; status (decisions.md 143); phone 2 … phone 5, alt phone, whatsapp, tel / office phone,
+ * website (decisions.md 145).
  */
 export function parseCsv(text: string): Record<string, string>[] {
   const rows: string[][] = [];
@@ -179,6 +202,9 @@ export function parseCsv(text: string): Record<string, string>[] {
     if (/^(name bn|bangla name|নাম)$/.test(x)) return 'name_bn';
     if (/^(name|name english|english name|member name)$/.test(x)) return 'name';
     if (/^(phone|mobile|mobile no|mobile number|cell|ফোন|মোবাইল)$/.test(x)) return 'phone';
+    if (/^(whatsapp|whats app|হোয়াটসঅ্যাপ)$/.test(x)) return 'whatsapp';
+    if (/^(tel|telephone|office phone|chamber phone|phone office|land phone|অফিস ফোন|টেলিফোন)$/.test(x)) return 'tel';
+    if (/^(website|web|web site|site|ওয়েবসাইট)$/.test(x)) return 'website';
     if (/^(email|e mail|ই মেইল|ইমেইল)$/.test(x)) return 'email';
     if (/^(sanad|sanad no|bbc sanad no|bar council no|bar council id|licence no|license no|সনদ|সনদ নং)$/.test(x)) return 'sanad';
     if (/^(bar no|lin|lin no|member no|membership no|সদস্য নং)$/.test(x)) return 'bar_no';
@@ -187,7 +213,15 @@ export function parseCsv(text: string): Record<string, string>[] {
     if (/^(extra)$/.test(x)) return 'bar_no';
     return '';
   };
-  const keys = rows[0].map(key);
+  // phone 2 … phone 5, mobile 2, alt phone (decisions.md 145); the digits go before the words are tidied
+  const more = (h: string) => { const m = h.trim().toLowerCase().match(/^(?:phone|mobile|cell|ফোন|মোবাইল)\s*[-_ ]?\s*(?:no\.?\s*)?([2-5২-৫])$/); return m ? 'phone' + ('২৩৪৫'.includes(m[1]) ? String('২৩৪৫'.indexOf(m[1]) + 2) : m[1]) : /^(alt|alternative|other|another|second)\s*(phone|mobile|number|no)$/.test(h.trim().toLowerCase()) ? 'phone2' : ''; };
+  // a further number whose place is taken goes to the next free one, so no column is lost
+  const keys: string[] = [];
+  for (const h of rows[0]) {
+    let k = more(h) || key(h);
+    if (/^phone[2-5]$/.test(k) && keys.includes(k)) k = ['phone2', 'phone3', 'phone4', 'phone5'].find((x) => !keys.includes(x)) ?? '';
+    keys.push(k);
+  }
   return rows.slice(1).map((r) => {
     const o: Record<string, string> = Object.fromEntries(keys.map((k, i) => [k, r[i] ?? '']).filter(([k]) => k));
     if (!o.id && o.bar_no) o.id = o.bar_no;

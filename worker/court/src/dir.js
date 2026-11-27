@@ -15,7 +15,8 @@
  *
  * KV: dir:<bar>:index → counts, the job's place, and each shard's count and time;
  *     dir:<bar>:s:<n> → members with IDs n*1000 … n*1000+999:
- *       { id: [bn, en, phone, status, day read, bar no., e-mail, sanad no., home district, mark] } (ROW);
+ *       { id: [bn, en, phones, status, day read, bar no., e-mail, sanad no., home district, mark, website] } (ROW);
+ *       phones: every number the bar gives, comma separated, the first the main one (decisions.md 145);
  *     dir:custom → the folders made by the admin.
  */
 import * as dhaka from './bars/dhaka.js';
@@ -23,6 +24,8 @@ import { gazipur } from './bars/dhaka.js';
 import * as raba from './bars/raba.js';
 import { scba, cdba } from './bars/esl.js';
 import { portals } from './bars/judiciary.js';
+import { joinPhones } from './bars/phones.js';
+export { joinPhones };
 
 const OWN = [scba, dhaka, cdba, raba, gazipur];
 /** the bars read from their sites, in the order the scheduled runs serve them: the bars' own lists, then the judiciary
@@ -39,8 +42,8 @@ const day = (now) => new Date(now + 6 * 3600e3).toISOString().slice(0, 10);
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const getJSON = async (kv, k, d) => { const v = await kv.get(k); return v ? JSON.parse(v) : d; };
 /** a member as kept, field by field (older copies have the first six) */
-export const ROW = ['bn', 'en', 'phone', 'status', 'day', 'barNo', 'email', 'sanad', 'district', 'mark'];
-const toRow = (m, status, day) => [m.bn ?? '', m.en ?? '', m.phone ?? '', status, day, m.barNo ?? '', m.email ?? '', m.sanad ?? '', m.district ?? '', m.mark ?? ''];
+export const ROW = ['bn', 'en', 'phone', 'status', 'day', 'barNo', 'email', 'sanad', 'district', 'mark', 'web'];
+const toRow = (m, status, day) => [m.bn ?? '', m.en ?? '', m.phone ?? '', status, day, m.barNo ?? '', m.email ?? '', m.sanad ?? '', m.district ?? '', m.mark ?? '', m.web ?? ''];
 /** the shard of an ID: its number part, by thousands */
 export const shardOf = (id) => { const n = parseInt(String(id).replace(/\D/g, ''), 10); return Number.isFinite(n) ? Math.floor(n / SHARD) : 0; };
 
@@ -52,7 +55,7 @@ async function page(url, init = {}) {
 const fresh = () => ({ members: 0, withDetail: 0, shards: {}, job: { phase: 'list', si: 0, off: null, shard: 0, started: 0, done: '', totals: {} } });
 
 /** shards read and changed in one run, written back once at the end */
-function shards(kv, bar) {
+function shards(kv, bar, waiting = () => false) {
   const have = new Map(); const dirty = new Set();
   return {
     async get(n) { if (!have.has(n)) have.set(n, await getJSON(kv, `dir:${bar}:s:${n}`, {})); return have.get(n); },
@@ -63,11 +66,13 @@ function shards(kv, bar) {
         const s = have.get(n);
         await kv.put(`dir:${bar}:s:${n}`, JSON.stringify(s));
         const v = Object.values(s);
-        index.shards[n] = { count: v.length, detail: v.filter((m) => m[1]).length, updated: now };
+        index.shards[n] = { count: v.length, detail: v.filter((m) => m[1]).length, wait: v.filter(waiting).length, updated: now };
       }
       const all = Object.values(index.shards);
       index.members = all.reduce((a, x) => a + x.count, 0);
       index.withDetail = all.reduce((a, x) => a + x.detail, 0);
+      // members whose own page is still to be read (decisions.md 145: shown with the server's order of work)
+      index.waiting = all.reduce((a, x) => a + (x.wait ?? 0), 0);
     },
   };
 }
@@ -86,6 +91,13 @@ async function replaceAll(kv, barId, index, members, now, today) {
   await sh.save(index, now);
 }
 
+/** a member whose own page the copy still has to read: practising, and never read, read before the e-mail and district
+ * were kept (decisions.md 143), or read too long ago */
+const waitingFor = (bar, today) => {
+  if (!bar?.parseDetail) return () => false;
+  const detailed = new Set(bar.STATUSES.filter((s) => s.detail).map((s) => s.n));
+  return (m) => detailed.has(m[3]) && (!m[4] || m.length < 10 || daysBetween(m[4], today) > REDO_DAYS);
+};
 /** one run's share of the copy for one bar read from its site */
 export async function dirStep(env, barId = 'dba', { get = page, now = Date.now() } = {}) {
   const bar = BARS[barId];
@@ -106,7 +118,7 @@ export async function dirStep(env, barId = 'dba', { get = page, now = Date.now()
       job.totals = { 0: members.length };
       Object.assign(job, { phase: 'done', done: today });
     } else if (job.phase === 'list') {
-      const sh = shards(kv, barId);
+      const sh = shards(kv, barId, waitingFor(bar, today));
       try {
         for (let i = 0; i < LIST_PAGES && job.phase === 'list'; i++) {
           const st = bar.STATUSES[job.si];
@@ -120,7 +132,7 @@ export async function dirStep(env, barId = 'dba', { get = page, now = Date.now()
             // Dhaka's list gives the Bangla name only: the English name, phone and their day stay from the member page
             s[m.id] = m.en !== undefined
               ? toRow({ ...m, bn: m.bn ?? old?.[0] ?? '' }, m.statusText || st.n, today)
-              : toRow({ bn: m.bn, en: old?.[1], phone: old?.[2], barNo: old?.[5], email: old?.[6], sanad: old?.[7], district: old?.[8], mark: old?.[9] }, st.n, old?.[4] ?? '');
+              : toRow({ bn: m.bn, en: old?.[1], phone: old?.[2], barNo: old?.[5], email: old?.[6], sanad: old?.[7], district: old?.[8], mark: old?.[9], web: old?.[10] }, st.n, old?.[4] ?? '');
             sh.touch(n);
           }
           job.off = bar.next(job.off);
@@ -129,8 +141,8 @@ export async function dirStep(env, barId = 'dba', { get = page, now = Date.now()
         }
       } finally { await sh.save(index, now); }
     } else if (job.phase === 'detail') {
-      const sh = shards(kv, barId);
-      const detailed = new Set(bar.STATUSES.filter((s) => s.detail).map((s) => s.n));
+      const wants = waitingFor(bar, today);
+      const sh = shards(kv, barId, wants);
       const order = Object.keys(index.shards).map(Number).sort((a, b) => a - b);
       let left = DETAILS;
       while (left > 0 && job.phase === 'detail') {
@@ -138,14 +150,14 @@ export async function dirStep(env, barId = 'dba', { get = page, now = Date.now()
         if (n === undefined) { Object.assign(job, { phase: 'done', done: today }); break; }
         const s = await sh.get(n);
         // members read before e-mail and district were kept (decisions.md 143) are read again
-        const want = Object.entries(s).filter(([, m]) => detailed.has(m[3]) && (!m[4] || m.length < 10 || daysBetween(m[4], today) > REDO_DAYS)).slice(0, left);
+        const want = Object.entries(s).filter(([, m]) => wants(m)).slice(0, left);
         if (!want.length) { job.shard = n + 1; continue; }
         for (const [id] of want) {
           left--;
           let d;
           try { d = bar.parseDetail(await get(bar.detailUrl(id))); } catch { continue; }
           const m = s[id];
-          s[id] = toRow({ bn: m[0], en: d?.en ?? m[1], phone: d?.phone ?? m[2], barNo: m[5], email: d?.email ?? m[6], sanad: m[7], district: d?.district ?? m[8], mark: m[9] }, m[3], today);
+          s[id] = toRow({ bn: m[0], en: d?.en ?? m[1], phone: d?.phone || m[2], barNo: m[5], email: d?.email || m[6], sanad: m[7], district: d?.district || m[8], mark: m[9], web: m[10] }, m[3], today);
         }
         sh.touch(n);
       }
@@ -159,17 +171,30 @@ export async function dirStep(env, barId = 'dba', { get = page, now = Date.now()
   return index;
 }
 
-/** the bar the scheduled run serves now: the first with work left (a finished copy waits its week) */
+/**
+ * The order of the server's work (decisions.md 145): first every bar never copied whose list is quick to read (a bulk
+ * list, a portal page, list pages); then the members' own pages (Dhaka's are many, read 40 a run); then the weekly
+ * copies again. So the long work at one bar does not keep the other districts waiting. Each: [bar id, its index].
+ */
+export function runOrder(indexes, now) {
+  const today = day(now);
+  const tier = ([, i]) => {
+    const j = i.job;
+    if (j.phase === 'done') return j.done && daysBetween(j.done, today) >= AGAIN_DAYS ? 2 : 9;
+    if (j.phase === 'detail') return 1;
+    return j.done ? 2 : 0;
+  };
+  return indexes.map((x, k) => [x, tier(x), k]).filter(([, t]) => t < 9).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([x]) => x);
+}
+/** the bar the scheduled run serves now: the first in the order of work (a finished copy waits its week) */
 export async function dirRun(env, opts = {}) {
   const now = opts.now ?? Date.now();
-  const today = day(now);
-  for (const id of Object.keys(BARS)) {
-    const i = await getJSON(env.WATCH, `dir:${id}:index`, fresh());
-    if (i.job.phase !== 'done' || (i.job.done && daysBetween(i.job.done, today) >= AGAIN_DAYS)) {
-      // a bar whose site failed is tried again an hour later; meanwhile the others have their turn
-      if (i.job.error && now - (i.updated ?? 0) < 3600e3) continue;
-      return dirStep(env, id, opts);
-    }
+  const all = [];
+  for (const id of Object.keys(BARS)) all.push([id, await getJSON(env.WATCH, `dir:${id}:index`, fresh())]);
+  for (const [id, i] of runOrder(all, now)) {
+    // a bar whose site failed is tried again an hour later; meanwhile the others have their turn
+    if (i.job.error && now - (i.updated ?? 0) < 3600e3) continue;
+    return dirStep(env, id, opts);
   }
   return null;
 }
@@ -183,11 +208,11 @@ export async function dirMember(env, barId, memberId, { get = page, now = Date.n
   const kv = env.WATCH;
   const n = shardOf(memberId);
   const index = await getJSON(kv, `dir:${barId}:index`, fresh());
-  const sh = shards(kv, barId);
+  const sh = shards(kv, barId, waitingFor(bar, day(now)));
   const s = await sh.get(n);
   const st = bar.STATUSES.find((x) => x.en.toLowerCase() === d.status.toLowerCase())?.n ?? s[memberId]?.[3] ?? 0;
   const o = s[memberId] ?? [];
-  s[memberId] = toRow({ bn: o[0], en: d.en, phone: d.phone, barNo: o[5], email: d.email, sanad: o[7], district: d.district, mark: o[9] }, st, day(now));
+  s[memberId] = toRow({ bn: o[0], en: d.en, phone: d.phone, barNo: o[5], email: d.email, sanad: o[7], district: d.district, mark: o[9], web: o[10] }, st, day(now));
   sh.touch(n);
   await sh.save(index, now);
   await kv.put(`dir:${barId}:index`, JSON.stringify(index));
@@ -197,12 +222,13 @@ export async function dirMember(env, barId, memberId, { get = page, now = Date.n
 /** the folders the admin made (filled from files) */
 const customs = (kv) => getJSON(kv, 'dir:custom', []);
 const slug = (s) => 'f-' + (String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || Math.random().toString(36).slice(2, 8));
-/** a CSV-like list from the admin: [{ id, name, name_bn?, phone, email?, sanad?, bar_no?, district?, status? }] → members as kept */
+/** a CSV-like list from the admin: [{ id, name, name_bn?, phone, phone2…phone5?, whatsapp?, tel?, email?, sanad?, bar_no?,
+ * district?, website?, status? }] → members as kept; every number in one field (decisions.md 145) */
 export function cleanImport(rows) {
   const s = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
   const seen = new Set();
-  return rows.map((r) => ({ id: s(r.id, 30), en: s(r.name, 120), bn: s(r.name_bn, 120), phone: s(r.phone, 40), statusText: s(r.status, 30),
-    email: s(r.email, 120), sanad: s(r.sanad, 30), barNo: s(r.bar_no ?? r.extra, 30), district: s(r.district, 40) }))
+  return rows.map((r) => ({ id: s(r.id, 30), en: s(r.name, 120), bn: s(r.name_bn, 120), phone: joinPhones(r.phone, r.phone2, r.phone3, r.phone4, r.phone5, r.whatsapp, r.tel), statusText: s(r.status, 30),
+    email: s(r.email, 120), sanad: s(r.sanad, 30), barNo: s(r.bar_no ?? r.extra, 30), district: s(r.district, 40), web: s(r.website, 200) }))
     .filter((m) => m.id && (m.en || m.bn) && !seen.has(m.id) && seen.add(m.id));
 }
 
@@ -215,9 +241,11 @@ export async function dirHandle(req, env, url, json) {
     const out = [];
     for (const b of [...Object.values(BARS), ...custom.map((c) => ({ ...c, kind: 'file', STATUSES: [] }))]) {
       const i = await getJSON(kv, `dir:${b.id}:index`, fresh());
-      out.push({ id: b.id, name: b.name, site: b.site ?? '', kind: b.kind, detail: !!b.parseDetail, court: b.court ?? 'judge', district: b.district ?? '', statuses: (b.STATUSES ?? []).map(({ n, bn, en }) => ({ n, bn, en })), members: i.members, withDetail: i.withDetail, job: i.job, updated: i.updated ?? 0, shards: i.shards });
+      out.push({ id: b.id, name: b.name, site: b.site ?? '', kind: b.kind, detail: !!b.parseDetail, court: b.court ?? 'judge', district: b.district ?? '', statuses: (b.STATUSES ?? []).map(({ n, bn, en }) => ({ n, bn, en })), members: i.members, withDetail: i.withDetail, waiting: i.waiting ?? 0, job: i.job, updated: i.updated ?? 0, shards: i.shards });
     }
-    return json({ bars: out });
+    // the order the scheduled runs will serve the bars in (decisions.md 145)
+    const queue = runOrder(out.filter((b) => BARS[b.id]).map((b) => [b.id, b]), Date.now()).map(([id]) => id);
+    return json({ bars: out, queue });
   }
   if (url.pathname === '/dir/folder' && req.method === 'POST') {
     const b = await req.json().catch(() => null);

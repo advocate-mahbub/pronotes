@@ -44,9 +44,13 @@ export function targetDay(now = Date.now()) {
 }
 
 /** an advocate as kept: only these fields, trimmed and bounded */
+/** what a further number is (decisions.md 145): '' a mobile, or WhatsApp, the chamber's, home */
+export const PHONE_TAGS = ['', 'whatsapp', 'chamber', 'home'];
 export function cleanAdvocate(a, now = Date.now()) {
   const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  const out = { id: s(a?.id, 40) || crypto.randomUUID(), name: s(a?.name, 120), alt: s(a?.alt, 300), memberId: s(a?.memberId, 20), phone: s(a?.phone, 30), email: s(a?.email, 120), note: s(a?.note, 300), added: typeof a?.added === 'number' ? a.added : now, bar: s(a?.bar, 30), notify: a?.notify === true };
+  // more numbers (WhatsApp, chamber, another mobile) and a website (decisions.md 145): up to four more numbers
+  const phones = (Array.isArray(a?.phones) ? a.phones : []).map((p) => ({ no: s(p?.no, 30), tag: PHONE_TAGS.includes(p?.tag) ? p.tag : '' })).filter((p) => p.no).slice(0, 4);
+  const out = { id: s(a?.id, 40) || crypto.randomUUID(), name: s(a?.name, 120), alt: s(a?.alt, 300), memberId: s(a?.memberId, 20), phone: s(a?.phone, 30), phones, email: s(a?.email, 120), web: s(a?.web, 200), note: s(a?.note, 300), added: typeof a?.added === 'number' ? a.added : now, bar: s(a?.bar, 30), notify: a?.notify === true };
   return out.name ? out : null;
 }
 /** the names an advocate goes by in the lists: the name and the other spellings (comma separated) */
@@ -190,12 +194,14 @@ export async function handle(req, env, url, json) {
   const day = url.searchParams.get('date') ?? '';
   const okDay = /^\d{4}-\d\d-\d\d$/.test(day);
   if (p.startsWith('/dir/')) return dirHandle(req, env, url, json);
-  if (p === '/watch/list' && req.method === 'GET') return json({ advocates: await getJSON(kv, 'list', []) });
+  // two lists (decisions.md 146): the Supreme Court's (read in its cause lists each evening) and the judge courts' own
+  const listKey = url.searchParams.get('court') === 'judge' ? 'jlist' : 'list';
+  if (p === '/watch/list' && req.method === 'GET') return json({ advocates: await getJSON(kv, listKey, []) });
   if (p === '/watch/list' && req.method === 'PUT') {
     const body = await req.json().catch(() => null);
     if (!Array.isArray(body?.advocates) || body.advocates.length > MAX_ADVOCATES) return json({ error: `advocates: a list of at most ${MAX_ADVOCATES}` }, 400);
     const list = body.advocates.map((a) => cleanAdvocate(a)).filter(Boolean);
-    await putJSON(kv, 'list', list);
+    await putJSON(kv, listKey, list);
     return json({ advocates: list });
   }
   if (p === '/watch/days' && req.method === 'GET') return json({ days: await getJSON(kv, 'days', []), next: targetDay(), mail: mailReady(env), sms: smsReady(env) });
