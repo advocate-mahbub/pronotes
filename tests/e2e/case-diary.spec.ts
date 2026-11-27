@@ -648,6 +648,11 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
   expect(csvOut.text).toContain('"Sunamganj"');
   expect((await down('dy-dir-export-xlsx')).name).toMatch(/\.xlsx$/);
   expect((await down('dy-dir-export-vcf')).text).toContain('BEGIN:VCARD');
+  // Google Contacts' own CSV (decisions.md 149)
+  const g = await down('dy-dir-export-gcsv');
+  expect(g.name).toMatch(/^Dhaka-Bar-Association-google-contacts-\d{4}-\d\d-\d\d\.csv$/);
+  expect(g.text.startsWith('First Name,Middle Name,Last Name,')).toBe(true);
+  expect(g.text).toContain('MD. ABUL KASHEM,,,,,,Adv,Active Member,মোঃ আবুল কাশেম,101,Dhaka Bar Association');
   await folder.getByTestId('dy-dir-edit').setInputFiles({ name: 'dhaka.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeffid,name,email\n101,MD. ABUL KASHEM,kashem@x.bd\n9001,NEW LAWYER,\n') });
   await expect(folder.getByTestId('dy-dir-edit-preview')).toContainText('১ জনের তথ্য বদলেছে, ১ জন নতুন');
   await folder.getByTestId('dy-dir-edit-ok').click();

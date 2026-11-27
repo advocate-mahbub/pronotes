@@ -7,9 +7,9 @@
  */
 import { EDITABLE, parseCsv, parseTable, phonesOf, type Edit, type Member } from './watch';
 
-export const FORMATS = ['csv', 'xlsx', 'json', 'jsonl', 'html', 'vcf'] as const;
+export const FORMATS = ['csv', 'xlsx', 'json', 'jsonl', 'html', 'vcf', 'gcsv'] as const;
 export type Format = (typeof FORMATS)[number];
-export const FORMAT_NAMES: Record<Format, string> = { csv: 'CSV', xlsx: 'Excel', json: 'JSON', jsonl: 'JSONL', html: 'HTML', vcf: 'vCard' };
+export const FORMAT_NAMES: Record<Format, string> = { csv: 'CSV', xlsx: 'Excel', json: 'JSON', jsonl: 'JSONL', html: 'HTML', vcf: 'vCard', gcsv: 'Google Contacts CSV' };
 /** the files that can be given back */
 export const READS = '.csv,.txt,.xlsx,.json,.jsonl,.html,.htm,text/csv,application/json';
 
@@ -58,6 +58,38 @@ function vcf(recs: Rec[]): string {
   ].join('\r\n')).join('\r\n') + '\r\n';
 }
 
+/**
+ * Google Contacts' own CSV (decisions.md 149): the columns of a file Google Contacts exports, so contacts.google.com
+ * → Import takes it and the phone's Contacts get the members through the Google account. Laid out as the owner's own
+ * contacts were: First Name the English name (else the Bangla one), Name Prefix "Adv", Name Suffix the status,
+ * File As the member ID, Organization the bar, Labels the bar's short name. Besides: the Bangla name as Nickname,
+ * every number (+880…), the e-mail, the home district as the address's city, the website, and ID, sanad and bar no.
+ * in Notes.
+ */
+export const GOOGLE_COLUMNS = ['First Name', 'Middle Name', 'Last Name', 'Phonetic First Name', 'Phonetic Middle Name', 'Phonetic Last Name', 'Name Prefix', 'Name Suffix', 'Nickname', 'File As', 'Organization Name', 'Organization Title', 'Organization Department', 'Birthday', 'Notes', 'Photo', 'Labels', 'E-mail 1 - Label', 'E-mail 1 - Value', 'E-mail 2 - Label', 'E-mail 2 - Value', 'Phone 1 - Label', 'Phone 1 - Value', 'Phone 2 - Label', 'Phone 2 - Value', 'Phone 3 - Label', 'Phone 3 - Value', 'Phone 4 - Label', 'Phone 4 - Value', 'Phone 5 - Label', 'Phone 5 - Value', 'Address 1 - Label', 'Address 1 - Formatted', 'Address 1 - Street', 'Address 1 - City', 'Address 1 - PO Box', 'Address 1 - Region', 'Address 1 - Postal Code', 'Address 1 - Country', 'Address 1 - Extended Address', 'Relation 1 - Label', 'Relation 1 - Value', 'Website 1 - Label', 'Website 1 - Value', 'Website 2 - Label', 'Website 2 - Value', 'Event 1 - Label', 'Event 1 - Value', 'Event 2 - Label', 'Event 2 - Value'];
+/** Google Contacts' limit for one import */
+export const GOOGLE_AT_ONCE = 3000;
+/** the file's ending: a Google Contacts file of more than 3,000 comes as a .zip of parts */
+export const endingOf = (fmt: Format, n: number) => (fmt === 'gcsv' ? (n > GOOGLE_AT_ONCE ? 'zip' : 'csv') : fmt);
+/** a Bangladesh number in the international form Google Contacts dials anywhere: 01711… → +8801711… */
+export const intl = (p: string) => { const d = p.replace(/[^\d+]/g, ''); return /^\+/.test(d) ? d : /^880\d{10}$/.test(d) ? '+' + d : /^01\d{9}$/.test(d) ? '+88' + d : d; };
+function googleRows(recs: Rec[]): string[][] {
+  return recs.filter((r) => r.name || r.name_bn).map((r) => {
+    const g: Record<string, string> = {};
+    const phones = [r.phone, r.phone2, r.phone3, r.phone4, ...r.phone5.split(',')].map((p) => p.trim()).filter(Boolean).slice(0, 5);
+    Object.assign(g, {
+      'First Name': r.name || r.name_bn, 'Name Prefix': 'Adv', 'Name Suffix': r.status, Nickname: r.name && r.name_bn ? r.name_bn : '', 'File As': r.id,
+      'Organization Name': r.bar_name, Notes: ['ID ' + r.id, r.sanad && 'Sanad ' + r.sanad, r.bar_no && 'Bar no. ' + r.bar_no, r.mark && 'Mark ' + r.mark].filter(Boolean).join(' · '),
+      Labels: `${r.bar.toUpperCase()} ::: * myContacts`,
+      ...(r.email ? { 'E-mail 1 - Label': '* Work', 'E-mail 1 - Value': r.email } : {}),
+      ...(r.district ? { 'Address 1 - Label': 'Home', 'Address 1 - Formatted': `${r.district}, Bangladesh`, 'Address 1 - City': r.district, 'Address 1 - Country': 'Bangladesh' } : {}),
+      ...(r.website ? { 'Website 1 - Label': 'Website', 'Website 1 - Value': r.website } : {}),
+    });
+    phones.forEach((p, i) => { g[`Phone ${i + 1} - Label`] = i === 0 ? 'Mobile' : 'Phone'; g[`Phone ${i + 1} - Value`] = intl(p); });
+    return GOOGLE_COLUMNS.map((c) => g[c] ?? '');
+  });
+}
+
 /** a page that opens in any browser and prints: the title, the date, the table */
 function html(recs: Rec[], title: string): string {
   const cols = COLUMNS.filter((c) => recs.some((r) => r[c]));
@@ -72,6 +104,16 @@ ${recs.map((r) => `<tr>${cols.map((c) => `<td>${esc(r[c])}</td>`).join('')}</tr>
 /** the file of the rows in a format */
 export async function fileOf(fmt: Format, recs: Rec[], title: string): Promise<Blob> {
   const table = [COLUMNS as unknown as string[], ...recs.map((r) => COLUMNS.map((c) => r[c]))];
+  if (fmt === 'gcsv') {
+    // Google Contacts takes at most 3,000 at a time: more come as a .zip of files of 3,000 each (decisions.md 149)
+    const rows = googleRows(recs);
+    const csv = (part: string[][]) => [GOOGLE_COLUMNS, ...part].map((r) => r.map((v) => (/[",\r\n]/.test(v) ? csvCell(v) : v)).join(',')).join('\r\n') + '\r\n';
+    if (rows.length <= GOOGLE_AT_ONCE) return new Blob([csv(rows)], { type: 'text/csv;charset=utf-8' });
+    const { default: JSZip } = await import('jszip');
+    const z = new JSZip();
+    for (let i = 0; i * GOOGLE_AT_ONCE < rows.length; i++) z.file(`google-contacts-part-${i + 1}.csv`, csv(rows.slice(i * GOOGLE_AT_ONCE, (i + 1) * GOOGLE_AT_ONCE)));
+    return z.generateAsync({ type: 'blob', mimeType: 'application/zip' });
+  }
   if (fmt === 'csv') return new Blob(['﻿' + table.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
   if (fmt === 'xlsx') return xlsx(table, title.replace(/[\\/?*[\]:]/g, ' '));
   if (fmt === 'json') return new Blob([JSON.stringify(recs, null, 1)], { type: 'application/json' });
@@ -80,7 +122,7 @@ export async function fileOf(fmt: Format, recs: Rec[], title: string): Promise<B
   return new Blob([vcf(recs)], { type: 'text/vcard;charset=utf-8' });
 }
 /** a file name from a title in English: letters, digits and dashes only (some browsers drop a Bangla file name) */
-export const fileName = (title: string, fmt: Format) => `${title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'directory'}-${new Date().toISOString().slice(0, 10)}.${fmt}`;
+export const fileName = (title: string, fmt: Format, n = 0) => `${title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'directory'}-${fmt === 'gcsv' ? 'google-contacts-' : ''}${new Date().toISOString().slice(0, 10)}.${endingOf(fmt, n)}`;
 
 // ── files back ──────────────────────────────────────────────────────────────────────────────────────────────
 /** a list of objects (JSON or JSONL) as a table: the keys of all, in the order first seen */

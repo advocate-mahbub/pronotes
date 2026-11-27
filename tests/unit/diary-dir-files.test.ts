@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { diffEdits, fileOf, joinNums, readRows, records, xlsxTable } from '../../apps-site/diary/dir-files';
+import { diffEdits, fileName, fileOf, joinNums, readRows, records, xlsxTable } from '../../apps-site/diary/dir-files';
 import type { Member } from '../../apps-site/diary/watch';
 
 // decisions.md 147: the directory as files, and files back. Made-up members only.
@@ -57,5 +57,33 @@ describe('files back: the changes only', () => {
     expect(d.edits['1']).toEqual({ email: 'new@x.bd', phone: '01711000001, 01999000001' });
     expect(d.edits['9']).toEqual({ en: 'NEW ONE', phone: '01700000009' });
     expect(joinNums('1711000001', '01711000001')).toBe('01711000001');
+  });
+});
+
+// decisions.md 149: Google Contacts' own CSV, laid out as the owner's contacts were (made-up members)
+describe('Google Contacts CSV', () => {
+  it('Google’s columns; name, Adv, status, ID as File As, bar, label; every number +880; e-mail, district, notes', async () => {
+    const t = (await (await fileOf('gcsv', recs(), 'Dhaka')).text()).split('\r\n');
+    expect(t[0]).toBe('First Name,Middle Name,Last Name,Phonetic First Name,Phonetic Middle Name,Phonetic Last Name,Name Prefix,Name Suffix,Nickname,File As,Organization Name,Organization Title,Organization Department,Birthday,Notes,Photo,Labels,E-mail 1 - Label,E-mail 1 - Value,E-mail 2 - Label,E-mail 2 - Value,Phone 1 - Label,Phone 1 - Value,Phone 2 - Label,Phone 2 - Value,Phone 3 - Label,Phone 3 - Value,Phone 4 - Label,Phone 4 - Value,Phone 5 - Label,Phone 5 - Value,Address 1 - Label,Address 1 - Formatted,Address 1 - Street,Address 1 - City,Address 1 - PO Box,Address 1 - Region,Address 1 - Postal Code,Address 1 - Country,Address 1 - Extended Address,Relation 1 - Label,Relation 1 - Value,Website 1 - Label,Website 1 - Value,Website 2 - Label,Website 2 - Value,Event 1 - Label,Event 1 - Value,Event 2 - Label,Event 2 - Value');
+    const cells = (l: string) => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map((m) => m[1].replace(/^"|"$/g, '').replace(/""/g, '"')).slice(0, 50);
+    const head = cells(t[0]);
+    const row = Object.fromEntries(head.map((h, i) => [h, cells(t[1])[i]]));
+    expect(row).toMatchObject({ 'First Name': 'MEMBER 1', 'Name Prefix': 'Adv', 'Name Suffix': 'সক্রিয়', Nickname: 'সদস্য 1', 'File As': '1', 'Organization Name': 'ঢাকা আইনজীবী সমিতি',
+      Labels: 'DBA ::: * myContacts', 'E-mail 1 - Value': 'a@x.bd', 'Phone 1 - Label': 'Mobile', 'Phone 1 - Value': '+8801711000001', 'Phone 2 - Value': '+8801811000001', 'Address 1 - City': 'Sunamganj', 'Address 1 - Country': 'Bangladesh', Notes: 'ID 1' });
+    expect(t[0].charCodeAt(0)).not.toBe(0xfeff);
+  });
+});
+describe('Google Contacts: more than 3,000', () => {
+  it('a .zip of files of 3,000 each, every file with Google’s header', async () => {
+    const { default: JSZip } = await import('jszip');
+    const many = records(Array.from({ length: 6500 }, (_, i) => m(String(i + 1))), () => 'X', () => 'Active');
+    const z = await JSZip.loadAsync(await (await fileOf('gcsv', many, 'Big')).arrayBuffer());
+    const names = Object.keys(z.files).sort();
+    expect(names).toEqual(['google-contacts-part-1.csv', 'google-contacts-part-2.csv', 'google-contacts-part-3.csv']);
+    const last = (await z.file('google-contacts-part-3.csv')!.async('string')).trim().split('\r\n');
+    expect(last[0].startsWith('First Name,')).toBe(true);
+    expect(last).toHaveLength(501);
+    expect(fileName('Supreme Court Bar Association', 'gcsv', 6500)).toMatch(/google-contacts-\d{4}-\d\d-\d\d\.zip$/);
+    expect(fileName('Supreme Court Bar Association', 'gcsv', 20)).toMatch(/\.csv$/);
   });
 });
