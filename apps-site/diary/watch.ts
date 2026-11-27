@@ -37,8 +37,9 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return j as T;
 }
 export const api = {
-  list: () => call<{ advocates: Advocate[] }>('/watch/list').then((j) => j.advocates),
-  save: (advocates: Partial<Advocate>[]) => call<{ advocates: Advocate[] }>('/watch/list', { method: 'PUT', body: JSON.stringify({ advocates }) }).then((j) => j.advocates),
+  /** the Supreme Court's list, or the judge courts' own (decisions.md 146) */
+  list: (court: 'supreme' | 'judge' = 'supreme') => call<{ advocates: Advocate[] }>('/watch/list' + (court === 'judge' ? '?court=judge' : '')).then((j) => j.advocates),
+  save: (advocates: Partial<Advocate>[], court: 'supreme' | 'judge' = 'supreme') => call<{ advocates: Advocate[] }>('/watch/list' + (court === 'judge' ? '?court=judge' : ''), { method: 'PUT', body: JSON.stringify({ advocates }) }).then((j) => j.advocates),
   days: () => call<{ days: string[]; next: string; mail?: boolean; sms?: boolean }>('/watch/days'),
   mail: (d: string, id: string) => call<{ sent: string }>(`/watch/mail?date=${d}&id=${encodeURIComponent(id)}`, { method: 'POST' }).then((j) => j.sent),
   day: (d: string) => call<DayRec>('/watch/day?date=' + d),

@@ -64,6 +64,11 @@ describe('watch list', () => {
     expect((await call('/watch/list', 'secret-key')).b).toEqual({ advocates: [] });
     const put = await call('/watch/list', 'secret-key', { method: 'PUT', body: JSON.stringify({ advocates: [{ name: 'Abul Kashem', email: 'a@b.c' }, { name: '' }] }) });
     expect(put.b.advocates).toHaveLength(1);
+    // decisions.md 146: the judge courts' own list, kept apart; the evening's check reads the Supreme Court's only
+    await call('/watch/list?court=judge', 'secret-key', { method: 'PUT', body: JSON.stringify({ advocates: [{ name: 'Nasrin Akter' }] }) });
+    expect((await call('/watch/list?court=judge', 'secret-key')).b.advocates.map((a: { name: string }) => a.name)).toEqual(['Nasrin Akter']);
+    expect((await call('/watch/list', 'secret-key')).b.advocates.map((a: { name: string }) => a.name)).toEqual(['Abul Kashem']);
+    expect(JSON.parse(env.WATCH.m.get('jlist')!)).toHaveLength(1);
     expect((await handle(new Request('https://w.test/watch/list'), { WATCH: kv() }, new URL('https://w.test/watch/list'), json)).status).toBe(503);
   });
   it('the push header is a signed VAPID token for the push service', async () => {

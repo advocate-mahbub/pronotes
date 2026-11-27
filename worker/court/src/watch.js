@@ -194,12 +194,14 @@ export async function handle(req, env, url, json) {
   const day = url.searchParams.get('date') ?? '';
   const okDay = /^\d{4}-\d\d-\d\d$/.test(day);
   if (p.startsWith('/dir/')) return dirHandle(req, env, url, json);
-  if (p === '/watch/list' && req.method === 'GET') return json({ advocates: await getJSON(kv, 'list', []) });
+  // two lists (decisions.md 146): the Supreme Court's (read in its cause lists each evening) and the judge courts' own
+  const listKey = url.searchParams.get('court') === 'judge' ? 'jlist' : 'list';
+  if (p === '/watch/list' && req.method === 'GET') return json({ advocates: await getJSON(kv, listKey, []) });
   if (p === '/watch/list' && req.method === 'PUT') {
     const body = await req.json().catch(() => null);
     if (!Array.isArray(body?.advocates) || body.advocates.length > MAX_ADVOCATES) return json({ error: `advocates: a list of at most ${MAX_ADVOCATES}` }, 400);
     const list = body.advocates.map((a) => cleanAdvocate(a)).filter(Boolean);
-    await putJSON(kv, 'list', list);
+    await putJSON(kv, listKey, list);
     return json({ advocates: list });
   }
   if (p === '/watch/days' && req.method === 'GET') return json({ days: await getJSON(kv, 'days', []), next: targetDay(), mail: mailReady(env), sms: smsReady(env) });
