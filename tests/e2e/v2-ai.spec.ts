@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const TEXT = 'বাদী মোঃ আব্দুল করিম, সাং: চরকান্দি, দাগ নং ১২৩৪।';
@@ -70,7 +71,7 @@ test('Gemini: needs a key, asks every time, sends masked text only', async ({ pa
   await expect(page.getByTestId('ai-key-set')).toContainText('1234');
   await page.getByTestId('ai-key-test').click();
   await expect(page.getByTestId('ai-key-status')).toContainText('১');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
 
   await page.getByTestId('ai-gemini').click();
   await expect(page.getByTestId('ai-confirm')).toBeVisible();

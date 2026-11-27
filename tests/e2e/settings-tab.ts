@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { toggleSettings } from './file-tab';
 
 export type SettingsTab = 'type' | 'voice' | 'font' | 'words' | 'app';
 
@@ -15,7 +16,7 @@ const TAB_OF: [RegExp, SettingsTab][] = [
 export async function section(page: Page, name: string): Promise<void> {
   const tab = (['type', 'voice', 'font', 'words', 'app'] as string[]).includes(name) ? (name as SettingsTab) : TAB_OF.find(([re]) => re.test(name))?.[1];
   if (!tab) throw new Error('no Settings tab for ' + name);
-  if (!(await page.getByTestId('settings-panel').isVisible())) await page.getByTestId('settings').click();
+  if (!(await page.getByTestId('settings-panel').isVisible())) await toggleSettings(page);
   await page.getByTestId('stab-' + tab).click();
   // the backup group can be folded (decisions.md 78): open it for the tests that use it
   if (tab === 'app') {

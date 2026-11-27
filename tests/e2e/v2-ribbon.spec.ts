@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { newDocument, toggleSettings } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const typeKeys = async (p: Page, keys: string[]) => { for (const k of keys) await p.keyboard.press(k); };
@@ -143,8 +144,7 @@ test('find and replace (Ctrl+F / Ctrl+H); the boxes type Bangla through Bornona'
 
 test('note documents: lists, checklist, headings; kind can be changed', async ({ page }) => {
   await start(page);
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-note').click();
+  await newDocument(page, 'note');
   await expect(page.locator('.page.note')).toBeVisible();
   await expect(page.getByTestId('sidebar').getByTestId('doc-row').first()).toHaveAttribute('data-kind', 'note');
   await expect(page.getByTestId('send-whatsapp')).toBeVisible(); // a note opens on Mailings (decisions.md 151)
@@ -239,7 +239,7 @@ test('app language English ⇄ Bangla; document text and typing are not affected
   await expect(page.getByTestId('settings-panel')).toContainText('Menu language');
   await expect(page.getByTestId('save-status')).toHaveText(/Saved on this device|Saving…/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await editor(page).click();
   await expect(editor(page).locator('p').first()).toHaveText('ক');
   // caret after the text, wherever the click landed

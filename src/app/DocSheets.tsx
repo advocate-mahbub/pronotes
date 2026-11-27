@@ -7,26 +7,33 @@ import { formatDateTime, useT } from '../i18n';
 import { Sheet } from './ui';
 import { isEnvelope } from './Sidebar';
 
-export function InfoSheet({ doc, folders, kindLabel, onClose }: { doc: Doc; folders: Folder[]; kindLabel: Record<DocKind, string>; onClose: () => void }) {
+/** A document's facts: kind, folder, dates, counts (the ⋯ menu's তথ্য and File → ইনফো, decisions.md 152). */
+export function InfoTable({ doc, folders, kindLabel, text }: { doc: Doc; folders: Folder[]; kindLabel: Record<DocKind, string>; text?: string }) {
   const { t, lang } = useT();
   const [versions, setVersions] = useState<number | null>(null);
   useEffect(() => { listVersions(doc.id).then((v) => setVersions(v.length)).catch(() => setVersions(0)); }, [doc.id]);
-  const c = countText(doc.text || '');
+  const c = countText(text ?? doc.text ?? '');
   const folder = folders.find((f) => f.id === doc.folderId);
   const row = (k: string, v: React.ReactNode, id?: string) => <tr><th>{t(k)}</th><td data-testid={id}>{v}</td></tr>;
   return (
+    <table className="wc"><tbody>
+      {row('ধরন', isEnvelope(doc) ? t('খাম') : t(kindLabel[kindOf(doc)]))}
+      {row('ফোল্ডার', folder ? '📁 ' + folder.name : t('কোনো ফোল্ডারে না'))}
+      {row('তৈরি', formatDateTime(doc.createdAt, lang), 'info-created')}
+      {row('শেষ বদল', formatDateTime(doc.updatedAt, lang))}
+      {row('শব্দ', t('{n}', { n: c.words }), 'info-words')}
+      {row('অক্ষর (স্পেসসহ)', t('{n}', { n: c.chars }))}
+      {row('অনুচ্ছেদ', t('{n}', { n: c.paragraphs }))}
+      {row('আগের ভার্সন', versions === null ? '…' : t('{n}', { n: versions }))}
+      {row('উপরে আটকানো', doc.pinned ? t('হ্যাঁ') : t('না'))}
+    </tbody></table>
+  );
+}
+
+export function InfoSheet({ doc, folders, kindLabel, onClose }: { doc: Doc; folders: Folder[]; kindLabel: Record<DocKind, string>; onClose: () => void }) {
+  return (
     <Sheet title={doc.title} onClose={onClose} testid="info-sheet">
-      <table className="wc"><tbody>
-        {row('ধরন', isEnvelope(doc) ? t('খাম') : t(kindLabel[kindOf(doc)]))}
-        {row('ফোল্ডার', folder ? '📁 ' + folder.name : t('কোনো ফোল্ডারে না'))}
-        {row('তৈরি', formatDateTime(doc.createdAt, lang), 'info-created')}
-        {row('শেষ বদল', formatDateTime(doc.updatedAt, lang))}
-        {row('শব্দ', t('{n}', { n: c.words }), 'info-words')}
-        {row('অক্ষর (স্পেসসহ)', t('{n}', { n: c.chars }))}
-        {row('অনুচ্ছেদ', t('{n}', { n: c.paragraphs }))}
-        {row('আগের ভার্সন', versions === null ? '…' : t('{n}', { n: versions }))}
-        {row('উপরে আটকানো', doc.pinned ? t('হ্যাঁ') : t('না'))}
-      </tbody></table>
+      <InfoTable doc={doc} folders={folders} kindLabel={kindLabel} />
     </Sheet>
   );
 }

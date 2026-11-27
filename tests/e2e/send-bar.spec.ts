@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { newDocument } from './file-tab';
 
 // decisions.md 150, 151: the send buttons in the ribbon's Mailings tab; a note opens on it
 test('a note: write, then each button opens its app with the text; a number goes to WhatsApp and SMS', async ({ page, context }) => {
@@ -11,9 +12,7 @@ test('a note: write, then each button opens its app with the text; a number goes
     HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) { if (/^https?:/.test(this.href)) return click.call(this); document.body.dataset.opened = this.href; };
   });
   await page.goto('./');
-  if (!(await page.getByTestId('new-doc').isVisible())) await page.getByTestId('side-toggle').first().click();
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-note').click();
+  await newDocument(page, 'note');
   // the list closed, so it does not lie over the row
   const close = page.getByTestId('sidebar').getByRole('button', { name: 'তালিকা বন্ধ' });
   if (await close.isVisible()) await close.click();
@@ -50,9 +49,7 @@ test('a note: write, then each button opens its app with the text; a number goes
 
 test('a legal draft: the send buttons are in Mailings, not in front', async ({ page }) => {
   await page.goto('./');
-  if (!(await page.getByTestId('new-doc').isVisible())) await page.getByTestId('side-toggle').first().click();
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-legal').click();
+  await newDocument(page, 'legal');
   await expect(page.getByTestId('editor')).toBeVisible();
   await expect(page.getByTestId('send-bar')).toHaveCount(0);
   await page.getByTestId('tab-mailings').click();

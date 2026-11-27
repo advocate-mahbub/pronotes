@@ -124,3 +124,5 @@ Track Changes, Compare, Comments, Citation/Bibliography/Index, Shape, Equation, 
 - প্রমাণ: `tests/e2e/ribbon-groups.spec.ts` (iPad landscape ও portrait-এ পরিকল্পনার সব `data-testid` পাওয়া যায়)।
 
 যাচাই বাকি: আসল iPad Safari (WebKit এই পরিবেশে চালানো যায়নি); Safari `prefers-reduced-transparency` মানে কি না।
+
+- ধাপ ১খ হয়েছে: ফাইল ট্যাব (decisions.md 152)।

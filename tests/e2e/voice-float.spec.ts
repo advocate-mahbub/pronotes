@@ -1,5 +1,6 @@
 import { test, expect, devices, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // decisions.md 86: Live follows Settings → voice (language, spoken punctuation, Bangla digits); the floating
 // recorder's pill and red button sit on one line; "ভাসমান রেকর্ডার" moves the controls out of the strip.
@@ -32,7 +33,7 @@ test('Live: spoken punctuation, one mark where Live adds its own, Bangla digits'
   await fakeLive(page, ['দাগ নম্বর 500 ', 'আমি বলছি দাঁড়ি। ', 'আবার কমা লিখি দাঁড়ি']);
   await page.goto('./');
   await keyIn(page);
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('editor').click();
   await page.getByTestId('live-mic').click();
   await expect(page.getByTestId('editor')).toContainText('দাগ নম্বর ৫০০ আমি বলছি। আবার, লিখি।');
@@ -46,7 +47,7 @@ test('Live listens in the language chosen in Settings, whatever the keyboard is 
   await page.goto('./');
   await keyIn(page);
   await page.getByTestId('vlang').selectOption('en-US');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('editor').click();
   await page.getByTestId('live-mic').click();
   await expect(page.getByTestId('editor')).toContainText('hello there');
@@ -59,7 +60,7 @@ test('the floating controls and the red button share one line, and leave the tex
   await fakeLive(page, ['বাদী ']);
   await page.goto('./');
   await keyIn(page);
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('editor').click();
   await page.getByTestId('live-mic').click();
   const float = page.getByTestId('voice-float');
@@ -86,7 +87,7 @@ test.describe('phone', () => {
     await page.goto('./');
     await keyIn(page);
     await page.getByTestId('vfloat').check();
-    await page.getByTestId('settings').click();
+    await toggleSettings(page);
     await page.getByTestId('editor').click();
     if (!(await page.getByTestId('osk').isVisible())) await page.getByTestId('kb-toggle').tap();
     const strip = page.getByTestId('kb-strip');

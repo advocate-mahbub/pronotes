@@ -39,6 +39,7 @@ import { CraftWorkspace, type CraftHandoff, type CraftView } from '../craft/Craf
 import { craftApp } from '../craft/bridge';
 import { load, save, allPrefs, restorePrefs } from './prefs';
 import { DB_BLOCKED_EVENT } from '../storage';
+import type { FileActions } from './FileTab';
 import { applyPalette, loadPalette, applyKbLook, loadKbLook, applyKbHeight, loadKbHeight } from './look';
 import { I18nContext, setUiLangGlobal, translate, tr, type UiLang } from '../i18n';
 import { LOCAL_UNI, WEB_FONTS, ENGLISH_FONTS, isFontAvailable, applyAppFonts, fontFileUrl, DEFAULT_APP_BN, DEFAULT_APP_EN, type AppFonts } from '../fonts';
@@ -1122,6 +1123,33 @@ export function App() {
       <option value="bornona" hidden aria-hidden="true">Bornona</option>
     </select>
   );
+  // File tab (decisions.md 152): whole-document actions for the open draft, in one place
+  const textDoc = Boolean(current && kindOf(current) !== 'chart');
+  const fileActions: FileActions | undefined = current ? {
+    docs, folders, kindIcon: KIND_ICON, kindLabel: KIND_LABEL,
+    onOpen: (id) => void open(id),
+    onNew: (k) => void newDoc(k),
+    onOpenText: async (name, text) => {
+      const lines = text.replace(/\r\n?/g, '\n').split('\n');
+      const content = { type: 'doc', content: lines.map((l) => (l ? { type: 'paragraph', content: [{ type: 'text', text: l }] } : { type: 'paragraph' })) };
+      const d = await createDoc(name.replace(/\.(txt|md)$/i, '') || tr('নতুন ড্রাফট'), content as Doc['content'], text, Date.now(), 'legal');
+      await refresh(); await open(d.id); say('ফাইলটা নতুন ড্রাফট হয়ে খুলল');
+    },
+    onShowList: () => setSideOpen(true),
+    onSaveNow: async () => { await flushAll(); say('এই ডিভাইসে সেভ হয়েছে'); },
+    onDriveBackup: driveEnabled() && driveConnected ? () => void driveBackup() : undefined,
+    onSaveAs: async (name) => {
+      await flushAll();
+      const d = await duplicateDoc(current.id);
+      if (!d) return;
+      await renameDoc(d.id, name);
+      await refresh(); await open(d.id); say('নতুন নামে কপি রাখা হলো');
+    },
+    onVersions: async () => { await flushAll(); setDocSheet({ type: 'versions', id: current.id }); },
+    onTrash: () => void toTrash(current.id),
+    onClose: async () => { await flushAll(); setCurrent(null); save('current', null); setSideOpen(true); },
+    onOptions: () => setSettingsOpen(true),
+  } : undefined;
   const sidebar = (
     <Sidebar top={
       <>
@@ -1133,7 +1161,7 @@ export function App() {
         </div>
         {/* the layout is chosen in Settings → কিবোর্ড now, and 🌐 held switches the language (decisions.md 97) */}
       </>
-    } docs={docs} trash={trash} folders={folders} currentId={current?.id ?? null} view={view} setView={setView} kindIcon={KIND_ICON} kindLabel={KIND_LABEL}
+    } canNew={!textDoc || !wide} docs={docs} trash={trash} folders={folders} currentId={current?.id ?? null} view={view} setView={setView} kindIcon={KIND_ICON} kindLabel={KIND_LABEL}
       prefs={listPrefs} setPrefs={setListPrefs} getConfig={getSideConfig} onToggleLanguage={toggleBangla}
       onOpen={open} onNew={newDoc}
       onRename={renameAny} onCopyText={copyText} onPin={pinDoc} onMove={moveDocs} onChangeKind={kindOfAny}
@@ -1180,8 +1208,9 @@ export function App() {
         <button type="button" className={'tb' + (craftOpen ? ' on' : '')} title={t('অ্যাপস: Word, PDF, Sheet, Slides')} aria-label={t('অ্যাপস: Word, PDF, Sheet, Slides')} data-testid="craft-toggle" onClick={() => { if (!craftOpen) rememberCaret(); setLawDictionaryOpen(false); setCraftOpen((v) => !v); }}>▦</button>
         <button type="button" className="tb theme" data-testid="theme" data-theme-mode={theme} title={t(themeLabel[theme])} aria-label={t(themeLabel[theme])}
           onClick={() => setTheme(themeNext[theme])}>{THEME_ICON[theme]}</button>
-        <button type="button" className={'tb' + (settingsOpen ? ' on' : '')} title={t('সেটিংস')} aria-label={t('সেটিংস')} data-testid="settings"
-          onClick={() => setSettingsOpen((v) => !v)}>⚙</button>
+        {/* with a draft open, Settings is File → অপশনস (decisions.md 152) */}
+        {(!textDoc || craftOpen || lawDictionaryOpen || settingsOpen) && <button type="button" className={'tb' + (settingsOpen ? ' on' : '')} title={t('সেটিংস')} aria-label={t('সেটিংস')} data-testid="settings"
+          onClick={() => setSettingsOpen((v) => !v)}>⚙</button>}
         <button type="button" className="tb top-fold" title={t('উপরের বার গুটিয়ে রাখুন')} aria-label={t('উপরের বার গুটিয়ে রাখুন')} data-testid="top-collapse"
           onPointerDown={(e) => e.preventDefault()} onClick={() => setTopMin(true)}>⌃</button>
       </header>
@@ -1197,6 +1226,12 @@ export function App() {
       <div className="body">
         {!lawDictionaryOpen && !craftOpen && showSide && (wide ? sidebar : <div className="drawer" onClick={(e) => e.target === e.currentTarget && setSideOpen(false)}>{sidebar}</div>)}
         <div className="work">
+          {!current && !craftOpen && !lawDictionaryOpen && (
+            <div className="no-doc" data-testid="no-doc">
+              <p>{t('কোনো ডকুমেন্ট খোলা নেই। তালিকা থেকে একটা খুলুন, বা “+ নতুন” চাপুন।')}</p>
+              {!showSide && <button type="button" className="btn" onClick={() => setSideOpen(true)}>☰ {t('ডকুমেন্টের তালিকা')}</button>}
+            </div>
+          )}
           {craftMounted && <CraftWorkspace visible={craftOpen} initialApp={craftStart} handoff={craftHandoff} onShowDrafts={() => setCraftOpen(false)} onViewChange={setCraftView} say={say} typing={appTyping}
             onOpenDictionary={() => { openDictionary(); setCraftOpen(false); }} />}
           {craftOpen ? null : lawDictionaryOpen ? <LawDictionary onClose={() => setLawDictionaryOpen(false)} gemini={{ key: geminiKey, model: geminiModel }}
@@ -1208,7 +1243,7 @@ export function App() {
             <Workspace key={current.id + ':' + reloadKey} doc={current} map={map} phonetic={layoutId === 'pronotes-phonetic'} hasantaRules={layoutId === PRONOTES_LAYOUT_ID} rules={layout.kmx} bangla={bangla} vowelForming={vf} oldReph={oldReph}
               kbVisible={kbVisible} coarse={coarse} phone={phone} voiceEngine={voiceEngine === 'auto' ? (geminiKey ? 'ai' : 'device') : voiceEngine} voiceModes={voiceModes} bank={bank.current} bankVersion={bankVersion} onBankChanged={onBankChanged}
               onToggleLanguage={() => setBangla((b) => !b)} onSave={onSave}
-              onRename={renameAny}
+              onRename={renameAny} file={fileActions}
               onSaveState={setSaveState} format={format} say={say} fonts={fontChoices} fontLists={fontLists}
               page={normalizePage(current.page, pageDefault)} onPage={changePage}
               onMakeDefaultPage={(pg) => { setPageDefault(pg); say('নতুন লিগ্যাল ড্রাফট এখন থেকে এই পাতায় খুলবে'); }}

@@ -1,6 +1,7 @@
 import { test, expect, devices, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { section } from './settings-tab';
+import { newDocument, toggleSettings } from './file-tab';
 
 // decisions.md 97: 🌐 held = the iPhone's menu (English / বাংলা, left · full · right · floating); a floating phone
 // keyboard that sizes; new signs on ১২৩; anna-ganda in the split gap; a selection that shows; small ↶ ↷
@@ -23,8 +24,7 @@ test.describe('iPhone', () => {
   const open = async (page: Page) => {
     await page.goto('./');
     await page.getByTestId('side-toggle').tap();
-    await page.getByTestId('new-doc').tap();
-    await page.getByTestId('new-note').tap();
+    await newDocument(page, 'note');
     await page.getByTestId('kb-toggle').tap();
     await expect(page.getByTestId('osk')).toBeVisible();
   };
@@ -143,7 +143,7 @@ test.describe('Settings, iPad', () => {
   test('no layout box above the page; Settings → কিবোর্ড has it, in folded groups', async ({ page }) => {
     await page.goto('./');
     await expect(page.locator('header [data-testid="layout"]')).toHaveCount(0);
-    await page.getByTestId('settings').click();
+    await toggleSettings(page);
     await page.getByTestId('stab-type').click();
     for (const id of ['kb-layouts', 'kb-osk', 'kb-shortcuts', 'kb-typing']) await expect(page.getByTestId(id + '-fold')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByTestId('layout')).toHaveCount(0);
@@ -160,7 +160,7 @@ test.describe('Settings, iPhone', () => {
   test.use({ viewport: iphone.viewport, userAgent: iphone.userAgent, isMobile: true, hasTouch: true });
   test('a phone has no Bangla/English and Unicode/ANSI switch keys', async ({ page }) => {
     await page.goto('./');
-    await page.getByTestId('settings').tap();
+    await toggleSettings(page);
     await page.getByTestId('stab-type').tap();
     await page.getByTestId('kb-shortcuts-fold').tap();
     await expect(page.getByTestId('toggle-key')).toHaveCount(0);
@@ -176,8 +176,7 @@ test.describe('iPhone, small things', () => {
   const open = async (page: Page) => {
     await page.goto('./');
     await page.getByTestId('side-toggle').tap();
-    await page.getByTestId('new-doc').tap();
-    await page.getByTestId('new-note').tap();
+    await newDocument(page, 'note');
     await page.getByTestId('kb-toggle').tap();
     await expect(page.getByTestId('osk')).toBeVisible();
   };

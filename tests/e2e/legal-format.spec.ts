@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import JSZip from 'jszip';
 import { section } from './settings-tab';
+import { openFile, toggleSettings } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const typeKeys = async (p: Page, keys: string[]) => { for (const k of keys) await p.keyboard.press(k); };
@@ -45,7 +46,7 @@ test('paragraph styles, Bangla numbering, schedule table, .docx export', async (
     const orig = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function () { (window as unknown as { __dl: string }).__dl = this.download; return orig.call(this); };
   });
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share').click().then(() => page.getByTestId('save-docx').click())]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), openFile(page, 'export').then(() => page.getByTestId('save-docx').click())]);
   expect(await page.evaluate(() => (window as unknown as { __dl: string }).__dl)).toBe('পরীক্ষা আরজি.docx');
   const zip = await JSZip.loadAsync(fs.readFileSync(await dl.path()));
   const doc = await zip.file('word/document.xml')!.async('string');
@@ -61,9 +62,9 @@ test('format settings change the page and the Word file', async ({ page }) => {
   await section(page, 'font');
   await page.getByTestId('fmt-size').fill('16');
   await page.getByTestId('fmt-line').selectOption('2');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await expect(editor(page)).toHaveCSS('font-size', '21.3333px');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share').click().then(() => page.getByTestId('save-docx').click())]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), openFile(page, 'export').then(() => page.getByTestId('save-docx').click())]);
   const styles = await (await JSZip.loadAsync(fs.readFileSync(await dl.path()))).file('word/styles.xml')!.async('string');
   expect(styles).toContain('<w:sz w:val="32"/>');
   expect(styles).toContain('w:line="480"');

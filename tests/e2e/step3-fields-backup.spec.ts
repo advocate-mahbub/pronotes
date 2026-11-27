@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // decisions.md 78: number boxes that can be written freely (and in Bangla digits), the backup group that
 // folds to one line, and a restore that updates the same draft instead of making a copy.
@@ -28,7 +29,7 @@ test('the title size box: the last digit can be deleted; Bangla digits work; −
 
 test('the backup group folds to one line with the last backup; it remembers being open', async ({ page }) => {
   await page.goto('./');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('stab-app').click();
   const fold = page.getByTestId('backup-fold');
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
@@ -37,7 +38,7 @@ test('the backup group folds to one line with the last backup; it remembers bein
   await fold.click();
   await expect(page.getByTestId('backup')).toBeVisible();
   await page.reload();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('stab-app').click();
   await expect(page.getByTestId('backup')).toBeVisible();
 });
@@ -60,7 +61,7 @@ test('restoring a backup updates the same draft — no "(ব্যাকআপ �
   fs.writeFileSync(newer, JSON.stringify(json));
   await page.getByTestId('restore-file').setInputFiles(newer);
   await expect(page.getByTestId('toast')).toContainText(/হালনাগাদ ১টা|1 updated/);
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await expect(page.getByTestId('editor')).toHaveText('অন্য ডিভাইসের লেখা'); // the open draft shows it
   await expect(page.getByTestId('sidebar').getByTestId('doc-row')).toHaveCount(1);
 });

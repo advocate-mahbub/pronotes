@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import JSZip from 'jszip';
 import { toBijoy } from '../../src/bijoy';
 import { section } from './settings-tab';
+import { openFile, toggleSettings } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const typeKeys = async (p: Page, keys: string[]) => { for (const k of keys) await p.keyboard.press(k); };
@@ -73,7 +74,7 @@ test('ANSI typing setting and switch key live in Settings', async ({ page }) => 
   await section(page, 'type');
   await page.getByTestId('ansi-key').selectOption('ctrl+period');
   await page.getByTestId('ansi-typing').check();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await expect(page.getByTestId('ansi-typing-badge')).toBeVisible();
   await page.getByTestId('ansi-typing-badge').click();
   await expect(page.getByTestId('ansi-typing-badge')).toHaveCount(0);
@@ -149,7 +150,7 @@ test('envelope: খাম #10 from the পাতা tab, landscape, text directi
   const css = await page.evaluate(() => document.getElementById('pn-page-style')!.textContent);
   expect(css).toContain('rotate(90deg)');
   expect(css).toMatch(/@page \{ size: 4\.125in 9\.500in; margin: 0; \}/);
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   await page.getByTestId('save-docx').click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __files: unknown[] }).__files.length)).toBeGreaterThan(0);
   const bytes = await page.evaluate(async () => {

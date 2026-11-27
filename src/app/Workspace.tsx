@@ -23,7 +23,8 @@ import { useT } from '../i18n';
 import { Ribbon } from './Ribbon';
 import { FindBar, FontPanel, PageSetupSheet, ParagraphPanel, WordCount } from './Panels';
 import { craftApp } from '../craft/bridge';
-import { ShareMenu, type ExportFormat, type OutputMode } from './ShareMenu';
+import type { ExportFormat, OutputMode } from './ShareMenu';
+import { FileTab, type FileActions } from './FileTab';
 import { SendBar } from './SendBar';
 import { deliver, MIME } from '../export/deliver';
 import { tr } from '../i18n';
@@ -69,6 +70,8 @@ interface Props {
   onToggleLanguage: () => void;
   onSave: (id: string, json: object, text: string) => Promise<void>;
   onRename: (id: string, title: string) => void;
+  /** The File tab's whole-document actions (decisions.md 152). */
+  file?: FileActions;
   onSaveState: (s: SaveState) => void;
   toolbarExtra: React.ReactNode;
   /** Opens the law dictionary (button in the Tools tab). */
@@ -739,17 +742,23 @@ export function Workspace(p: Props) {
       p.say('WordCraft-এর জন্য ফাইল বানানো গেল না');
     }
   };
-  const share = <ShareMenu output={p.output} setOutput={p.setOutput} onExport={exportAs} onPrint={print} onOpenWordCraft={p.onOpenWordCraft && craftApp('wordcraft') ? () => void openInWordCraft() : undefined} />;
+  const [fileOpen, setFileOpen] = useState(false);
+  const backstage = fileOpen && p.file && editor ? (
+    <FileTab file={p.file} doc={p.doc} title={title} text={editor.getText()} output={p.output} setOutput={p.setOutput} onExport={exportAs} onPrint={print}
+      onOpenWordCraft={p.onOpenWordCraft && craftApp('wordcraft') ? () => void openInWordCraft() : undefined}
+      onBack={() => { setFileOpen(false); editor.commands.focus(); }} />
+  ) : null;
 
   return (
     <>
       <Ribbon page={pg} onPage={p.onPage} onPageSheet={() => setPanel('page')} view={p.view} setView={p.setView} pages={pages} zoomPct={Math.round(zoom * 100)}
         editor={editor} kind={kind} fonts={p.fonts} fontLists={p.fontLists} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} defaultFont={kind === 'note' ? NOTE_FONT : p.format.font} defaultSize={kind === 'note' ? NOTE_SIZE : p.format.size} bangla={p.bangla}
-        start={p.toolbarExtra} end={<>{share}{p.toolbarRight}</>}
+        start={p.toolbarExtra} end={p.toolbarRight} onFile={p.file ? () => setFileOpen(true) : undefined}
         mailings={<SendBar text={sendText} subject={title} say={(m, v) => p.say(m, v)} />}
         onFind={(replace) => setFind({ replace })} onConverter={() => setConvOpen((v) => !v)} converterOpen={convOpen}
         onAi={() => setAiOpen((v) => !v)} aiOpen={aiOpen} say={(m, v) => p.say(m, v)}
         onWordCount={() => setPanel('wc')} onFontPanel={() => setPanel('font')} onParagraphPanel={() => setPanel('para')} onLawDictionary={p.onLawDictionary} />
+      {backstage}
       {find && <FindBar editor={editor} showReplace={find.replace} getConfig={getConfig} onToggleLanguage={toggleLang}
         onClose={() => { setFind(null); editor.commands.focus(); }} />}
       {panel === 'font' && <FontPanel editor={editor} onClose={() => setPanel(null)} />}

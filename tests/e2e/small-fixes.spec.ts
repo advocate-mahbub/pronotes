@@ -1,5 +1,6 @@
 import { test, expect, devices, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // decisions.md 85: the small fixes — ☰ without a box, a visible lit ⇧, text zoom that zooms the letters,
 // own fonts folded with their count
@@ -19,7 +20,7 @@ test('☰ is just the three lines: no box behind it, outside the scrolling tabs'
 
 test('own font files: folded at first, the count in the title, remembered', async ({ page }) => {
   await page.goto('./');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('stab-font').click();
   const fold = page.getByTestId('own-fonts-fold');
   await expect(fold).toHaveAttribute('aria-expanded', 'false');

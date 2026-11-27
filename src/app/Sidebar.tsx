@@ -41,6 +41,8 @@ interface Props {
   onToggleLanguage: () => void;
   onOpen: (id: string) => void;
   onNew: (kind: DocKind) => void;
+  /** false while a draft is open beside the list: New is in its File tab then (decisions.md 152). On a phone the list covers the ribbon, so it keeps “+ নতুন”. */
+  canNew?: boolean;
   onRename: (id: string, title: string) => void;
   onCopyText: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -154,7 +156,7 @@ export function Sidebar(p: Props) {
     <aside className="side" aria-label={t('ডকুমেন্টের তালিকা')} data-testid="sidebar" data-view={p.view === 'trash' ? 'trash' : undefined}>
       {p.top}
       <div className="side-head">
-        <Popover label={'+ ' + t('নতুন')} title={t('নতুন ডকুমেন্ট')} testid="new-doc" className="btn primary newdoc">
+        {p.canNew !== false && <Popover label={'+ ' + t('নতুন')} title={t('নতুন ডকুমেন্ট')} testid="new-doc" className="btn primary newdoc">
           {(close) => (
             <div className="menu">
               {(['legal', 'note'] as DocKind[]).map((k) => (
@@ -165,7 +167,8 @@ export function Sidebar(p: Props) {
               <button type="button" data-testid="new-chart" onClick={() => { close(); p.onNew('chart'); }}>{p.kindIcon.chart} {t(p.kindLabel.chart)}</button>
             </div>
           )}
-        </Popover>
+        </Popover>}
+        {p.canNew === false && <span className="grow" />}
         {p.onClose && <button type="button" className="btn" aria-label={t('তালিকা বন্ধ')} onClick={p.onClose}>✕</button>}
       </div>
       <div className="seg small" role="group" aria-label={t('তালিকা')}>

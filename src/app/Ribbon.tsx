@@ -46,7 +46,9 @@ interface Props {
   /** true while typing Bangla (for the date format). */
   bangla: boolean;
   start: ReactNode; // ☰
-  end: ReactNode; // share, keyboard
+  end: ReactNode; // keyboard
+  /** Opens the File tab (backstage), decisions.md 152. */
+  onFile?: () => void;
   onFind: (replace: boolean) => void;
   onConverter: () => void;
   converterOpen: boolean;
@@ -623,7 +625,7 @@ export function Ribbon(p: Props) {
     </>
   );
 
-  // Word's order; Draw, Design, References, File and Help come with their own tools (decisions.md 151)
+  // Word's order; File opens the backstage (152); Draw, Design, References and Help come with their own tools (decisions.md 151)
   const tabs: [RibbonTab, string][] = legal
     ? [['home', 'হোম'], ['insert', 'ঢোকান'], ['layout', 'লেআউট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং'], ['view', 'View']]
     : [['home', 'হোম'], ['insert', 'ঢোকান'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং']];
@@ -635,6 +637,9 @@ export function Ribbon(p: Props) {
       {/* ☰ sits outside the sideways-scrolling tab row, so it needs no cover of its own (decisions.md 82, 85) */}
       {p.start && <span className="tab-start" data-testid="tab-start">{p.start}</span>}
       <div className="ribbon-tabs" role="tablist">
+        {p.onFile && (
+          <button type="button" className="rtab file" data-testid="tab-file" aria-haspopup="dialog" onPointerDown={(e) => e.preventDefault()} onClick={p.onFile}>{t('ফাইল')}</button>
+        )}
         {tabs.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={'rtab' + (id === 'table' || id === 'tdesign' ? ' ctx' : '')} data-testid={'tab-' + id}
             onPointerDown={(e) => e.preventDefault()}
@@ -649,7 +654,7 @@ export function Ribbon(p: Props) {
         </span>
         <span className="grow" />
       </div>
-      {/* share, ⌨ and ▴ sit outside the sideways-scrolling row too: on an iPhone they were past the right edge,
+      {/* ⌨ and ▴ sit outside the sideways-scrolling row too: on an iPhone they were past the right edge,
           so the ProNotes keyboard could not be turned on without swiping the row */}
       <span className="tab-end" data-testid="tab-end">
         {p.end}

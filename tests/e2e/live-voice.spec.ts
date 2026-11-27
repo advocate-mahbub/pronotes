@@ -1,5 +1,6 @@
 import { test, expect, devices } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // Live voice: a stand-in for Google's Live API checks what ProNotes sends (setup, then 16 kHz PCM audio)
 // and answers with transcription pieces; the words show in the strip and go into the document.
@@ -29,7 +30,7 @@ test('🎙 Live with a Gemini key: setup, audio, words into the page; pause and 
   await section(page, 'voice');
   await page.getByTestId('ai-key-in').fill('AIzaTEST1234');
   await page.getByTestId('ai-key-save').click();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('editor').click();
 
   await page.getByTestId('live-mic').click();
@@ -71,7 +72,7 @@ test('a dropped connection pauses Live; what was written stays', async ({ page, 
   await section(page, 'voice');
   await page.getByTestId('ai-key-in').fill('AIzaTEST1234');
   await page.getByTestId('ai-key-save').click();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('editor').click();
   await page.getByTestId('live-mic').click();
   await expect(page.getByTestId('live-strip')).toHaveClass(/cut/);
@@ -93,7 +94,7 @@ test.describe('phone', () => {
     await section(page, 'voice');
     await page.getByTestId('ai-key-in').fill('AIzaTEST1234');
     await page.getByTestId('ai-key-save').click();
-    await page.getByTestId('settings').click();
+    await toggleSettings(page);
     await expect(last.getByTestId('strip-mic')).toHaveCount(1);
   });
 });

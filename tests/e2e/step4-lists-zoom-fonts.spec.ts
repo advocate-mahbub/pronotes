@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import JSZip from 'jszip';
 import { section } from './settings-tab';
+import { openFile, toggleSettings } from './file-tab';
 
 // decisions.md 79: English fonts of one's own, numbered-list styles, the zoom bar
 const editor = (p: Page) => p.getByTestId('editor');
@@ -13,7 +14,7 @@ async function start(page: Page) {
   await editor(page).click();
 }
 async function docXml(page: Page) {
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-docx').click()]);
   const zip = await JSZip.loadAsync(fs.readFileSync(await dl.path()));
   return zip.file('word/document.xml')!.async('string');
@@ -26,7 +27,7 @@ test('an English font of one’s own: added in Settings, found under English in 
   await page.getByTestId('font-add-en-file').setInputFiles({ name: 'sans.ttf', mimeType: 'font/ttf', buffer: fs.readFileSync(sans) });
   await expect(page.getByTestId('font-list')).toContainText('DejaVu Sans');
   await expect(page.getByTestId('font-list')).toContainText('English');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await editor(page).click();
   await page.getByTestId('font').click();
   // three compact tabs: Unicode | ANSI | English

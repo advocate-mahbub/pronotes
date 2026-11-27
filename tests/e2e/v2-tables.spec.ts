@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import JSZip from 'jszip';
 import fs from 'node:fs';
+import { openFile } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 
@@ -115,7 +116,7 @@ test('quick table + design/layout options reach the .docx file', async ({ page }
   await page.keyboard.press('Escape');
   await expect(tbl).toHaveAttribute('data-talign', 'center');
 
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share').click().then(() => page.getByTestId('save-docx').click())]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), openFile(page, 'export').then(() => page.getByTestId('save-docx').click())]);
   const zip = await JSZip.loadAsync(fs.readFileSync(await dl.path()));
   const x = await zip.file('word/document.xml')!.async('string');
   expect(x).toContain('<w:tblHeader/>');

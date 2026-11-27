@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { newDocument } from './file-tab';
 
 const field = (p: Page, id: string) => p.getByTestId(id);
 /** Types like a person (through the Bangla layout when it is on); here plain text is inserted. */
@@ -6,8 +7,7 @@ const fill = async (p: Page, id: string, text: string) => { await field(p, id).c
 
 test('a title chart: written step by step, drawn as it is typed, kept after reload', async ({ page }) => {
   await page.goto('./');
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-chart').click();
+  await newDocument(page, 'chart');
   await expect(page.getByTestId('chart-ws')).toBeVisible();
   await expect(page.getByTestId('editor')).toHaveCount(0);
 
@@ -59,8 +59,7 @@ test('a title chart: written step by step, drawn as it is typed, kept after relo
 
 test('the chart prints only the chart, on Legal paper', async ({ page }) => {
   await page.goto('./');
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-chart').click();
+  await newDocument(page, 'chart');
   await page.getByTestId('add-record').click();
   await fill(page, 'st0-o0-name', 'করিম');
   await page.evaluate(() => { (window as unknown as { __printed: string }).__printed = ''; window.print = () => { (window as unknown as { __printed: string }).__printed = document.querySelector('.chart-print')?.innerHTML ?? ''; }; });
