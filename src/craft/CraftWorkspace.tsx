@@ -9,6 +9,7 @@
  * device (store.ts) and can be downloaded from here. ProNotes' own editor and data are untouched.
  */
 import { UserApps, appsOrigin } from './UserApps';
+import { diaryUrl } from './diary-key';
 import type { BridgeConfig } from '../../apps-site/protocol';
 import type { BornonaConfig } from '../editor';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -223,7 +224,7 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
             {/* the case diary (decisions.md 121): on the apps address; its data stays on the device */}
             <AppIcon testid="craft-diary" name={t('কেস ডায়েরি')} glyph={DIARY_GLYPH}
               about={t('আদালতের দৈনিক ডায়েরি: আগের ও পরের তারিখ, পদক্ষেপ — তথ্য শুধু এই ডিভাইসে — নতুন ট্যাবে')}
-              onOpen={() => window.open(`${appsOrigin()}/diary/?lang=${lang}`, '_blank', 'noopener')} />
+              onOpen={() => window.open(diaryUrl(appsOrigin(), lang), '_blank', 'noopener')} />
             {/* the law book (decisions.md 119): every law of Bangladesh, in force or repealed, on the apps address */}
             <AppIcon testid="craft-laws" name={t('আইনের বই')} glyph={BOOK_GLYPH}
               about={t('বাংলাদেশের সব আইন — কোনটা চালু, কোনটা রহিত; নাম বা সন লিখে খুঁজুন — নতুন ট্যাবে')}
