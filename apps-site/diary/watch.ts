@@ -27,8 +27,21 @@ export interface WBench { div: number; court: number; bench: number; name: strin
 export interface DayRec { date: string; benches: WBench[]; read: string[]; hits: Record<string, Found[]>; checked?: number; done: boolean; total?: number }
 
 const KEY = 'pn-watch-key';
-export const watchKey = (): string => { try { return localStorage.getItem(KEY) ?? ''; } catch { return ''; } };
-export const setWatchKey = (k: string): void => { try { if (k) localStorage.setItem(KEY, k); else localStorage.removeItem(KEY); } catch { /* storage off */ } };
+/** the key for this visit too, where the browser keeps no storage (decisions.md 148) */
+let memKey = '';
+export const watchKey = (): string => { try { return localStorage.getItem(KEY) ?? memKey; } catch { return memKey; } };
+export const setWatchKey = (k: string): void => { memKey = k; try { if (k) localStorage.setItem(KEY, k); else localStorage.removeItem(KEY); } catch { /* storage off */ } };
+/**
+ * A key handed over by ProNotes in the address's # part (#wk=…, decisions.md 148): kept, then taken out of the address
+ * at once, so it is not left in the history or a shared link. The # part is never sent to a server.
+ */
+export function takeKeyFromAddress(): boolean {
+  const m = location.hash.match(/(?:^#|&)wk=([^&]+)/);
+  if (!m) return false;
+  setWatchKey(decodeURIComponent(m[1]).trim());
+  history.replaceState(null, '', location.pathname + location.search);
+  return true;
+}
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const r = await fetch(COURT_API + path, { ...init, headers: { Authorization: 'Bearer ' + watchKey(), 'Content-Type': 'application/json' } });

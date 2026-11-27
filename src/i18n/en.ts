@@ -1290,4 +1290,9 @@ export const EN: Record<string, string> = {
   "মুসলিম, হিন্দু ও খ্রিস্টান উত্তরাধিকারের অংশ, আর হিস্যা অনুযায়ী জমি ভাগ — নতুন ট্যাবে": "Muslim, Hindu and Christian inheritance shares, and land split by hissa — in a new tab",
   "মাইক থেকে কোনো শব্দ আসছে না: অন্য অ্যাপ মাইক ধরে রেখেছে কি না দেখুন, তারপর ▶ চাপুন": "No sound is coming from the microphone: check whether another app is holding it, then tap ▶",
   "কথা শোনা যাচ্ছে কিন্তু Gemini লেখা ফেরত দিচ্ছে না: আজকের ফ্রি সীমা শেষ হতে পারে, বা Settings-এর Live মডেলটা এই key-তে চলে না": "Speech is heard but Gemini returns no text: today's free limit may be used up, or the Live model chosen in Settings does not work with this key",
+  // the case diary's admin key in ProNotes (decisions.md 148)
+  "অ্যাডমিন কী": "Admin key",
+  "অ্যাডমিন কী রাখা আছে": "Admin key kept",
+  "কেস ডায়েরি: অ্যাডমিন": "Case diary: admin",
+  "কেস ডায়েরির “আইনজীবী” ট্যাব শুধু অ্যাডমিনের, Cloudflare-এ রাখা অ্যাডমিন কী দিয়ে খোলে। ProNotes থেকে ডায়েরি খুললে iPad সেটাকে Safari থেকে আলাদা জায়গা ধরে, তাই Safari-তে দেওয়া কী সেখানে থাকে না আর ট্যাবটা দেখায় না। এখানে একবার কী রাখলে ProNotes থেকে ডায়েরি খোলার সময় কী নিজে থেকে সাথে যায়, ট্যাবটা দেখায়। কী শুধু এই ডিভাইসে থাকে: ব্যাকআপ, Google Drive বা GitHub-এ যায় না।": "The case diary’s Advocates tab is the admin’s only and opens with the admin key kept in Cloudflare. When ProNotes opens the diary, the iPad treats it as a place apart from Safari, so a key given in Safari is not there and the tab does not show. Keep the key here once and ProNotes takes it along when it opens the diary, so the tab shows. The key stays on this device only: not in the backup, Google Drive or GitHub.",
 };

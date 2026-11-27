@@ -5,6 +5,7 @@ import { TOGGLE_KEYS, ANSI_KEYS, type Layout, type ToggleKey, type AnsiKey } fro
 import type { VoicePrefs } from './prefs-types';
 import { layoutAccept } from './layout-files';
 import { load, save } from './prefs';
+import { diaryKey, setDiaryKey } from '../craft/diary-key';
 import { formatDateTime, num, useT, type UiLang } from '../i18n';
 import { AUTO_MODEL, FREE_MODELS, readAuto, type AutoOrder } from '../ai/gemini';
 import { PROVIDERS, PROVIDER_NAME, OLLAMA_URL, DEEPSEEK_MODEL, type TextProvider } from '../ai/providers';
@@ -148,6 +149,26 @@ export interface TextAiSettings {
   ollama: { url: string; setUrl: (u: string) => void; model: string; setModel: (m: string) => void };
 }
 
+/** The case diary's admin key, kept on this device so ProNotes can hand it to the diary (decisions.md 148). */
+function DiaryKeyBox() {
+  const { t } = useT();
+  const [have, setHave] = useState(diaryKey());
+  const [k, setK] = useState('');
+  if (!have) {
+    return (
+      <Line>
+        <input className="text" type="password" autoComplete="off" data-testid="diary-key-in" value={k} onChange={(e) => setK(e.target.value)} placeholder={t('অ্যাডমিন কী')} />
+        <button type="button" className="btn small primary" data-testid="diary-key-save" disabled={!k.trim()} onClick={() => { setDiaryKey(k); setHave(diaryKey()); setK(''); }}>{t('রাখুন')}</button>
+      </Line>
+    );
+  }
+  return (
+    <div className="srow">
+      <span data-testid="diary-key-set">{t('অ্যাডমিন কী রাখা আছে')} <span className="state ok">…{have.slice(-4)}</span></span>
+      <span className="srow-actions"><ArmedButton label={t('মুছুন')} armedLabel={t('নিশ্চিত?')} testid="diary-key-del" onConfirm={() => { setDiaryKey(''); setHave(''); }} /></span>
+    </div>
+  );
+}
 /** A key (hidden) for Claude or DeepSeek, a check that lists the models, and the model to use. */
 function ProviderKeyBox({ id, box }: { id: 'claude' | 'deepseek'; box: TextAiSettings['claude'] }) {
   const { t } = useT();
@@ -1011,6 +1032,9 @@ export function Settings(p: Props) {
                 </div>
               </>
             )}
+          </Group>
+          <Group title={t('কেস ডায়েরি: অ্যাডমিন')} fold={{ id: 'diary-admin' }} info="কেস ডায়েরির “আইনজীবী” ট্যাব শুধু অ্যাডমিনের, Cloudflare-এ রাখা অ্যাডমিন কী দিয়ে খোলে। ProNotes থেকে ডায়েরি খুললে iPad সেটাকে Safari থেকে আলাদা জায়গা ধরে, তাই Safari-তে দেওয়া কী সেখানে থাকে না আর ট্যাবটা দেখায় না। এখানে একবার কী রাখলে ProNotes থেকে ডায়েরি খোলার সময় কী নিজে থেকে সাথে যায়, ট্যাবটা দেখায়। কী শুধু এই ডিভাইসে থাকে: ব্যাকআপ, Google Drive বা GitHub-এ যায় না।">
+            <DiaryKeyBox />
           </Group>
           <Group title={t('অফলাইন ও ইনস্টল')}>
             <Line info={p.app.persisted ? 'স্থায়ী স্টোরেজ: চালু — ব্রাউজার নিজে থেকে এই সাইটের লেখা ও সেটিং মুছবে না।' : 'স্থায়ী স্টোরেজ: চালু নয় — জায়গা কমলে বা অনেকদিন না খুললে ব্রাউজার লেখা ও সেটিং মুছে দিতে পারে। নিয়মিত ব্যাকআপ নিন।'}>

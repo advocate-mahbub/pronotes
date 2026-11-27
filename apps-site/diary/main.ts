@@ -17,7 +17,7 @@ import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, gla
 import * as db from './db';
 import { DISTRICTS, GROUPS as BC_GROUPS, districtOf } from './districts';
 import { FORMATS, FORMAT_NAMES, READS, diffEdits, fileName, fileOf, readRows, records, type Format } from './dir-files';
-import { PHONE_TAGS, allPhones, membersOf, api as wapi, benchOf, clearDir, dirApi, dirCount, dropDir, matchMembers, memberById, namesFrom, phonesOf, setWatchKey, subscribe, syncDir, toCsv, watchKey, type Advocate, type Bar, type DayRec, type Edit, type Member, type PhoneTag } from './watch';
+import { PHONE_TAGS, allPhones, membersOf, api as wapi, benchOf, clearDir, dirApi, dirCount, dropDir, matchMembers, memberById, namesFrom, phonesOf, setWatchKey, subscribe, takeKeyFromAddress, syncDir, toCsv, watchKey, type Advocate, type Bar, type DayRec, type Edit, type Member, type PhoneTag } from './watch';
 
 applySize();
 const en = currentLang() === 'en';
@@ -1496,5 +1496,7 @@ async function importFile(f: File): Promise<void> {
   }
 }
 
+// the admin key handed over by ProNotes, before the tabs are drawn (decisions.md 148)
+takeKeyFromAddress();
 draw();
 void db.loadAll().then((d) => { Object.assign(st, d); draw(); });
