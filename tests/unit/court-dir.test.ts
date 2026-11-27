@@ -236,3 +236,27 @@ describe('more numbers; the order of work', () => {
     expect(bars.b.queue.indexOf('dba')).toBeGreaterThan(bars.b.queue.indexOf(portal));
   });
 });
+
+// decisions.md 147: the admin's corrections, kept beside a bar's copy
+describe('corrections from a file given back', () => {
+  it('kept per bar, merged field by field, cleaned; counted on the bars; cleared; gone with a removed folder', async () => {
+    const env = { WATCH: kv() };
+    const json = (b: unknown, status = 200) => ({ b, status });
+    const call = (path: string, init: RequestInit = {}) => dirHandle(new Request('https://w.test' + path, init), env, new URL('https://w.test' + path), json);
+    const put = (bar: string, edits: unknown) => call(`/dir/edits?bar=${bar}`, { method: 'PUT', body: JSON.stringify({ edits }) });
+    expect((await put('dba', { 101: { email: ' a@x.bd ', evil: 'x', phone: '1711000001, 01811000001' }, 9: { en: 'NEW ONE' }, '': { en: 'no id' } })).b).toEqual({ edits: 2 });
+    expect((await put('dba', { 101: { district: 'Sunamganj' } })).b).toEqual({ edits: 2 });
+    expect((await call('/dir/edits?bar=dba')).b.edits).toEqual({ 101: { email: 'a@x.bd', phone: '01711000001, 01811000001', district: 'Sunamganj' }, 9: { en: 'NEW ONE' } });
+    expect((await call('/dir/bars')).b.bars.find((b: { id: string }) => b.id === 'dba').edits).toBe(2);
+    // the bar's copy read again does not touch them
+    await dirStep(env, 'dba', { get: async () => listPage(0, []), now: Date.parse('2026-11-27T04:00:00Z') });
+    expect(env.WATCH.m.has('dir:dba:edits')).toBe(true);
+    expect((await call('/dir/edits?bar=dba', { method: 'DELETE' })).b).toEqual({ edits: 0 });
+    expect((await call('/dir/bars')).b.bars.find((b: { id: string }) => b.id === 'dba').edits).toBe(0);
+    expect((await call('/dir/edits?bar=nope')).status).toBe(404);
+    const made = await call('/dir/folder', { method: 'POST', body: JSON.stringify({ en: 'Feni District Bar Association' }) });
+    await put(made.b.id, { 1: { en: 'X' } });
+    await call(`/dir/folder?bar=${made.b.id}`, { method: 'DELETE' });
+    expect(env.WATCH.m.has(`dir:${made.b.id}:edits`)).toBe(false);
+  });
+});

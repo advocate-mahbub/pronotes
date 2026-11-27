@@ -17,7 +17,9 @@
  *     dir:<bar>:s:<n> → members with IDs n*1000 … n*1000+999:
  *       { id: [bn, en, phones, status, day read, bar no., e-mail, sanad no., home district, mark, website] } (ROW);
  *       phones: every number the bar gives, comma separated, the first the main one (decisions.md 145);
- *     dir:custom → the folders made by the admin.
+ *     dir:custom → the folders made by the admin;
+ *     dir:<bar>:edits → the admin's corrections to the bar's members, and members added: { id: { field: value } }
+ *       (decisions.md 147) — kept apart, so the bar's copy read again does not undo them; dir:editcounts → how many.
  */
 import * as dhaka from './bars/dhaka.js';
 import { gazipur } from './bars/dhaka.js';
@@ -232,6 +234,22 @@ export function cleanImport(rows) {
     .filter((m) => m.id && (m.en || m.bn) && !seen.has(m.id) && seen.add(m.id));
 }
 
+/** the fields a correction may change (decisions.md 147): not the ID, the status or SCBA's mark */
+export const EDITABLE = { bn: 120, en: 120, phone: 100, email: 120, sanad: 30, barNo: 30, district: 40, web: 200 };
+export const MAX_EDITS = 60000;
+/** corrections from the admin, cleaned: known fields only, trimmed to their size; numbers as kept */
+export function cleanEdits(x) {
+  const out = {};
+  if (!x || typeof x !== 'object') return out;
+  for (const [id, e] of Object.entries(x)) {
+    const k = String(id).trim().slice(0, 30);
+    if (!k || !e || typeof e !== 'object') continue;
+    const c = {};
+    for (const [f, n] of Object.entries(EDITABLE)) if (typeof e[f] === 'string') c[f] = f === 'phone' ? joinPhones(e[f]) : e[f].replace(/\s+/g, ' ').trim().slice(0, n);
+    if (Object.keys(c).length) out[k] = c;
+  }
+  return out;
+}
 /** /dir/* calls (the admin key is checked by the caller) */
 export async function dirHandle(req, env, url, json) {
   const kv = env.WATCH;
@@ -245,6 +263,8 @@ export async function dirHandle(req, env, url, json) {
     }
     // the order the scheduled runs will serve the bars in (decisions.md 145)
     const queue = runOrder(out.filter((b) => BARS[b.id]).map((b) => [b.id, b]), Date.now()).map(([id]) => id);
+    const counts = await getJSON(kv, 'dir:editcounts', {});
+    for (const b of out) b.edits = counts[b.id] ?? 0;
     return json({ bars: out, queue });
   }
   if (url.pathname === '/dir/folder' && req.method === 'POST') {
@@ -260,6 +280,24 @@ export async function dirHandle(req, env, url, json) {
   }
   const isCustom = custom.some((c) => c.id === barId);
   if (!BARS[barId] && !isCustom) return json({ error: 'no such bar' }, 404);
+  if (url.pathname === '/dir/edits') {
+    const key = `dir:${barId}:edits`;
+    const count = async (n) => { const c = await getJSON(kv, 'dir:editcounts', {}); if (n) c[barId] = n; else delete c[barId]; await kv.put('dir:editcounts', JSON.stringify(c)); };
+    if (req.method === 'GET') return json({ edits: await getJSON(kv, key, {}) });
+    if (req.method === 'DELETE') { await kv.delete(key); await count(0); return json({ edits: 0 }); }
+    if (req.method === 'PUT') {
+      const b = await req.json().catch(() => null);
+      const add = cleanEdits(b?.edits);
+      const have = await getJSON(kv, key, {});
+      // a field corrected again replaces the earlier correction; other fields stay
+      for (const [id, e] of Object.entries(add)) have[id] = { ...(have[id] ?? {}), ...e };
+      const n = Object.keys(have).length;
+      if (n > MAX_EDITS) return json({ error: `at most ${MAX_EDITS} corrected members in a bar` }, 400);
+      await kv.put(key, JSON.stringify(have));
+      await count(n);
+      return json({ edits: n });
+    }
+  }
   if (url.pathname === '/dir/shard') {
     const n = Number(url.searchParams.get('n'));
     if (!Number.isInteger(n) || n < 0) return json({ error: 'n' }, 400);
@@ -283,6 +321,7 @@ export async function dirHandle(req, env, url, json) {
     const index = await getJSON(kv, `dir:${barId}:index`, fresh());
     for (const n of Object.keys(index.shards)) await kv.delete(`dir:${barId}:s:${n}`);
     await kv.delete(`dir:${barId}:index`);
+    await kv.delete(`dir:${barId}:edits`);
     await kv.put('dir:custom', JSON.stringify(custom.filter((c) => c.id !== barId)));
     return json({ removed: barId });
   }

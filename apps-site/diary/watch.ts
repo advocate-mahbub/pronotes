@@ -84,7 +84,7 @@ export async function subscribe(): Promise<'on' | 'denied' | 'unsupported'> {
 }
 
 // ── the bar directory (decisions.md 136): the Worker's copy, brought to the admin's device for a quick search ─────
-export interface Bar { id: string; name: { bn: string; en: string }; site: string; kind: 'paged' | 'bulk' | 'file'; detail?: boolean; court?: 'supreme' | 'judge'; district?: string; statuses: { n: number; bn: string; en: string }[]; members: number; withDetail: number; waiting?: number; updated: number; job: { phase: string; si?: number; off?: number; totals?: Record<string, number>; error?: string }; shards: Record<string, { count: number; detail: number; updated: number }> }
+export interface Bar { id: string; name: { bn: string; en: string }; site: string; kind: 'paged' | 'bulk' | 'file'; detail?: boolean; court?: 'supreme' | 'judge'; district?: string; statuses: { n: number; bn: string; en: string }[]; members: number; withDetail: number; waiting?: number; edits?: number; updated: number; job: { phase: string; si?: number; off?: number; totals?: Record<string, number>; error?: string }; shards: Record<string, { count: number; detail: number; updated: number }> }
 /**
  * A member as kept: [Bangla name, English name, phone, status (the bar's number or its words), day read, the bar's own
  * member no. (LIN), e-mail, Bar Council sanad no., home district, SCBA star mark, website] — older copies have fewer.
@@ -94,7 +94,12 @@ export type Row = [string, string, string, number | string, string, string?, str
 export interface Member {
   bar: string; id: string; bn: string; en: string; phone: string; status: number | string;
   barNo?: string; email?: string; sanad?: string; district?: string; mark?: string; web?: string;
+  /** the admin corrected this member, or added them (decisions.md 147) */
+  edited?: boolean;
 }
+/** the fields the admin may correct by a file (decisions.md 147): not the ID, the status or SCBA's mark */
+export const EDITABLE = ['bn', 'en', 'phone', 'email', 'sanad', 'barNo', 'district', 'web'] as const;
+export type Edit = Partial<Record<(typeof EDITABLE)[number], string>>;
 /** the numbers in a phone field, each on its own */
 export const phonesOf = (s: string): string[] => (s ?? '').split(/[,;/]+/).map((x) => x.trim()).filter((x) => x.replace(/\D/g, '').length >= 5);
 export const dirApi = {
@@ -104,10 +109,15 @@ export const dirApi = {
   member: (bar: string, id: string) => call<Member>(`/dir/member?bar=${bar}&id=${id}`).then((m) => ({ ...m, bar, id: String(m.id) })),
   folder: (bn: string, en: string, site: string, court = 'judge', district = '') => call<{ id: string }>('/dir/folder', { method: 'POST', body: JSON.stringify({ bn, en, site, court, district }) }).then((j) => j.id),
   removeFolder: (bar: string) => call<{ removed: string }>(`/dir/folder?bar=${bar}`, { method: 'DELETE' }),
+  /** the admin's corrections to a bar: read, add to, or clear (decisions.md 147) */
+  edits: (bar: string) => call<{ edits: Record<string, Edit> }>(`/dir/edits?bar=${bar}`).then((j) => j.edits),
+  putEdits: (bar: string, edits: Record<string, Edit>) => call<{ edits: number }>(`/dir/edits?bar=${bar}`, { method: 'PUT', body: JSON.stringify({ edits }) }).then((j) => j.edits),
+  clearEdits: (bar: string) => call<{ edits: number }>(`/dir/edits?bar=${bar}`, { method: 'DELETE' }),
   fill: (bar: string, rows: Record<string, string>[]) => call<{ members: number }>(`/dir/import?bar=${bar}`, { method: 'PUT', body: JSON.stringify({ rows }) }).then((j) => j.members),
 };
 let dirp: Promise<IDBPDatabase> | null = null;
-const dirDb = () => (dirp ??= openDB('pronotes-dir', 1, { upgrade(d) { d.createObjectStore('shards'); } }));
+// version 2: the admin's own corrections per bar (decisions.md 147), kept beside the copy
+const dirDb = () => (dirp ??= openDB('pronotes-dir', 2, { upgrade(d, old) { if (old < 1) d.createObjectStore('shards'); if (old < 2) d.createObjectStore('edits'); } }));
 /** bring the shards that changed since this device last took them; returns how many were brought */
 export async function syncDir(bar: Bar, onStep?: (done: number, all: number) => void): Promise<number> {
   const d = await dirDb();
@@ -122,6 +132,8 @@ export async function syncDir(bar: Bar, onStep?: (done: number, all: number) => 
     await d.put('shards', { updated: bar.shards[n].updated, members }, `${bar.id}:${n}`);
     onStep?.(++i, want.length);
   }
+  // the admin's corrections to this bar: small, brought each time (decisions.md 147)
+  await d.put('edits', await dirApi.edits(bar.id).catch(() => ({})), bar.id);
   memo = null;
   return want.length;
 }
@@ -130,15 +142,32 @@ async function all(): Promise<Member[]> {
   if (memo) return memo;
   const d = await dirDb();
   const out: Member[] = [];
+  const at = new Map<string, Member>();
   for (const key of (await d.getAllKeys('shards')) as string[]) {
     const bar = key.split(':')[0];
     const { members } = (await d.get('shards', key)) as { members: Record<string, Row> };
-    for (const [id, m] of Object.entries(members)) out.push({ bar, id, bn: m[0], en: m[1], phone: m[2], status: m[3], barNo: m[5] ?? '', email: m[6] ?? '', sanad: m[7] ?? '', district: m[8] ?? '', mark: m[9] ?? '', web: m[10] ?? '' });
+    for (const [id, m] of Object.entries(members)) {
+      const x: Member = { bar, id, bn: m[0], en: m[1], phone: m[2], status: m[3], barNo: m[5] ?? '', email: m[6] ?? '', sanad: m[7] ?? '', district: m[8] ?? '', mark: m[9] ?? '', web: m[10] ?? '' };
+      out.push(x); at.set(bar + ':' + id, x);
+    }
+  }
+  // the admin's corrections on top of the bar's copy; members the admin added who are not in it (decisions.md 147)
+  for (const bar of (await d.getAllKeys('edits')) as string[]) {
+    const ed = ((await d.get('edits', bar)) ?? {}) as Record<string, Edit>;
+    for (const [id, e] of Object.entries(ed)) {
+      const x = at.get(bar + ':' + id);
+      if (x) Object.assign(x, e, { edited: true });
+      else if (e.bn || e.en) out.push({ bar, id, bn: e.bn ?? '', en: e.en ?? '', phone: e.phone ?? '', status: '', barNo: e.barNo ?? '', email: e.email ?? '', sanad: e.sanad ?? '', district: e.district ?? '', mark: '', web: e.web ?? '', edited: true });
+    }
   }
   return (memo = out.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })));
 }
+/** every member of a bar on this device, corrections applied */
+export const membersOf = async (bar: string) => (await all()).filter((m) => m.bar === bar);
+/** how many of a bar's members the admin corrected or added */
+export const editCount = async (bar: string) => Object.keys((((await (await dirDb()).get('edits', bar)) ?? {}) as object)).length;
 export const dirCount = async (bar = '') => (await all()).filter((m) => !bar || m.bar === bar).length;
-export const clearDir = async () => { memo = null; await (await dirDb()).clear('shards'); };
+export const clearDir = async () => { memo = null; const d = await dirDb(); await d.clear('shards'); await d.clear('edits'); };
 const fold = (s: string) => s.toLowerCase().replace(/[.\s,-]+/g, ' ').trim();
 const digits = (s: string) => s.replace(/\D/g, '');
 /** what else a member is found by: words (the bar's district, in both scripts) and numbers (those the admin added
@@ -173,6 +202,7 @@ export const memberById = async (bar: string, id: string) => (await all()).find(
 export async function dropDir(bar: string): Promise<void> {
   const d = await dirDb();
   for (const k of (await d.getAllKeys('shards')) as string[]) if (k.startsWith(bar + ':')) await d.delete('shards', k);
+  await d.delete('edits', bar);
   memo = null;
 }
 /**
@@ -195,6 +225,13 @@ export function parseCsv(text: string): Record<string, string>[] {
     else f += c;
   }
   cur.push(f); if (cur.some((x) => x.trim())) rows.push(cur);
+  return parseTable(rows);
+}
+/**
+ * A table (its first row naming the columns) as rows: from a CSV file, or an Excel sheet, a JSON list, or an HTML
+ * table (decisions.md 147). The same column names are understood for each.
+ */
+export function parseTable(rows: string[][]): Record<string, string>[] {
   if (rows.length < 2) return [];
   const key = (h: string) => {
     const x = h.trim().toLowerCase().replace(/[^a-z\u0980-\u09ff]+/g, ' ').trim();
@@ -210,6 +247,7 @@ export function parseCsv(text: string): Record<string, string>[] {
     if (/^(bar no|lin|lin no|member no|membership no|সদস্য নং)$/.test(x)) return 'bar_no';
     if (/^(district|home district|জেলা|নিজ জেলা)$/.test(x)) return 'district';
     if (/^(status|remark|অবস্থা)$/.test(x)) return 'status';
+    if (/^(bar|bar id|folder)$/.test(x)) return 'bar';
     if (/^(extra)$/.test(x)) return 'bar_no';
     return '';
   };

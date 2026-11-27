@@ -16,7 +16,8 @@ import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName,
 import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, toFile, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
 import * as db from './db';
 import { DISTRICTS, GROUPS as BC_GROUPS, districtOf } from './districts';
-import { PHONE_TAGS, allPhones, api as wapi, benchOf, clearDir, dirApi, dirCount, dropDir, matchMembers, memberById, namesFrom, parseCsv, phonesOf, setWatchKey, subscribe, syncDir, toCsv, watchKey, type Advocate, type Bar, type DayRec, type Member, type PhoneTag } from './watch';
+import { FORMATS, FORMAT_NAMES, READS, diffEdits, fileName, fileOf, readRows, records, type Format } from './dir-files';
+import { PHONE_TAGS, allPhones, membersOf, api as wapi, benchOf, clearDir, dirApi, dirCount, dropDir, matchMembers, memberById, namesFrom, phonesOf, setWatchKey, subscribe, syncDir, toCsv, watchKey, type Advocate, type Bar, type DayRec, type Edit, type Member, type PhoneTag } from './watch';
 
 applySize();
 const en = currentLang() === 'en';
@@ -827,7 +828,7 @@ function drawMonth(): void {
 /** the advocates' page in two tabs (decisions.md 145): the Supreme Court, and the district (judge) courts */
 type LwTab = 'supreme' | 'judge';
 const lwTab = (): LwTab => { try { return localStorage.getItem('pn-lawyers-court') === 'judge' ? 'judge' : 'supreme'; } catch { return 'supreme'; } };
-const wst = { jAdvocates: [] as Advocate[], tab: lwTab(), queue: [] as string[], shown: 60, foundTotal: 0, newFor: '', mail: false, sms: false, openBars: new Set<string>(), bars: [] as Bar[], local: {} as Record<string, number>, q: '', qBar: '', found: [] as Member[], dirNotes: {} as Record<string, string>, loaded: false, busy: false, error: '', note: '', advocates: [] as Advocate[], days: [] as string[], next: '', day: '', rec: null as DayRec | null, prog: '' };
+const wst = { foundAll: [] as Member[], pendingEdit: null as null | { bar: string; edits: Record<string, Edit>; changed: number; added: number; skipped: number }, jAdvocates: [] as Advocate[], tab: lwTab(), queue: [] as string[], shown: 60, foundTotal: 0, newFor: '', mail: false, sms: false, openBars: new Set<string>(), bars: [] as Bar[], local: {} as Record<string, number>, q: '', qBar: '', found: [] as Member[], dirNotes: {} as Record<string, string>, loaded: false, busy: false, error: '', note: '', advocates: [] as Advocate[], days: [] as string[], next: '', day: '', rec: null as DayRec | null, prog: '' };
 /** the first load in flight: a second call meanwhile (the page drawn twice at start) waits for it, so an older answer
  * cannot overwrite a change made in between */
 let wLoading: Promise<void> | null = null;
@@ -1143,16 +1144,34 @@ function barFolder(b: Bar, have: Set<string>): string {
         ${b.site ? `<a href="${esc(b.site)}" target="_blank" rel="noopener">${L('সমিতির সাইট', 'The bar’s site')} ↗</a>` : ''}</p>
       ${b.job.error ? `<p class="dy-note warn" data-testid="dy-dir-error">${L('সাইট থেকে আনা যায়নি', 'Could not read the site')}: ${esc(b.job.error)}. ${L('এক ঘণ্টা পর আবার চেষ্টা হবে।', 'It is tried again in an hour.')}</p>` : ''}
       <div class="dy-row"><button class="dy-btn" data-dir-sync="${b.id}" data-testid="dy-dir-sync">${L('ডিভাইসে নামান / হালনাগাদ', 'Bring to this device / update')}</button>
-        ${b.kind === 'file' ? `<label class="dy-btn" style="display:inline-flex;align-items:center">${L('CSV ফাইল দিয়ে ভরুন', 'Fill from a CSV file')}<input type="file" accept=".csv,text/csv,.txt" data-dir-file="${b.id}" data-testid="dy-dir-file" hidden /></label>
+        ${b.kind === 'file' ? `<label class="dy-btn" style="display:inline-flex;align-items:center">${L('ফাইল দিয়ে ভরুন (CSV, Excel, JSON)', 'Fill from a file (CSV, Excel, JSON)')}<input type="file" accept="${READS}" data-dir-file="${b.id}" data-testid="dy-dir-file" hidden /></label>
           <button class="dy-btn warn" data-dir-remove="${b.id}">${L('ফোল্ডার মুছুন', 'Remove the folder')}</button>` : ''}
         <span class="dy-note" data-dir-note="${b.id}" data-testid="dy-dir-note">${esc(wst.dirNotes[b.id] ?? '')}</span></div>
+      ${filesRow(b)}
       <label>${L('আইডি, নাম (বাংলা বা ইংরেজি), ফোন, ইমেইল, সনদ বা বার নং, জেলা', 'ID, name (Bangla or English), phone, e-mail, sanad or bar no., district')}<input data-dir-q="${b.id}" value="${esc(wst.qBar === b.id ? wst.q : '')}" data-testid="dy-dir-q" autocomplete="off" /></label>
       ${b.detail && wst.qBar === b.id && isId && !wst.found.some((m) => m.bar === b.id && m.id === wst.q.trim()) ? `<p class="dy-note">${L(`Member ID ${esc(wst.q.trim())} এখনো কপিতে আসেনি।`, `Member ID ${esc(wst.q.trim())} is not in the copy yet.`)}
         <button class="dy-btn" data-dir-now="${b.id}:${esc(wst.q.trim())}" data-testid="dy-dir-now">${L('সাইট থেকে এখনই আনুন', 'Fetch from the site now')}</button></p>` : ''}
       <ul class="dy-tasklist" data-testid="dy-dir-found">${wst.qBar === b.id ? wst.found.filter((m) => m.bar === b.id).map((m) => memberLine(m, have, false)).join('') : ''}</ul>
-      ${wst.qBar === b.id ? moreButton() : ''}
+      ${wst.qBar === b.id ? moreButton() + resultFiles() : ''}
     </details>`;
 }
+/**
+ * A folder's files (decisions.md 147): the bar saved as CSV, Excel, JSON, JSONL, a web page or contacts; an edited
+ * file given back (its changes kept as the admin's corrections, which the weekly re-copy does not undo).
+ */
+function filesRow(b: Bar): string {
+  const p = wst.pendingEdit?.bar === b.id ? wst.pendingEdit : null;
+  return `<div class="dy-row dy-dir-files" data-testid="dy-dir-files"><span class="dy-note">${L('ফাইলে নামান:', 'Save as:')}</span>
+      ${FORMATS.map((f) => `<button class="dy-chip" data-dir-export="${b.id}|${f}" data-testid="dy-dir-export-${f}">${FORMAT_NAMES[f]}</button>`).join('')}</div>
+    <div class="dy-row"><label class="dy-btn" style="display:inline-flex;align-items:center">⬆ ${L('সংশোধিত ফাইল তুলুন', 'Give back an edited file')}<input type="file" accept="${READS}" data-dir-edit="${b.id}" data-testid="dy-dir-edit" hidden /></label>
+      ${b.edits ? `<span class="dy-note" data-testid="dy-dir-edits">${L(`আপনার সংশোধন: ${N(b.edits)} জন`, `Your corrections: ${b.edits}`)}</span> <button class="dy-chip" data-dir-clear-edits="${b.id}">${L('সংশোধন মুছুন', 'Clear the corrections')}</button>` : ''}</div>
+    <p class="dy-note">${L('বদলাতে: Excel বা CSV নামিয়ে Numbers/Excel-এ ঠিক করুন (id কলাম বদলাবেন না, নতুন আইনজীবী নতুন id দিয়ে নিচে যোগ করুন), তারপর একই ফাইল তুলুন। শুধু যে ঘরগুলো বদলেছে সেগুলো আপনার সংশোধন হিসেবে থাকে; বারের সাইট থেকে সাপ্তাহিক হালনাগাদেও মুছবে না।', 'To change: save as Excel or CSV, fix it in Numbers/Excel (keep the id column; add new advocates with new ids at the bottom), then give the same file back. Only the cells that changed are kept, as your corrections; the weekly copy of the bar’s site does not undo them.')}</p>
+    ${p ? `<p class="dy-note" data-testid="dy-dir-edit-preview">${L(`ফাইলে ${N(p.changed)} জনের তথ্য বদলেছে, ${N(p.added)} জন নতুন${p.skipped ? `, ${N(p.skipped)} সারি বাদ (আইডি নেই বা অন্য বারের)` : ''}।`, `The file changes ${p.changed} members and adds ${p.added}${p.skipped ? `; ${p.skipped} rows left out (no ID, or another bar’s)` : ''}.`)}
+      ${p.changed + p.added ? `<button class="dy-btn main" data-dir-edit-ok data-testid="dy-dir-edit-ok">${L('ঠিক আছে, তুলুন', 'Yes, give it back')}</button>` : ''} <button class="dy-btn" data-dir-edit-no>${L('বাদ', 'Cancel')}</button></p>` : ''}`;
+}
+/** the results saved as a file */
+const resultFiles = () => wst.foundAll.length ? `<div class="dy-row dy-dir-files"><span class="dy-note">${L(`এই ${N(wst.foundAll.length)} জনকে ফাইলে নামান:`, `Save these ${wst.foundAll.length} as:`)}</span>
+  ${FORMATS.map((f) => `<button class="dy-chip" data-dir-export="found|${f}" data-testid="dy-dir-found-export-${f}">${FORMAT_NAMES[f]}</button>`).join('')}</div>` : '';
 /** how many matched, and a button for the next lot (decisions.md 145: a district can have thousands) */
 const moreButton = () => wst.foundTotal > wst.found.length
   ? `<p class="dy-note" data-testid="dy-dir-total">${L(`মোট ${N(wst.foundTotal)} জন; দেখানো হচ্ছে ${N(wst.found.length)} জন।`, `${wst.foundTotal} in all; showing ${wst.found.length}.`)} <button class="dy-chip" data-dir-more data-testid="dy-dir-more">${L('আরও দেখুন', 'Show more')}</button></p>`
@@ -1183,7 +1202,7 @@ function judgeDir(): string {
   const count = (bs: Bar[]) => bs.reduce((a, b) => a + b.members, 0);
   return `<h3 class="dy-h2">${L('আইনজীবীদের ডিরেক্টরি — বার কাউন্সিলের ৭টা গ্রুপ', 'Directory of advocates — the Bar Council’s seven groups')}</h3>
     <label>${L('সব জজ কোর্টের বারে খুঁজুন', 'Search every judge court bar')}<input data-dir-q="judge" value="${esc(wst.qBar === 'judge' ? wst.q : '')}" data-testid="dy-dir-q-judge" autocomplete="off" placeholder="${L('নাম, আইডি, যেকোনো ফোন, ইমেইল, সনদ, জেলা', 'name, ID, any phone, e-mail, sanad, district')}" /></label>
-    ${wst.qBar === 'judge' ? `<ul class="dy-tasklist" data-testid="dy-dir-found-judge">${wst.found.map((m) => memberLine(m, have, true)).join('') || `<li class="dy-note">${L('এই ডিভাইসের কপিতে পাওয়া যায়নি। ফোল্ডার খুলে “ডিভাইসে নামান” চাপলে খোঁজা যাবে।', 'Not found in this device’s copy. Open a folder and tap “Bring to this device” to search it.')}</li>`}</ul>${moreButton()}` : ''}
+    ${wst.qBar === 'judge' ? `<ul class="dy-tasklist" data-testid="dy-dir-found-judge">${wst.found.map((m) => memberLine(m, have, true)).join('') || `<li class="dy-note">${L('এই ডিভাইসের কপিতে পাওয়া যায়নি। ফোল্ডার খুলে “ডিভাইসে নামান” চাপলে খোঁজা যাবে।', 'Not found in this device’s copy. Open a folder and tap “Bring to this device” to search it.')}</li>`}</ul>${moreButton()}${resultFiles()}` : ''}
     ${BC_GROUPS.map((g) => {
       const ds = DISTRICTS.filter((x) => x.group === g.id);
       const bars = ds.flatMap((x) => inDistrict(x.en));
@@ -1250,7 +1269,33 @@ async function search(): Promise<void> {
   const all = await matchMembers(wst.q, wst.qBar === 'judge' ? (m) => barOf(m.bar)?.court !== 'supreme' : wst.qBar,
     { text: (m) => `${where.get(m.bar) ?? ''} ${home(m.district ?? '')}`, phones: (m) => nums.get(memberKey(m.bar, m.id)) ?? [] });
   wst.foundTotal = all.length;
+  wst.foundAll = all;
   wst.found = all.slice(0, wst.shown);
+}
+/** bring a bar to the device first when it is not here yet (a file is made from, and checked against, the device copy) */
+async function bringIfMissing(bar: string): Promise<void> {
+  const b = wst.bars.find((x) => x.id === bar);
+  if (b && (wst.local[bar] ?? 0) < b.members) { await syncDir(b); wst.local[bar] = await dirCount(bar); }
+}
+/** a folder, or the search's results, saved as a file in a format (decisions.md 147) */
+async function saveFile(what: string): Promise<void> {
+  const [where, fmt] = what.split('|') as [string, Format];
+  const bar = barOf(where);
+  if (where !== 'found') await bringIfMissing(where);
+  const list = where === 'found' ? wst.foundAll : await membersOf(where);
+  const title = where === 'found' ? `${wst.qBar === 'judge' ? L('জজ কোর্ট', 'Judge courts') : L(barOf(wst.qBar)?.name.bn ?? '', barOf(wst.qBar)?.name.en ?? '')} ${wst.q}` : L(bar?.name.bn ?? where, bar?.name.en ?? where);
+  const recs = records(list, (id) => { const x = barOf(id); return x ? L(x.name.bn, x.name.en) : id; }, (m) => (typeof m.status === 'string' ? m.status : statusOfBar(barOf(m.bar), m.status)));
+  const blob = await fileOf(fmt, recs, title.trim());
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  // the file's name in English (some browsers drop a Bangla one); its title inside, in the page's language
+  const named = where === 'found' ? `${wst.qBar === 'judge' ? 'Judge-courts' : barOf(wst.qBar)?.name.en ?? wst.qBar} ${wst.q}` : bar?.name.en ?? where;
+  a.download = fileName(named, fmt);
+  // in the page, so the browser keeps the file's name after the wait above
+  a.style.display = 'none';
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
 }
 async function refreshBars(): Promise<void> {
   ({ bars: wst.bars, queue: wst.queue } = await dirApi.bars());
@@ -1330,12 +1375,47 @@ function wireDir(): void {
     drawLawyers();
   });
   root.querySelectorAll<HTMLButtonElement>('[data-dir-new-for]').forEach((b) => (b.onclick = () => { wst.newFor = b.dataset.dirNewFor!; drawLawyers(); root.querySelector('[data-testid="dy-dir-new"]')?.scrollIntoView({ block: 'center' }); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-dir-export]').forEach((b) => (b.onclick = () => void saveFile(b.dataset.dirExport!)));
+  root.querySelectorAll<HTMLInputElement>('[data-dir-edit]').forEach((x) => (x.onchange = async () => {
+    const id = x.dataset.dirEdit!;
+    const file = x.files?.[0];
+    if (!file) return;
+    try {
+      await bringIfMissing(id);
+      const rows = await readRows(file);
+      if (!rows.length || !rows.some((r) => r.id)) { note(id, L('ফাইলে id কলাম পাওয়া যায়নি।', 'No id column found in the file.')); return; }
+      wst.pendingEdit = { bar: id, ...diffEdits(rows, id, await membersOf(id)) };
+      note(id, '');
+    } catch (e) { note(id, L('ফাইলটা পড়া যায়নি: ', 'The file could not be read: ') + (e as Error).message); }
+    drawLawyers();
+  }));
+  root.querySelector<HTMLButtonElement>('[data-dir-edit-no]')?.addEventListener('click', () => { wst.pendingEdit = null; drawLawyers(); });
+  root.querySelector<HTMLButtonElement>('[data-dir-edit-ok]')?.addEventListener('click', async () => {
+    const p = wst.pendingEdit;
+    if (!p) return;
+    try {
+      const n = await dirApi.putEdits(p.bar, p.edits);
+      wst.pendingEdit = null;
+      await refreshBars();
+      await syncDir(wst.bars.find((x) => x.id === p.bar)!);
+      wst.local[p.bar] = await dirCount(p.bar);
+      if (wst.q) await search();
+      note(p.bar, L(`তোলা হয়েছে: ${N(p.changed)} জনের তথ্য বদল, ${N(p.added)} জন নতুন। মোট সংশোধন ${N(n)} জন।`, `Given back: ${p.changed} changed, ${p.added} added. Corrections in all: ${n}.`));
+    } catch (e) { note(p.bar, (e as Error).message); }
+    drawLawyers();
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-dir-clear-edits]').forEach((b) => (b.onclick = async () => {
+    const id = b.dataset.dirClearEdits!;
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again'); return; }
+    try { await dirApi.clearEdits(id); await refreshBars(); await syncDir(wst.bars.find((x) => x.id === id)!); wst.local[id] = await dirCount(id); note(id, L('সংশোধন মুছে বারের কপিতে ফেরা হয়েছে।', 'Corrections cleared; back to the bar’s copy.')); } catch (e) { note(id, (e as Error).message); }
+    drawLawyers();
+  }));
   root.querySelectorAll<HTMLInputElement>('[data-dir-file]').forEach((x) => (x.onchange = async () => {
     const id = x.dataset.dirFile!;
     const file = x.files?.[0];
     if (!file) return;
     try {
-      const rows = parseCsv(await file.text());
+      const rows = await readRows(file);
       if (!rows.length || !rows.some((r) => r.id && (r.name || r.name_bn))) { note(id, L('ফাইলে id আর name কলাম পাওয়া যায়নি।', 'No id and name columns found in the file.')); return; }
       const n = await dirApi.fill(id, rows);
       await refreshBars();

@@ -480,6 +480,7 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
   let list: { id: string; name: string; [k: string]: unknown }[] = [];
   const shard = { 101: ['মোঃ আবুল কাশেম', 'MD. ABUL KASHEM', '01710000101', 1, '2026-11-26', '', '', '', 'Sunamganj'], 102: ['রহিমা খাতুন', '', '', 1, ''], 1500: ['করিম উদ্দিন', 'KARIM UDDIN', '01820001500', 3, '2026-11-26', '', '', '', 'Sunamganj'] };
   let jlist: { id: string; name: string; [k: string]: unknown }[] = [];
+  let edits: Record<string, Record<string, string>> = {};
   const scba = { id: 'scba', court: 'supreme', district: '', kind: 'bulk', name: { bn: 'সুপ্রীম কোর্ট আইনজীবী সমিতি', en: 'Supreme Court Bar Association' }, site: 'https://scba.org.bd/members_directory.php', statuses: [], members: 0, withDetail: 0, updated: 1, job: { phase: 'list', error: 'api.scba.org.bd 503' }, shards: {} };
   const folders: Record<string, unknown>[] = [];
   let imported: Record<string, string>[] = [];
@@ -496,6 +497,8 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
     if (u.pathname === '/watch/list') return route.fulfill({ json: { advocates: judgeList ? jlist : list }, headers: h });
     if (u.pathname === '/watch/days') return route.fulfill({ json: { days: [], next: '2026-11-29' }, headers: h });
     if (u.pathname === '/watch/day') return route.fulfill({ json: { date: '2026-11-29', benches: [], read: [], hits: {}, done: false }, headers: h });
+    if (u.pathname === '/dir/edits' && r.method() === 'PUT') { for (const [id, e] of Object.entries(r.postDataJSON().edits as Record<string, Record<string, string>>)) edits[id] = { ...(edits[id] ?? {}), ...e }; Object.assign(bar, { edits: Object.keys(edits).length }); return route.fulfill({ json: { edits: Object.keys(edits).length }, headers: h }); }
+    if (u.pathname === '/dir/edits') return route.fulfill({ json: { edits: u.searchParams.get('bar') === 'dba' ? edits : {} }, headers: h });
     if (u.pathname === '/dir/bars') return route.fulfill({ json: { bars: [scba, bar, ...folders], queue: ['dba', 'scba'] }, headers: h });
     if (u.pathname === '/dir/folder' && r.method() === 'POST') { folders.push({ id: 'f-sylhet', kind: 'file', court: r.postDataJSON().court, district: r.postDataJSON().district, name: { bn: r.postDataJSON().bn, en: r.postDataJSON().en }, site: '', statuses: [], members: 0, withDetail: 0, updated: 2, job: { phase: 'done' }, shards: {} }); return route.fulfill({ json: { id: 'f-sylhet' }, headers: h }); }
     if (u.pathname === '/dir/import') { imported = r.postDataJSON().rows; Object.assign(folders[0], { members: imported.length, shards: { 0: { count: imported.length, detail: imported.length, updated: 3 } } }); return route.fulfill({ json: { members: imported.length }, headers: h }); }
@@ -635,4 +638,28 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
   await page.getByTestId('dy-dir-q-judge').fill('+880 1555 000102');
   await expect(page.getByTestId('dy-dir-found-judge')).toContainText('#102');
   await expect(page.getByTestId('dy-dir-found-judge')).toContainText('☎ 01555000102');
+  // decisions.md 147: a folder saved as files; an edited file given back as corrections
+  const fs = await import('node:fs/promises');
+  const down = async (id: string) => { const d = page.waitForEvent('download'); await page.getByTestId(id).first().click(); const f = await d; return { name: f.suggestedFilename(), text: await fs.readFile((await f.path())!, 'utf8') }; };
+  await expect(folder.getByTestId('dy-dir-files')).toContainText('vCard');
+  const csvOut = await down('dy-dir-export-csv');
+  expect(csvOut.name).toMatch(/^Dhaka-Bar-Association-\d{4}-\d\d-\d\d\.csv$/);
+  expect(csvOut.text).toContain('"MD. ABUL KASHEM"');
+  expect(csvOut.text).toContain('"Sunamganj"');
+  expect((await down('dy-dir-export-xlsx')).name).toMatch(/\.xlsx$/);
+  expect((await down('dy-dir-export-vcf')).text).toContain('BEGIN:VCARD');
+  await folder.getByTestId('dy-dir-edit').setInputFiles({ name: 'dhaka.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeffid,name,email\n101,MD. ABUL KASHEM,kashem@x.bd\n9001,NEW LAWYER,\n') });
+  await expect(folder.getByTestId('dy-dir-edit-preview')).toContainText('১ জনের তথ্য বদলেছে, ১ জন নতুন');
+  await folder.getByTestId('dy-dir-edit-ok').click();
+  await expect(folder.getByTestId('dy-dir-note')).toContainText('তোলা হয়েছে');
+  expect(edits).toEqual({ 101: { email: 'kashem@x.bd' }, 9001: { en: 'NEW LAWYER', email: '' } });
+  await expect(folder.getByTestId('dy-dir-edits')).toContainText('আপনার সংশোধন: ২ জন');
+  await folder.getByTestId('dy-dir-q').fill('kashem@x.bd');
+  await expect(folder.getByTestId('dy-dir-member')).toContainText('MD. ABUL KASHEM');
+  await folder.getByTestId('dy-dir-q').fill('9001');
+  await expect(folder.getByTestId('dy-dir-member')).toContainText('NEW LAWYER');
+  // a search's results saved as a file
+  await page.getByTestId('dy-dir-q-judge').fill('ঢাকা');
+  const jsonOut = await down('dy-dir-found-export-json');
+  expect(JSON.parse(jsonOut.text).map((x: { id: string }) => x.id)).toContain('9001');
 });

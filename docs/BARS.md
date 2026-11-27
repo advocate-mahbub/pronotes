@@ -83,3 +83,19 @@ copying them would spread data the bars did not publish.
   in every judge court bar. A district is matched in Bangla or English. Inside one bar, a district typed means the
   home district only; in the judge-wide box it also means the bar's district. Dhaka's home districts fill in as the
   members' own pages are read, so the counts grow until that is done.
+
+## Files out and back (decisions.md 147)
+
+- Each folder, and each search's results, can be saved from the device copy as **CSV** (UTF-8 with the mark Excel and
+  Numbers need for Bangla), **Excel** (.xlsx, every cell text so a phone keeps its 0), **JSON**, **JSONL** (one
+  member a line), **HTML** (a page that opens and prints anywhere) and **vCard** (.vcf, to put them in Contacts).
+  Columns: bar, bar_name, id, name_bn, name, phone … phone5, email, sanad, bar_no, district, website, status, mark.
+  File names are in English (some browsers drop a Bangla name); the title inside is in the page's language.
+- An edited CSV, Excel, JSON, JSONL or HTML file given back to a folder becomes the admin's **corrections**: only the
+  fields of a row whose column is in that row and whose value changed, and new IDs with a name as members added.
+  Rows of another bar (the bar column) and rows without an ID are left out; members not in the file stay as they
+  are. The page shows what will change before it is sent. A mobile whose leading 0 a spreadsheet dropped is given it
+  back. The ID, status and SCBA mark are not changed by a file.
+- Corrections live in KV `dir:<bar>:edits` (`/dir/edits?bar=`: GET, PUT merges field by field, DELETE clears), apart
+  from the copy, so the weekly re-copy of the bar's site does not undo them; the device applies them on top of its
+  copy. A folder removed takes its corrections with it.
