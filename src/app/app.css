@@ -72,15 +72,28 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--gold); out
 .page.legal .page-body p[data-pstyle="party2"] { margin-left: 245.33px; }
 .page.legal .page-body p[data-pstyle="right"] { text-align: right; }
 .page-body mark { background: #fff2a8; color: inherit; }
-.page-body .tableWrapper { margin: 6pt 0; overflow-x: auto; }
+.page-body .tableWrapper { margin: 6pt 0; overflow-x: auto; position: relative; }
+/* a table worked with a finger (decisions.md 144): ✥ to move it, knobs on the column and row lines */
+.page-body .tableWrapper.tb-active { overflow: visible; }
+.tb-ui { display: none; }
+.tableWrapper.tb-active > .tb-ui { display: block; position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; }
+.tb-ui > div { position: absolute; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tb-move { width: 26px; height: 26px; border-radius: 6px; background: var(--accent); color: var(--accent-fg); font: 16px/26px var(--f-sans, sans-serif); text-align: center; cursor: move; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.tb-col { width: 14px; margin-left: -7px; cursor: col-resize; }
+.tb-col::after { content: ''; position: absolute; left: 3px; top: -22px; width: 8px; height: 18px; border-radius: 4px; background: var(--accent); }
+.tb-row { height: 14px; margin-top: -7px; cursor: row-resize; }
+.tb-row::after { content: ''; position: absolute; top: 3px; left: -22px; width: 18px; height: 8px; border-radius: 4px; background: var(--accent); }
+.tb-col.on, .tb-row.on { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.tb-drop { position: fixed; z-index: 60; height: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; display: none; }
+@media print { .tb-ui, .tb-drop { display: none !important; } }
 .page-body table { border-collapse: collapse; table-layout: fixed; width: 573.33px; }
 .page-body td, .page-body th { border: 1px solid currentColor; padding: 2px 6px; vertical-align: top; }
 .page-body th { font-weight: 700; }
 .page-body td p, .page-body th p { text-indent: 0 !important; margin: 0; text-align: left; line-height: 1.3; }
-.page-body table:not([style*="width"]) tr > :nth-child(1):nth-last-child(4) { width: 8.14%; }
-.page-body table:not([style*="width"]) tr > :nth-child(2):nth-last-child(3) { width: 19.77%; }
-.page-body table:not([style*="width"]) tr > :nth-child(3):nth-last-child(2) { width: 22.09%; }
-.page-body table:not([style*="width"]) tr > :nth-child(4):nth-last-child(1) { width: 50%; }
+.page-body table:not([style^="width"]):not([style*=" width"]):not([style*=";width"]) tr > :nth-child(1):nth-last-child(4) { width: 8.14%; }
+.page-body table:not([style^="width"]):not([style*=" width"]):not([style*=";width"]) tr > :nth-child(2):nth-last-child(3) { width: 19.77%; }
+.page-body table:not([style^="width"]):not([style*=" width"]):not([style*=";width"]) tr > :nth-child(3):nth-last-child(2) { width: 22.09%; }
+.page-body table:not([style^="width"]):not([style*=" width"]):not([style*=";width"]) tr > :nth-child(4):nth-last-child(1) { width: 50%; }
 .page-body .selectedCell { background: var(--accent-soft); }
 .pstyle { min-height: 44px; max-width: 220px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: 14px var(--f-sans); padding: 0 6px; }
 .btn.small { min-height: 40px; padding: 0 12px; font-size: 14px; }
@@ -487,7 +500,8 @@ button, select, .chip, .key, summary { touch-action: manipulation; }
 /* ---------- tables: styles, borders, alignment (v2.0+) ---------- */
 .page-body table { --tb-w: 1px; --tb-c: currentColor; --tb-pad: 6px; width: 100%; }
 .page-body table[data-fit="auto"] { width: auto; table-layout: auto; }
-.page-body table[style*="width"] { width: auto; }
+/* a width of its own (columns set by hand); "min-width" alone, which every table has, is not one (decisions.md 144) */
+.page-body table:is([style^="width"], [style*=" width"], [style*=";width"]) { width: auto; }
 .page-body table[data-talign="center"] { margin-left: auto; margin-right: auto; }
 .page-body table[data-talign="right"] { margin-left: auto; margin-right: 0; }
 .page-body td, .page-body th { border: var(--tb-w) solid var(--tb-c); padding: 2px var(--tb-pad); }

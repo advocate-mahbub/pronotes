@@ -13,3 +13,4 @@ export * from './fraction';
 export * from './interim';
 export * from './list-styles';
 export * from './selection-keys';
+export * from './table-touch';

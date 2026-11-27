@@ -146,3 +146,23 @@ export function applyKbHeight(pct: number): void {
   document.documentElement.style.setProperty('--kb-hs', String(Math.max(KB_H_MIN, Math.min(KB_H_MAX, pct)) / 100));
 }
 export const saveKbHeight = (pct: number) => { save('device.kbHeight', pct); applyKbHeight(pct); };
+
+// ---------- the keyboard lifted from the bottom edge (this device; owner's note, decisions.md 144) ----------
+// 100% = the keyboard's own height, on the bottom edge. More = the same keys, with empty room under them,
+// so the keyboard rises to where the thumbs are while the hands hold the iPad (as the old grip did).
+// Never more than half the screen.
+export const KB_LIFT_MIN = 100;
+export const KB_LIFT_MAX = 300;
+export const KB_LIFT_EVENT = 'pn-kb-lift';
+const clampLift = (n: number) => Math.max(KB_LIFT_MIN, Math.min(KB_LIFT_MAX, Number(n) || KB_LIFT_MIN));
+export const loadKbLift = () => clampLift(load<number>('device.kbLift', KB_LIFT_MIN));
+export const saveKbLift = (pct: number) => {
+  save('device.kbLift', clampLift(pct));
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(KB_LIFT_EVENT, { detail: clampLift(pct) }));
+};
+/** The room under the keys, in px: the keyboard grows to `pct` of its own height, but never past half the screen. */
+export function liftRoom(keysHeight: number, pct: number, screenHeight: number): number {
+  if (pct <= KB_LIFT_MIN || keysHeight <= 0) return 0;
+  const want = (keysHeight * (clampLift(pct) - 100)) / 100;
+  return Math.round(Math.max(0, Math.min(want, screenHeight * 0.5 - keysHeight)));
+}

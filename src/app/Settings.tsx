@@ -15,7 +15,7 @@ import type { VoiceModes } from './voice-modes';
 import { NumberField } from './NumberField';
 import { FontSample } from './FontSample';
 import { loadQuotePrefs, saveQuotePrefs, quoteList, type Quote, type QuotePrefs } from './font-quotes';
-import { PALETTES, KB_THEMES, KB_H_MIN, KB_H_MAX, KB_CLEAR_MAX, LOOK_STYLES, applyPalette, loadPalette, loadKbLook, saveKbLook, loadLook, saveLook, colorsOf, contrast, textOn, loadKbHeight, saveKbHeight, type Palette, type KbLook, type KbColors, type Look } from './look';
+import { PALETTES, KB_THEMES, KB_H_MIN, KB_H_MAX, KB_LIFT_MIN, KB_LIFT_MAX, KB_CLEAR_MAX, LOOK_STYLES, applyPalette, loadPalette, loadKbLook, saveKbLook, loadLook, saveLook, colorsOf, contrast, textOn, loadKbHeight, saveKbHeight, loadKbLift, saveKbLift, type Palette, type KbLook, type KbColors, type Look } from './look';
 import { WORD_SHORTCUTS, showKeys } from '../editor/word-shortcuts';
 
 export interface FontInfo {
@@ -1167,6 +1167,7 @@ function styleName(f: { italic?: boolean; weight?: number }): string {
 function KbLookFields() {
   const { t } = useT();
   const [h, setH] = useState(loadKbHeight);
+  const [lift, setLift] = useState(loadKbLift);
   const [look, setLook] = useState<KbLook>(loadKbLook);
   const put = (l: KbLook) => { setLook(l); saveKbLook(l); };
   const c = colorsOf(look);
@@ -1175,8 +1176,13 @@ function KbLookFields() {
   const COLOR_FIELDS: [keyof KbColors, string][] = [['bg', 'পটভূমি'], ['key', 'কী'], ['fg', 'অক্ষর'], ['active', 'চাপা বা চালু কী']];
   return (
     <>
-      <Line info="ProNotes-এর কিবোর্ডের কী কতটা উঁচু হবে। ১০০% = আগের মাপ। এটা শুধু এই ডিভাইসের জন্য, কারণ প্রতিটা পর্দা আলাদা।">
+      <Line info="কিবোর্ড কতটা ওপরে উঠবে। কী একই মাপে থাকে, শুধু কী-গুলোর নিচের ফাঁকা জায়গা বাড়ে, তাই iPad দুই হাতে ধরে লেখার সময় কী আঙুলের কাছে আসে। ১০০% = নিচের কিনারায়, ২০০% = কিবোর্ডের সমান ফাঁকা নিচে। যত বাড়ান, পর্দার অর্ধেকের বেশি ওঠে না। ফোনে কাজ করে না। শুধু এই ডিভাইসের জন্য।">
         <label className="srow"><span>{t('কিবোর্ডের উচ্চতা')} (%)</span>
+          <NumberField min={KB_LIFT_MIN} max={KB_LIFT_MAX} step={10} steppers testid="kb-lift" value={lift} onChange={(n) => { setLift(n); saveKbLift(n); }} />
+        </label>
+      </Line>
+      <Line info="ProNotes-এর কিবোর্ডের কী কতটা উঁচু হবে। ১০০% = আগের মাপ। এটা শুধু এই ডিভাইসের জন্য, কারণ প্রতিটা পর্দা আলাদা।">
+        <label className="srow"><span>{t('কী-এর উচ্চতা')} (%)</span>
           <NumberField min={KB_H_MIN} max={KB_H_MAX} step={5} steppers testid="kb-height" value={h} onChange={(n) => { setH(n); saveKbHeight(n); }} />
         </label>
       </Line>

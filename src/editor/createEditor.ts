@@ -13,7 +13,8 @@ import { CharFormatting, FormattingMarks, PageBreak, ParagraphFormatting } from 
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
-import { TableTools, SyncTableView } from './table-tools';
+import { TableTools } from './table-tools';
+import { TableTouch, TouchTableView } from './table-touch';
 import { WordShortcuts } from './word-shortcuts';
 import { SelectionKeys } from './selection-keys';
 import { SelectionMark } from './selection-mark';
@@ -60,7 +61,9 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     TextAlign.extend(noKeys).configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     Subscript,
     Superscript,
-    TableKit.configure({ table: { resizable: false, View: SyncTableView } }),
+    TableKit.configure({ table: { resizable: false, View: TouchTableView } }),
+    // the table worked with a finger: move it, column and row lines (decisions.md 144)
+    TableTouch,
     TableTools,
     LegalParagraph,
     ParagraphFormatting,

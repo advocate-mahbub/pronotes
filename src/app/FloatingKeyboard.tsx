@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { load, save } from './prefs';
 import { useT } from '../i18n';
 import { KbEdgeContext } from './OnScreenKeyboard';
+import { KB_LIFT_EVENT, KB_LIFT_MIN, liftRoom, loadKbLift } from './look';
 
 /**
  * The keyboard as a small panel that floats over the page, like the iPad's own floating keyboard and Gboard's;
@@ -135,6 +136,35 @@ export function LiftableKeyboard({ children, phone = false, edgeToEdge = false }
     mo?.observe(el, { childList: true, subtree: true });
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', later); vv?.removeEventListener('resize', later); ro?.disconnect(); mo?.disconnect(); el.style.removeProperty('--kb-hs'); };
   }, [phone]);
+  // iPad (and any bigger screen): lifted from the bottom edge by Settings → কিবোর্ড → কিবোর্ডের উচ্চতা. The keys keep
+  // their size; only the empty room under them grows (decisions.md 144). Not on a phone, where the keys are fitted
+  // to the screen above.
+  const [lift, setLift] = useState(loadKbLift);
+  useEffect(() => {
+    const on = (e: Event) => setLift(Number((e as CustomEvent<number>).detail) || KB_LIFT_MIN);
+    window.addEventListener(KB_LIFT_EVENT, on);
+    return () => window.removeEventListener(KB_LIFT_EVENT, on);
+  }, []);
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    if (phone || lift <= KB_LIFT_MIN) { el.style.removeProperty('padding-bottom'); delete el.dataset.lift; return; }
+    const fit = () => {
+      const now = parseFloat(el.style.paddingBottom) || 0;
+      const keys = el.getBoundingClientRect().height - now;
+      const room = liftRoom(keys, lift, window.visualViewport?.height ?? window.innerHeight);
+      if (Math.abs(room - now) >= 1) el.style.paddingBottom = room + 'px';
+      el.dataset.lift = String(room);
+    };
+    fit();
+    const vv = window.visualViewport;
+    window.addEventListener('resize', fit);
+    vv?.addEventListener('resize', fit);
+    // another keypad (১২৩, ৴৵৶) or the split keyboard has another height
+    const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(fit) : null;
+    mo?.observe(el, { childList: true, subtree: true });
+    return () => { window.removeEventListener('resize', fit); vv?.removeEventListener('resize', fit); mo?.disconnect(); el.style.removeProperty('padding-bottom'); delete el.dataset.lift; };
+  }, [phone, lift]);
   return (
     <div ref={wrap} className={'kb-liftwrap' + (phone ? ' phone' : '') + (reach ? ' reach' : '')} data-testid="kb-liftwrap"
       style={reach ? { marginLeft: -reach.l, width: reach.w } : undefined}>
