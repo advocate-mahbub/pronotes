@@ -7,6 +7,7 @@
  * a line, that holds a mobile number gives one lawyer.
  */
 import { DISTRICTS } from '../../../../apps-site/diary/districts.ts';
+import { joinPhones } from './phones.js';
 
 const BN = '০১২৩৪৫৬৭৮৯';
 const ascii = (s) => s.replace(/[০-৯]/g, (d) => String(BN.indexOf(d)));
@@ -35,7 +36,7 @@ export function parsePortal(html) {
     if (!name) continue;
     const id = phones[0];
     if (out.has(id)) continue;
-    out.set(id, { id, ...(/[ঀ-৿]/.test(name) ? { bn: name } : { en: name }), phone: [...new Set(phones)].join(', ').slice(0, 40), statusText: '' });
+    out.set(id, { id, ...(/[ঀ-৿]/.test(name) ? { bn: name } : { en: name }), phone: joinPhones(...phones), statusText: '' });
   }
   return [...out.values()];
 }

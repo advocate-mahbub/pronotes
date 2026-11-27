@@ -161,3 +161,10 @@ table.dy-month { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .dy-dir-district { border-top: 1px dashed var(--line); padding: 6px 0; }
 .dy-dir-district:first-of-type { border-top: 0; }
 .dy-mark { color: #d98b00; }
+/* the advocates' page in two tabs; more numbers; the server's order of work (decisions.md 145) */
+.dy-lw-tabs { margin: 4px 0 10px; }
+.dy-lw-tabs .dy-chip { font-size: 15px; padding: 6px 16px; }
+.dy-phones { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin: 6px 0; }
+.dy-phones legend { font-size: 14px; padding: 0 4px; }
+.dy-queue { margin: 6px 0; padding-left: 22px; }
+.dy-queue li { margin: 3px 0; }

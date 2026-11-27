@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS modules of the Worker
-import { dirStep, dirMember, dirHandle, dirRun, cleanImport, shardOf, LIST_PAGES } from '../../worker/court/src/dir.js';
+import { dirStep, dirMember, dirHandle, dirRun, cleanImport, shardOf, runOrder, BARS, LIST_PAGES } from '../../worker/court/src/dir.js';
 // @ts-expect-error plain JS module of the Worker
 import { parseList as rabaList } from '../../worker/court/src/bars/raba.js';
 // @ts-expect-error plain JS module of the Worker
@@ -62,7 +62,7 @@ describe('the directory copy', () => {
     expect(i.withDetail).toBe(30);
     const s = JSON.parse(env.WATCH.m.get('dir:dba:s:0')!);
     // decisions.md 143: the e-mail and the home district are kept; the father's name and the rest are not
-    expect(s[7]).toEqual(['সদস্য 7', 'MEMBER NUMBER 7', '01700000007', 1, '2026-11-26', '', 'x@example.com', '', 'Lakshmipur', '']);
+    expect(s[7]).toEqual(['সদস্য 7', 'MEMBER NUMBER 7', '01700000007', 1, '2026-11-26', '', 'x@example.com', '', 'Lakshmipur', '', '']);
     expect(JSON.stringify(s)).not.toContain('NOT READ');
     i = await dirStep(env, 'dba', { get: get(calls), now: Date.parse('2026-11-26T10:10:00Z') });
     expect(i.job.phase).toBe('done');
@@ -113,7 +113,7 @@ ${id - 990}(A)</td><td class="first_name-field">
     expect(calls).toEqual(['https://raba.com.bd/membership/?listpage=1&instance=1', 'https://raba.com.bd/membership/?listpage=2&instance=1']);
     expect(i.members).toBe(30);
     expect(i.job.phase).toBe('done');
-    expect(JSON.parse(env.WATCH.m.get('dir:raba:s:1')!)['1005']).toEqual(['', 'Member 1005', '01700001005', 0, '2026-11-27', '', '', '15(A)', '', '']);
+    expect(JSON.parse(env.WATCH.m.get('dir:raba:s:1')!)['1005']).toEqual(['', 'Member 1005', '01700001005', 0, '2026-11-27', '', '', '15(A)', '', '', '']);
   });
   it('Supreme Court Bar: one POST to its API; only ID, name, mobile, status kept; Chittagong keeps the LIN', async () => {
     const env = { WATCH: kv() };
@@ -125,7 +125,7 @@ ${id - 990}(A)</td><td class="first_name-field">
     expect(asked).toEqual([['https://api.scba.org.bd/api/esl/memberlist', { method: 'POST' }]]);
     expect(i).toMatchObject({ members: 2, job: { phase: 'done', error: '' } });
     const s0 = JSON.parse(env.WATCH.m.get('dir:scba:s:0')!);
-    expect(s0['12']).toEqual(['', 'ABUL KASHEM', '01700000012', 'Active', '2026-11-27', '', 'a@k.bd', '', '', '**']);
+    expect(s0['12']).toEqual(['', 'ABUL KASHEM', '01700000012', 'Active', '2026-11-27', '', 'a@k.bd', '', '', '**', '']);
     expect(JSON.stringify(s0)).not.toContain('p.jpg');
     expect(JSON.stringify(s0)).not.toContain('NOT KEPT');
     await dirStep(env, 'cdba', { get, now: Date.parse('2026-11-27T04:00:00Z') });
@@ -155,7 +155,7 @@ ${id - 990}(A)</td><td class="first_name-field">
     expect((await call(`/dir/folder?bar=${id}`, { method: 'DELETE' })).b).toEqual({ removed: id });
     expect([...env.WATCH.m.keys()].some((k) => k.startsWith(`dir:${id}`))).toBe(false);
     expect(shardOf('S-1200')).toBe(1);
-    expect(cleanImport([{ id: ' 9 ', name: ' X  Y ', email: 'x@y.z', sanad: '55', district: 'Feni' }])).toEqual([{ id: '9', en: 'X Y', bn: '', phone: '', statusText: '', email: 'x@y.z', sanad: '55', barNo: '', district: 'Feni' }]);
+    expect(cleanImport([{ id: ' 9 ', name: ' X  Y ', email: 'x@y.z', sanad: '55', district: 'Feni' }])).toEqual([{ id: '9', en: 'X Y', bn: '', phone: '', statusText: '', email: 'x@y.z', sanad: '55', barNo: '', district: 'Feni', web: '' }]);
   });
 });
 describe('Gazipur: Dhaka’s software at another site', () => {
@@ -197,5 +197,42 @@ describe('judiciary portals', () => {
     expect(BARS['j-dhaka']).toBeUndefined(); // Dhaka has its bar's own list
     expect(DISTRICTS).toHaveLength(64);
     expect(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((g) => DISTRICTS.filter((d) => d.group === g).length)).toEqual([6, 11, 8, 7, 9, 11, 12]);
+  });
+});
+
+// decisions.md 145: every number, a website, the order of work
+describe('more numbers; the order of work', () => {
+  it('several numbers in one field: each once, in order; too short to be a number left out', async () => {
+    // @ts-expect-error plain JS module of the Worker
+    const { joinPhones } = await import('../../worker/court/src/bars/phones.js');
+    expect(joinPhones('01711-000001, 01811 000002', '01711000001', '9', null, '+8801911000003')).toBe('01711000001, 01811000002, +8801911000003');
+    expect(cleanImport([{ id: '1', name: 'A', phone: '017110', phone2: '018110', whatsapp: '019110', tel: '02-9', website: 'a.bd' }])[0])
+      .toMatchObject({ phone: '017110, 018110, 019110', web: 'a.bd' });
+  });
+  it('the Supreme Court Bar: the mobile and the office phone; not the emergency contact', async () => {
+    const env = { WATCH: kv() };
+    const get = async () => JSON.stringify([{ memberId: 3, memberName: 'A', mobile: '01700000003', vTelOffice: '02-9550000', emergencyPhone: '01999999999' }]);
+    await dirStep(env, 'scba', { get, now: Date.parse('2026-11-27T04:00:00Z') });
+    expect(JSON.parse(env.WATCH.m.get('dir:scba:s:0')!)['3'][2]).toBe('01700000003, 029550000');
+  });
+  it('the quick lists first, then the members’ pages, then the weekly copies again', () => {
+    const now = Date.parse('2026-11-27T04:00:00Z');
+    const ix = (phase: string, done = '') => ({ job: { phase, done } });
+    const order = runOrder([['dba', ix('detail')], ['cdba', ix('done', '2026-11-26')], ['raba', ix('done', '2026-11-01')], ['p1', ix('list')], ['gdba', ix('detail')], ['p2', ix('list', '2026-11-01')]], now);
+    expect(order.map(([id]: [string]) => id)).toEqual(['p1', 'dba', 'gdba', 'raba', 'p2']);
+  });
+  it('the scheduled run: Dhaka’s members’ pages wait while a district never read is waiting', async () => {
+    const env = { WATCH: kv() };
+    const now = Date.parse('2026-11-27T04:00:00Z');
+    for (const id of Object.keys(BARS)) env.WATCH.m.set(`dir:${id}:index`, JSON.stringify({ members: 0, shards: {}, job: { phase: 'done', done: '2026-11-26' } }));
+    env.WATCH.m.set('dir:dba:index', JSON.stringify({ members: 1, shards: {}, job: { phase: 'detail' } }));
+    const portal = Object.keys(BARS).find((id) => BARS[id].kind === 'portal' || id.startsWith('j-')) ?? Object.keys(BARS).at(-1)!;
+    env.WATCH.m.set(`dir:${portal}:index`, JSON.stringify({ members: 0, shards: {}, job: { phase: 'list' } }));
+    const calls: string[] = [];
+    await dirRun(env, { get: async (u: string) => { calls.push(u); return '<table></table>'; }, now });
+    expect(calls.some((u) => u.includes('dhakabarassociation'))).toBe(false);
+    expect(calls.length).toBeGreaterThan(0);
+    const bars = await dirHandle(new Request('https://w.test/dir/bars'), env, new URL('https://w.test/dir/bars'), (b: unknown) => ({ b }));
+    expect(bars.b.queue.indexOf('dba')).toBeGreaterThan(bars.b.queue.indexOf(portal));
   });
 });

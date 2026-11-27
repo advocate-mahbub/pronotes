@@ -4,6 +4,8 @@
  * own page gives the name in English (as the cause lists write it) and the phone. Only these are kept: the pages
  * also show the father's name, religion, addresses and more, which are not read.
  */
+import { joinPhones } from './phones.js';
+
 export const id = 'dba';
 export const name = { bn: 'ঢাকা আইনজীবী সমিতি', en: 'Dhaka Bar Association' };
 export const site = 'https://dhakabarassociation.com/site/';
@@ -42,7 +44,7 @@ export function parseDetail(html) {
   const status = html.match(/<h5>Member Status<\/h5>\s*<p[^>]*>([^<]*)</)?.[1] ?? '';
   const email = html.match(/fa-envelope"><\/i><\/span>\s*([^<\s]+@[^<\s]+)\s*</)?.[1] ?? '';
   const home = html.match(/<strong>District<\/strong><\/td>\s*<td[^>]*>[^<]*<\/td>\s*<td>([^<]*)<\/td>/)?.[1] ?? '';
-  return { en: text(nm[1]), phone: phone.replace(/[^\d+,/ ]/g, '').trim().slice(0, 40), status: status.trim(), email: email.trim().slice(0, 120), district: text(home).slice(0, 40) };
+  return { en: text(nm[1]), phone: joinPhones(phone), status: status.trim(), email: email.trim().slice(0, 120), district: text(home).slice(0, 40) };
 }
 
 /** the same software at another bar's site (decisions.md 140): the same pages, statuses and member pages */

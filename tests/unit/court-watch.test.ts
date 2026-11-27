@@ -20,8 +20,12 @@ describe('watch list', () => {
     expect(targetDay(Date.parse('2026-11-27T02:00:00Z'))).toBe('2026-11-29'); // Friday morning
   });
   it('keeps only the known fields; a name is needed', () => {
-    expect(cleanAdvocate({ name: '  Abul Kashem ', phone: '017', evil: 'x', id: 'a' }, 5)).toEqual({ id: 'a', name: 'Abul Kashem', alt: '', memberId: '', phone: '017', email: '', note: '', added: 5, bar: '', notify: false });
+    expect(cleanAdvocate({ name: '  Abul Kashem ', phone: '017', evil: 'x', id: 'a' }, 5)).toEqual({ id: 'a', name: 'Abul Kashem', alt: '', memberId: '', phone: '017', phones: [], email: '', web: '', note: '', added: 5, bar: '', notify: false });
     expect(cleanAdvocate({ name: ' ' })).toBeNull();
+    // decisions.md 144: up to four more numbers, each with what it is; a website
+    const more = cleanAdvocate({ name: 'A', phones: [{ no: ' 01811 ', tag: 'whatsapp' }, { no: '029', tag: 'evil' }, { no: '' }, { no: '3' }, { no: '4' }, { no: '5' }], web: ' https://a.bd ' }, 1);
+    expect(more.phones).toEqual([{ no: '01811', tag: 'whatsapp' }, { no: '029', tag: '' }, { no: '3', tag: '' }, { no: '4', tag: '' }]);
+    expect(more.web).toBe('https://a.bd');
   });
   it('finds each advocate by the name or another spelling, spelled the usual ways', () => {
     const rows = [row(1, ['Mr. Mahbubor Rahaman']), row(2, ['Mr. A.K.M. Fazlul Haque']), row(3, ['Mrs. Z'])];
