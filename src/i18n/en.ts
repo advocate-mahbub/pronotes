@@ -232,6 +232,8 @@ export const EN: Record<string, string> = {
   "কালো": "Black",
   "নিজের রং": "My own colours",
   "কিবোর্ডের উচ্চতা": "Keyboard height",
+  "কী-এর উচ্চতা": "Key height",
+  "কিবোর্ড কতটা ওপরে উঠবে। কী একই মাপে থাকে, শুধু কী-গুলোর নিচের ফাঁকা জায়গা বাড়ে, তাই iPad দুই হাতে ধরে লেখার সময় কী আঙুলের কাছে আসে। ১০০% = নিচের কিনারায়, ২০০% = কিবোর্ডের সমান ফাঁকা নিচে। যত বাড়ান, পর্দার অর্ধেকের বেশি ওঠে না। ফোনে কাজ করে না। শুধু এই ডিভাইসের জন্য।": "How high the keyboard sits. The keys keep their size; only the empty room under them grows, so the keys come to your thumbs while you hold the iPad. 100% = on the bottom edge, 200% = room as tall as the keyboard under it. It never rises past half the screen. Not on a phone. For this device only.",
   "কিবোর্ডের থিম": "Keyboard theme",
   "পটভূমি": "Background",
   "কী": "Keys",
