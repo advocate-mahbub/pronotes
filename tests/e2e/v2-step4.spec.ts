@@ -19,7 +19,7 @@ async function start(page: Page) {
   await editor(page).click();
 }
 const openConverter = async (page: Page) => {
-  await page.getByTestId('tab-tools').click();
+  await page.getByTestId('tab-review').click();
   await page.getByTestId('bijoy-toggle').click();
 };
 
@@ -135,7 +135,7 @@ test('envelope: খাম #10 from the পাতা tab, landscape, text directi
     HTMLAnchorElement.prototype.click = function () { w.__files.push({ name: this.download, url: this.href }); };
   });
   await start(page);
-  await page.getByTestId('tab-page').click();
+  await page.getByTestId('tab-layout').click();
   // one envelope in the menu (#10); DL and C5 are no longer offered
   await expect(page.getByTestId('paper').locator('option')).toHaveText(['Legal (8.5 × 14")', 'Folio (210 × 330 mm)', 'A4 (210 × 297 mm)', 'খাম #10 (4⅛ × 9½")', 'নিজের মাপ…']);
   await page.getByTestId('paper').selectOption('env-10');
@@ -160,7 +160,7 @@ test('envelope: খাম #10 from the পাতা tab, landscape, text directi
   expect(xml).toContain('w:textDirection w:val="tbRl"');
   // the setting stays with the document
   await page.reload();
-  await page.getByTestId('tab-page').click();
+  await page.getByTestId('tab-layout').click();
   await page.getByTestId('text-dir').click();
   await expect(page.getByTestId('dir-tb')).toHaveAttribute('aria-pressed', 'true');
 });

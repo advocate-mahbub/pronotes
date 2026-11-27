@@ -1301,5 +1301,9 @@ export const EN: Record<string, string> = {
   "WhatsApp আর SMS এই নম্বরে যাবে; খালি রাখলে অ্যাপে নিজে বেছে নেবেন": "WhatsApp and SMS go to this number; left empty, you choose in the app",
   "লেখা কপি হবে, তারপর {app} খুলবে": "The text is copied, then {app} opens",
   "আরও…": "More…",
-  "পাঠানোর সারি দেখান / লুকান": "Show / hide the send row",
+  // the ribbon in Word's order (decisions.md 151)
+  "লেআউট": "Layout",
+  "রিভিউ": "Review",
+  "মেইলিং": "Mailings",
+  "হেডার ও ফুটার": "Header & Footer",
 };

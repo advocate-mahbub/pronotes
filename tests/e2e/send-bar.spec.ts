@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// decisions.md 150: a note's own row of send buttons — the text (selection, or all) goes into the app's link
+// decisions.md 150, 151: the send buttons in the ribbon's Mailings tab; a note opens on it
 test('a note: write, then each button opens its app with the text; a number goes to WhatsApp and SMS', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   // the web addresses open in a new tab: kept here instead of opened
@@ -48,26 +48,13 @@ test('a note: write, then each button opens its app with the text; a number goes
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('সকাল ১০টা');
 });
 
-test('a phone: the row folded, 📨 shows it', async ({ page }) => {
-  await page.goto('./');
-  if (!(await page.getByTestId('new-doc').isVisible())) await page.getByTestId('side-toggle').first().click();
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-note').click();
-  await expect(page.getByTestId('send-bar')).toBeVisible();
-  // the same note on a short screen: opened again, the row folded
-  await page.setViewportSize({ width: 375, height: 600 });
-  await page.reload();
-  await expect(page.getByTestId('editor')).toBeVisible();
-  await expect(page.getByTestId('send-bar')).toHaveCount(0);
-  await page.getByTestId('send-toggle').click();
-  await expect(page.getByTestId('send-bar')).toBeVisible();
-});
-
-test('a legal draft has no send row', async ({ page }) => {
+test('a legal draft: the send buttons are in Mailings, not in front', async ({ page }) => {
   await page.goto('./');
   if (!(await page.getByTestId('new-doc').isVisible())) await page.getByTestId('side-toggle').first().click();
   await page.getByTestId('new-doc').click();
   await page.getByTestId('new-legal').click();
   await expect(page.getByTestId('editor')).toBeVisible();
   await expect(page.getByTestId('send-bar')).toHaveCount(0);
+  await page.getByTestId('tab-mailings').click();
+  await expect(page.getByTestId('send-whatsapp')).toBeVisible();
 });

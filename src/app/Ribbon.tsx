@@ -1,5 +1,8 @@
 /**
- * Word-like ribbon: tabs (Home, Insert, Page, View, Tools; Table tabs while the caret is in a table).
+ * Word-like ribbon, in Word's order (decisions.md 151): Home, Insert, Layout, Review, Mailings, View, and the Table
+ * tabs while the caret is in a table. Each job has one place: page numbers are in Insert (Header & footer), paper and
+ * margins in Layout, the document's language with the proofing tools in Review, sending in Mailings. A note has Home,
+ * Insert, Review and Mailings, and opens on Mailings so its send buttons are at hand.
  * Every tab is made of named groups (docs/ribbon-plan.md). On a narrow ribbon (iPad portrait) the
  * less-used Home tools move into "⋯"; find/replace always sit there (their main place is Tools).
  */
@@ -25,7 +28,7 @@ const TEXT_DIRS: { id: TextDir; label: string; note: string }[] = [
 ];
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 
-export type RibbonTab = 'home' | 'insert' | 'page' | 'view' | 'tools' | 'tdesign' | 'table';
+export type RibbonTab = 'home' | 'insert' | 'layout' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table';
 
 interface Props {
   editor: Editor;
@@ -63,8 +66,10 @@ interface Props {
   pages: number;
   /** current zoom in percent (for the zoom box) */
   zoomPct: number;
-  /** Opens the law dictionary (Tools tab); left out, the button is not shown. */
+  /** Opens the law dictionary (Review tab); left out, the button is not shown. */
   onLawDictionary?: () => void;
+  /** The Mailings tab's send buttons (decisions.md 150, 151). */
+  mailings?: ReactNode;
 }
 
 /** At or below this width (px) the less-used Home tools go into "⋯" (iPad portrait is 768–834). */
@@ -98,11 +103,12 @@ export function Ribbon(p: Props) {
   }, [ed]);
 
   const inTable = ed.isActive('table');
-  const [tab, setTab] = useState<RibbonTab>('home');
+  // a note opens on Mailings, so its send buttons are in front (decisions.md 151)
+  const [tab, setTab] = useState<RibbonTab>(() => (p.kind === 'note' && p.mailings ? 'mailings' : 'home'));
   const [collapsed, setCollapsed] = useState(() => load('ribbonCollapsed', false));
   useEffect(() => save('ribbonCollapsed', collapsed), [collapsed]);
   useEffect(() => {
-    if ((!inTable && (tab === 'table' || tab === 'tdesign')) || (p.kind !== 'legal' && (tab === 'page' || tab === 'view'))) setTab('home');
+    if ((!inTable && (tab === 'table' || tab === 'tdesign')) || (p.kind !== 'legal' && (tab === 'layout' || tab === 'view'))) setTab('home');
   }, [inTable, tab, p.kind]);
 
   // ----- current values -----
@@ -305,7 +311,7 @@ export function Ribbon(p: Props) {
       {btn('▣', t('সব সিলেক্ট'), false, () => chain().selectAll().run(), 'select-all')}
     </>
   );
-  /** Find and replace: main place is Tools; on Home only inside "⋯" (one front button per job). */
+  /** Find and replace: main place is Review; on Home only inside "⋯" (one front button per job). */
   const findTools = (
     <>
       {btn('🔍', t('খুঁজুন (Ctrl+F)'), false, () => p.onFind(false), 'find-open')}
@@ -409,6 +415,35 @@ export function Ribbon(p: Props) {
     </>
   );
 
+  const pg = p.page;
+  const setPg = (patch: Partial<PageSetup>) => p.onPage(normalizePage({ ...pg, ...patch }, pg));
+  const marginId = MARGIN_PRESETS.find((x) => JSON.stringify(x.m) === JSON.stringify(pg.margins))?.id ?? 'custom';
+  /** the document's language (numbers, dates, hyphenation): with the proofing tools in Review */
+  const docLang = group(t('ভাষা'), (
+      <select className="sel lang" aria-label={t('ডকুমেন্টের ভাষা')} title={t('ডকুমেন্টের ভাষা')} data-testid="doc-lang" value={pg.lang} onChange={(e) => setPg({ lang: e.target.value as PageSetup['lang'] })}>
+        <option value="bn">{t('ডকুমেন্ট: বাংলা')}</option>
+        <option value="en">{t('ডকুমেন্ট: English')}</option>
+      </select>
+  ));
+  /** page numbers: Insert → Header & footer (Word's place) */
+  const headerFooter = group(t('হেডার ও ফুটার'), (
+      <Popover label={t('পাতা নম্বর ▾')} title={t('পাতা নম্বর')} testid="page-numbers">
+        {(close) => (
+          <div className="menu">
+            <button type="button" data-testid="pn-off" aria-pressed={!pg.pageNumbers.show} onClick={() => { setPg({ pageNumbers: { ...pg.pageNumbers, show: false } }); close(); }}>{t('পাতা নম্বর নেই')}</button>
+            {(['left', 'center', 'right'] as const).map((a) => (
+              <button key={a} type="button" data-testid={'pn-' + a} aria-pressed={pg.pageNumbers.show && pg.pageNumbers.align === a}
+                onClick={() => { setPg({ pageNumbers: { ...pg.pageNumbers, show: true, align: a } }); close(); }}>
+                {t({ left: 'নিচে বামে', center: 'নিচে মাঝে', right: 'নিচে ডানে' }[a])}
+              </button>
+            ))}
+            <button type="button" data-testid="pn-style" onClick={() => { setPg({ pageNumbers: { ...pg.pageNumbers, style: pg.pageNumbers.style === 'full' ? 'number' : 'full' } }); close(); }}>
+              {pg.pageNumbers.style === 'full' ? t('শুধু নম্বর দেখান') : t('পুরো লেখা দেখান (পাতা – ১/৩)')}
+            </button>
+          </div>
+        )}
+      </Popover>
+  ));
   const insert = (
     <>
       {group(t('টেবিল'), (
@@ -418,6 +453,7 @@ export function Ribbon(p: Props) {
         </>
       ))}
       {group(t('পাতা'), btn(t('পাতা ভাঙা'), t('নতুন পাতা (Ctrl/⌘+Enter)'), false, () => chain().setPageBreak().run(), 'page-break'))}
+      {legal && headerFooter}
       {group(t('লেখা'), (
         <>
       <Popover label="Ω" title={t('বিশেষ চিহ্ন')} testid="symbols">
@@ -442,7 +478,7 @@ export function Ribbon(p: Props) {
     </>
   );
 
-  const tools = (
+  const review = (
     <>
       {group(t('খোঁজা ও গণনা'), (
         <>
@@ -457,16 +493,14 @@ export function Ribbon(p: Props) {
           {p.onLawDictionary && btn(t('⚖ আইনি অভিধান'), 'ProNotes Law Dictionary', false, p.onLawDictionary, 'tools-dictionary')}
         </>
       ))}
+      {legal && docLang}
     </>
   );
 
   const tdesign = <TableDesignTools ed={ed} />;
   const table = <TableLayoutTools ed={ed} say={p.say} />;
 
-  // ----- page tab -----
-  const pg = p.page;
-  const setPg = (patch: Partial<PageSetup>) => p.onPage(normalizePage({ ...pg, ...patch }, pg));
-  const marginId = MARGIN_PRESETS.find((x) => JSON.stringify(x.m) === JSON.stringify(pg.margins))?.id ?? 'custom';
+  // ----- Layout tab: paper, orientation, text direction, margins, page setup -----
   const pageTab = (
     <>
       {group(t('কাগজ'), (
@@ -509,33 +543,7 @@ export function Ribbon(p: Props) {
         )}
       </Popover>
       ))}
-      {group(t('ভাষা'), (
-      <select className="sel lang" aria-label={t('ডকুমেন্টের ভাষা')} title={t('ডকুমেন্টের ভাষা')} data-testid="doc-lang" value={pg.lang} onChange={(e) => setPg({ lang: e.target.value as PageSetup['lang'] })}>
-        <option value="bn">{t('ডকুমেন্ট: বাংলা')}</option>
-        <option value="en">{t('ডকুমেন্ট: English')}</option>
-      </select>
-      ))}
-      {group(t('পাতা নম্বর ও সেটআপ'), (
-        <>
-      <Popover label={t('পাতা নম্বর ▾')} title={t('পাতা নম্বর')} testid="page-numbers">
-        {(close) => (
-          <div className="menu">
-            <button type="button" data-testid="pn-off" aria-pressed={!pg.pageNumbers.show} onClick={() => { setPg({ pageNumbers: { ...pg.pageNumbers, show: false } }); close(); }}>{t('পাতা নম্বর নেই')}</button>
-            {(['left', 'center', 'right'] as const).map((a) => (
-              <button key={a} type="button" data-testid={'pn-' + a} aria-pressed={pg.pageNumbers.show && pg.pageNumbers.align === a}
-                onClick={() => { setPg({ pageNumbers: { ...pg.pageNumbers, show: true, align: a } }); close(); }}>
-                {t({ left: 'নিচে বামে', center: 'নিচে মাঝে', right: 'নিচে ডানে' }[a])}
-              </button>
-            ))}
-            <button type="button" data-testid="pn-style" onClick={() => { setPg({ pageNumbers: { ...pg.pageNumbers, style: pg.pageNumbers.style === 'full' ? 'number' : 'full' } }); close(); }}>
-              {pg.pageNumbers.style === 'full' ? t('শুধু নম্বর দেখান') : t('পুরো লেখা দেখান (পাতা – ১/৩)')}
-            </button>
-          </div>
-        )}
-      </Popover>
-      {btn(t('পাতা সেটআপ…'), t('পাতা সেটআপ'), false, p.onPageSheet, 'page-setup')}
-        </>
-      ))}
+      {group(t('পাতা সেটআপ'), btn(t('পাতা সেটআপ…'), t('পাতা সেটআপ'), false, p.onPageSheet, 'page-setup'))}
     </>
   );
 
@@ -615,9 +623,11 @@ export function Ribbon(p: Props) {
     </>
   );
 
+  // Word's order; Draw, Design, References, File and Help come with their own tools (decisions.md 151)
   const tabs: [RibbonTab, string][] = legal
-    ? [['home', 'হোম'], ['insert', 'ঢোকান'], ['page', 'পাতা'], ['view', 'View'], ['tools', 'টুলস']]
-    : [['home', 'হোম'], ['insert', 'ঢোকান'], ['tools', 'টুলস']];
+    ? [['home', 'হোম'], ['insert', 'ঢোকান'], ['layout', 'লেআউট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং'], ['view', 'View']]
+    : [['home', 'হোম'], ['insert', 'ঢোকান'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং']];
+  if (!p.mailings) tabs.splice(tabs.findIndex(([id]) => id === 'mailings'), 1);
   if (inTable) tabs.push(['tdesign', 'টেবিল ডিজাইন'], ['table', 'টেবিল লেআউট']);
   return (
     <nav ref={navRef} className={'ribbon glass' + (collapsed ? ' collapsed' : '') + (narrow ? ' narrow' : '')} aria-label={t('লেখার সরঞ্জাম')}>
@@ -649,7 +659,7 @@ export function Ribbon(p: Props) {
       </div>
       {!collapsed && (
         <div className="ribbon-body" role="tabpanel" data-testid={'panel-' + tab}>
-          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'page' ? pageTab : tab === 'view' ? viewTab : tab === 'tools' ? tools : tab === 'tdesign' ? tdesign : table}</div>
+          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'mailings' ? group(t('পাঠান'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : table}</div>
         </div>
       )}
     </nav>

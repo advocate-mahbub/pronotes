@@ -11,10 +11,12 @@ const HOME_FRONT = ['pstyle', 'font', 'size', 'grow', 'shrink', 'bold', 'italic'
 const HOME_MORE_OR_FRONT = ['strike', 'sup', 'sub', 'case', 'clear-format', 'font-panel', 'sp-before', 'sp-after', 'marks', 'para-panel', 'painter', 'select-all'];
 const HOME_IN_MORE = ['find-open', 'replace-open'];
 const LEGAL_TABS: Record<string, string[]> = {
-  insert: ['table-add', 'page-break', 'symbols', 'date'],
-  page: ['paper', 'portrait', 'landscape', 'text-dir', 'margins', 'doc-lang', 'page-numbers', 'page-setup'],
+  // Word's order and places (decisions.md 151): page numbers in Insert, the document's language in Review
+  insert: ['table-add', 'page-break', 'page-numbers', 'symbols', 'date'],
+  layout: ['paper', 'portrait', 'landscape', 'text-dir', 'margins', 'page-setup'],
+  review: ['tools-find', 'word-count', 'bijoy-toggle', 'ai', 'tools-dictionary', 'doc-lang'],
+  mailings: ['send-whatsapp', 'send-telegram', 'send-sms', 'send-email', 'send-copy'],
   view: ['layout-print', 'layout-web', 'ruler-toggle', 'grid-toggle', 'grid-opts', 'zoom-out', 'zoom', 'zoom-in', 'zoom-100'],
-  tools: ['tools-find', 'word-count', 'bijoy-toggle', 'ai', 'tools-dictionary'],
 };
 
 async function openLegal(page: Page) {
@@ -75,7 +77,7 @@ for (const [name, size] of [['iPad landscape', { width: 1366, height: 1024 }], [
 
 test('Tools: the law dictionary button opens the dictionary', async ({ page }) => {
   await openLegal(page);
-  await page.getByTestId('tab-tools').click();
+  await page.getByTestId('tab-review').click();
   await page.getByTestId('tools-dictionary').click();
   await expect(page.getByTestId('law-dictionary')).toBeVisible();
 });

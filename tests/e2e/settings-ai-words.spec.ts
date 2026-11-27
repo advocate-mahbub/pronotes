@@ -37,7 +37,7 @@ test('a word added in Settings is always hidden from the AI', async ({ page }) =
   await page.getByTestId('settings').click();
   await page.getByTestId('editor').click();
   await page.keyboard.insertText('সাকিন চরকান্দি');
-  await page.getByTestId('tab-tools').click();
+  await page.getByTestId('tab-review').click();
   await page.getByTestId('ai').click();
   await expect(page.getByTestId('ai-prompt')).not.toContainText('চরকান্দি');
 });
@@ -83,7 +83,7 @@ test('Claude by API key: models listed, the AI assistant sends masked text after
   await page.getByTestId('settings').click();
   await page.getByTestId('editor').click();
   await page.keyboard.insertText('বাদী মোঃ আব্দুল করিম।');
-  await page.getByTestId('tab-tools').click();
+  await page.getByTestId('tab-review').click();
   await page.getByTestId('ai').click();
   await page.getByTestId('ai-send').click();
   await expect(page.getByTestId('ai-confirm')).toContainText('Anthropic');

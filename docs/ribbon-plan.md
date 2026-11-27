@@ -1,5 +1,7 @@
 # Ribbon পরিকল্পনা: "MS Word for iPad UI/UX Audit"-এর সংশোধিত রূপ
 
+> **Superseded in part (decisions.md 151, 2026-11-28):** the tabs now follow Word's order — Home, Insert, Layout, Review, Mailings, View (+ Table); the old Page tab is Layout, Tools is Review, page numbers are in Insert, the document language in Review. Draw, Design, References, File and Help come in later steps.
+
 তারিখ: ২০২৬-১১-১১। ভিত্তি: `main` (commit `c45295b`)-এর কোড, বিশেষ করে `src/app/Ribbon.tsx`, `src/app/TableRibbon.tsx`, `src/editor/createEditor.ts`।
 
 মূল audit-টা স্ক্রিনশট দেখে লেখা, কোড দেখে নয়। তাই তাতে কয়েকটা জিনিস "দরকার" বলা হয়েছে যা অ্যাপে আগে থেকেই আছে, আর কয়েকটা জিনিস "সরিয়ে আনা" বলা হয়েছে যা আসলে নতুন বড় ফিচার। এই নথি সেগুলো ঠিক করে, তারপর কাজের ধাপ দেয়।

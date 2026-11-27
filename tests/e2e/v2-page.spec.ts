@@ -32,7 +32,7 @@ test('page tab: paper, orientation, margins, document language, page numbers rea
   await start(page);
   await typeKeys(page, ['KeyK']);
   await page.getByTestId('pstyle').selectOption('numbered');
-  await page.getByTestId('tab-page').click();
+  await page.getByTestId('tab-layout').click();
   await page.getByTestId('paper').selectOption('folio');
   expect(parseFloat(await cssVar(page, '--pw'))).toBeCloseTo(793.73, 1);
   await page.getByTestId('landscape').click();
@@ -41,10 +41,13 @@ test('page tab: paper, orientation, margins, document language, page numbers rea
   await page.getByTestId('margins').click();
   await page.getByTestId('margin-narrow').click();
   await expect.poll(() => cssVar(page, '--mt')).toBe('48px');
+  // the document's language sits in Review, page numbers in Insert (decisions.md 151)
+  await page.getByTestId('tab-review').click();
   await page.getByTestId('doc-lang').selectOption('en');
   const num = await editor(page).locator('p').first().evaluate((e) => getComputedStyle(e, '::before').content);
   expect(num).toContain('counter(pn)');
   expect(num).not.toContain('bengali');
+  await page.getByTestId('tab-insert').click();
   await page.getByTestId('page-numbers').click();
   await page.getByTestId('pn-center').click();
   const x = await exportXml(page);
@@ -55,14 +58,15 @@ test('page tab: paper, orientation, margins, document language, page numbers rea
   expect(x.footer).toContain('<w:jc w:val="center"/>');
   // the page setup is saved with the document
   await page.reload();
-  await page.getByTestId('tab-page').click();
+  await page.getByTestId('tab-layout').click();
   await expect(page.getByTestId('paper')).toHaveValue('folio');
+  await page.getByTestId('tab-review').click();
   await expect(page.getByTestId('doc-lang')).toHaveValue('en');
 });
 
 test('page setup sheet: custom size in inches; default for new drafts', async ({ page }) => {
   await start(page);
-  await page.getByTestId('tab-page').click();
+  await page.getByTestId('tab-layout').click();
   await page.getByTestId('page-setup').click();
   await page.getByTestId('unit-in').click();
   await page.getByTestId('ps-paper').selectOption('custom');
@@ -155,7 +159,7 @@ test('zoom: 100%, whole page, page width', async ({ page }) => {
 test('print uses the document paper size (Folio)', async ({ page }) => {
   await start(page);
   await typeKeys(page, ['KeyK']);
-  await page.getByTestId('tab-page').click();
+  await page.getByTestId('tab-layout').click();
   await page.getByTestId('paper').selectOption('folio');
   await expect.poll(() => page.evaluate(() => document.getElementById('pn-page-style')?.textContent ?? '')).toContain('8.268in 12.992in');
   await page.emulateMedia({ media: 'print' });

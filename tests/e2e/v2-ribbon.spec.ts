@@ -147,6 +147,8 @@ test('note documents: lists, checklist, headings; kind can be changed', async ({
   await page.getByTestId('new-note').click();
   await expect(page.locator('.page.note')).toBeVisible();
   await expect(page.getByTestId('sidebar').getByTestId('doc-row').first()).toHaveAttribute('data-kind', 'note');
+  await expect(page.getByTestId('send-whatsapp')).toBeVisible(); // a note opens on Mailings (decisions.md 151)
+  await page.getByTestId('tab-home').click();
   await expect(page.getByTestId('numbered')).toHaveCount(0);
   await editor(page).click();
   await page.getByTestId('pstyle').selectOption('h1');
@@ -187,7 +189,7 @@ test('insert tab: page break, symbol, date; tools: word count', async ({ page })
   await page.getByTestId('date-menu').locator('button').first().click();
   await expect(editor(page).locator('p').last()).toHaveText(/^[০-৯]{2}\/[০-৯]{2}\/[০-৯]{4}$/);
   await expect(editor(page).locator('p').first()).toHaveText('কমর কল৳');
-  await page.getByTestId('tab-tools').click();
+  await page.getByTestId('tab-review').click();
   await page.getByTestId('word-count').click();
   await expect(page.getByTestId('wc-table')).toContainText('৩');
 });

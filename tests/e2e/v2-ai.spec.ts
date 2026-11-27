@@ -10,7 +10,7 @@ async function start(page: Page) {
   await expect(editor(page)).toBeVisible();
   await editor(page).click();
   await page.keyboard.insertText(TEXT);
-  await page.getByTestId('tab-tools').click();
+  await page.getByTestId('tab-review').click();
   await page.getByTestId('ai').click();
   await expect(page.getByTestId('ai-panel')).toBeVisible();
 }

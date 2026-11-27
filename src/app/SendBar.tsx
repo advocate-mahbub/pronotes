@@ -1,5 +1,6 @@
 /**
- * Say it, then send it (decisions.md 150): the note page's own row of buttons, one per place a message goes. The
+ * Say it, then send it (decisions.md 150): one button per place a message goes, in the ribbon's Mailings tab
+ * (decisions.md 151; a note opens on that tab). The
  * text is the selection, or the whole note when nothing is selected; typed in Bijoy (ANSI) it goes as Unicode. Each
  * button opens that app or site with the text already in it where the app takes it (WhatsApp, Telegram, Viber, SMS,
  * e-mail, Gmail, X, LinkedIn); Messenger, Facebook and IMO take no text in a link, so the text is copied first and
@@ -82,8 +83,7 @@ export function SendBar({ text, subject, say }: Props) {
     go(linkFor(x.id, s, to, subject));
   };
   return (
-    <div className="send-bar" data-testid="send-bar" role="toolbar" aria-label={t('পাঠান')}>
-      <span className="send-title">{t('পাঠান')}</span>
+    <>
       <input className="send-to" type="tel" inputMode="tel" autoComplete="off" data-testid="send-to" value={to} onChange={(e) => setTo(e.target.value)}
         placeholder={t('নম্বর (ঐচ্ছিক)')} title={t('WhatsApp আর SMS এই নম্বরে যাবে; খালি রাখলে অ্যাপে নিজে বেছে নেবেন')} />
       {TARGETS.map((x) => (
@@ -98,6 +98,6 @@ export function SendBar({ text, subject, say }: Props) {
         <button type="button" className="send-btn" data-testid="send-share" onPointerDown={(e) => e.preventDefault()}
           onClick={() => { const s = text().trim(); if (s) void navigator.share({ text: s, title: subject }).catch(() => undefined); }}>⤴ {t('আরও…')}</button>
       )}
-    </div>
+    </>
   );
 }

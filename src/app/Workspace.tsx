@@ -700,9 +700,7 @@ export function Workspace(p: Props) {
 
   // the note's send row reads its text with the plain-text export, loaded once beforehand (decisions.md 150)
   const plainText = useRef<null | typeof import('../export/text').toPlainText>(null);
-  // the row is open on a tall screen (iPad) and folded on a short one (a phone), where the keyboard needs the room
-  const [sendOpen, setSendOpen] = useState(() => typeof window === 'undefined' || window.innerHeight >= 700);
-  useEffect(() => { if (kind === 'note' && !plainText.current) void import('../export/text').then((m) => { plainText.current = m.toPlainText; }); }, [kind]);
+  useEffect(() => { if (!plainText.current) void import('../export/text').then((m) => { plainText.current = m.toPlainText; }); }, []);
   // Bornona typing in the title box too
   const titleRef = useRef<HTMLInputElement>(null);
   /** The draft's name sits in the app's top bar (one line less above the page). */
@@ -747,14 +745,11 @@ export function Workspace(p: Props) {
     <>
       <Ribbon page={pg} onPage={p.onPage} onPageSheet={() => setPanel('page')} view={p.view} setView={p.setView} pages={pages} zoomPct={Math.round(zoom * 100)}
         editor={editor} kind={kind} fonts={p.fonts} fontLists={p.fontLists} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} defaultFont={kind === 'note' ? NOTE_FONT : p.format.font} defaultSize={kind === 'note' ? NOTE_SIZE : p.format.size} bangla={p.bangla}
-        start={p.toolbarExtra} end={<>{kind === 'note' && (
-          <button type="button" className={'tb' + (sendOpen ? ' on' : '')} data-testid="send-toggle" aria-pressed={sendOpen} aria-label={t('পাঠানোর সারি দেখান / লুকান')} title={t('পাঠানোর সারি দেখান / লুকান')}
-            onPointerDown={(e) => e.preventDefault()} onClick={() => setSendOpen((v) => !v)}>📨</button>
-        )}{share}{p.toolbarRight}</>}
+        start={p.toolbarExtra} end={<>{share}{p.toolbarRight}</>}
+        mailings={<SendBar text={sendText} subject={title} say={(m, v) => p.say(m, v)} />}
         onFind={(replace) => setFind({ replace })} onConverter={() => setConvOpen((v) => !v)} converterOpen={convOpen}
         onAi={() => setAiOpen((v) => !v)} aiOpen={aiOpen} say={(m, v) => p.say(m, v)}
         onWordCount={() => setPanel('wc')} onFontPanel={() => setPanel('font')} onParagraphPanel={() => setPanel('para')} onLawDictionary={p.onLawDictionary} />
-      {kind === 'note' && sendOpen && <SendBar text={sendText} subject={title} say={(m, v) => p.say(m, v)} />}
       {find && <FindBar editor={editor} showReplace={find.replace} getConfig={getConfig} onToggleLanguage={toggleLang}
         onClose={() => { setFind(null); editor.commands.focus(); }} />}
       {panel === 'font' && <FontPanel editor={editor} onClose={() => setPanel(null)} />}

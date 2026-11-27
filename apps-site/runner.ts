@@ -20,6 +20,10 @@ const swReady: Promise<unknown> = 'serviceWorker' in navigator
   ? navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready)
   : Promise.reject(new Error('no-sw'));
 swReady.catch(() => undefined);
+// on a first visit the worker is active before it controls this page; an icon asked for in that gap fails
+const controlled: Promise<unknown> = swReady.then(() => navigator.serviceWorker.controller ? undefined
+  : new Promise((r) => { navigator.serviceWorker.addEventListener('controllerchange', () => r(undefined), { once: true }); setTimeout(r, 4000); }));
+controlled.catch(() => undefined);
 
 const size = (n: number) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]) => {
@@ -89,7 +93,11 @@ async function showList() {
     const img = a.icon
       ? h('img', { src: `/a/${encodeURIComponent(a.id)}/${a.icon.split('/').map(encodeURIComponent).join('/')}`, alt: '', draggable: 'false' })
       : h('span', { class: 'letter', style: `background:hsl(${hue(a.name)} 45% 42%)` }, [...a.name][0]?.toUpperCase() ?? '?');
-    if (img instanceof HTMLImageElement) img.onerror = () => img.replaceWith(h('span', { class: 'letter', style: `background:hsl(${hue(a.name)} 45% 42%)` }, [...a.name][0]?.toUpperCase() ?? '?'));
+    if (img instanceof HTMLImageElement) img.onerror = () => {
+      const src = img.getAttribute('src') ?? '';
+      if (!img.dataset.retried && !navigator.serviceWorker?.controller) { img.dataset.retried = '1'; void controlled.then(() => { img.removeAttribute('src'); img.setAttribute('src', src); }, () => undefined); return; }
+      img.replaceWith(h('span', { class: 'letter', style: `background:hsl(${hue(a.name)} 45% 42%)` }, [...a.name][0]?.toUpperCase() ?? '?'));
+    };
     const open = h('button', { class: 'tile', 'data-testid': 'apps-open-' + a.id, title: `${a.name} · ${size(a.size)} · ${a.files} ${T('ফাইল', 'files')}` }, h('span', { class: 'img' }, img), h('span', { class: 'name' }, a.name));
     open.onclick = () => { if (!editing) void showApp(a.id); };
     const del = h('button', { class: 'del', 'data-testid': 'apps-del-' + a.id, 'aria-label': T('মুছুন', 'Delete') + ' ' + a.name }, '×');
