@@ -1284,13 +1284,16 @@ async function saveFile(what: string): Promise<void> {
   if (where !== 'found') await bringIfMissing(where);
   const list = where === 'found' ? wst.foundAll : await membersOf(where);
   const title = where === 'found' ? `${wst.qBar === 'judge' ? L('জজ কোর্ট', 'Judge courts') : L(barOf(wst.qBar)?.name.bn ?? '', barOf(wst.qBar)?.name.en ?? '')} ${wst.q}` : L(bar?.name.bn ?? where, bar?.name.en ?? where);
-  const recs = records(list, (id) => { const x = barOf(id); return x ? L(x.name.bn, x.name.en) : id; }, (m) => (typeof m.status === 'string' ? m.status : statusOfBar(barOf(m.bar), m.status)));
+  // Google Contacts: the bar and the status in English, as the owner's contacts have them (decisions.md 149)
+  const en = fmt === 'gcsv';
+  const recs = records(list, (id) => { const x = barOf(id); return x ? (en ? x.name.en : L(x.name.bn, x.name.en)) : id; },
+    (m) => (typeof m.status === 'string' ? m.status : en ? barOf(m.bar)?.statuses.find((s) => s.n === m.status)?.en ?? String(m.status) : statusOfBar(barOf(m.bar), m.status)));
   const blob = await fileOf(fmt, recs, title.trim());
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   // the file's name in English (some browsers drop a Bangla one); its title inside, in the page's language
   const named = where === 'found' ? `${wst.qBar === 'judge' ? 'Judge-courts' : barOf(wst.qBar)?.name.en ?? wst.qBar} ${wst.q}` : bar?.name.en ?? where;
-  a.download = fileName(named, fmt);
+  a.download = fileName(named, fmt, recs.filter((r) => r.name || r.name_bn).length);
   // in the page, so the browser keeps the file's name after the wait above
   a.style.display = 'none';
   document.body.append(a);

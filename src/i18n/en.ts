@@ -1295,4 +1295,15 @@ export const EN: Record<string, string> = {
   "অ্যাডমিন কী রাখা আছে": "Admin key kept",
   "কেস ডায়েরি: অ্যাডমিন": "Case diary: admin",
   "কেস ডায়েরির “আইনজীবী” ট্যাব শুধু অ্যাডমিনের, Cloudflare-এ রাখা অ্যাডমিন কী দিয়ে খোলে। ProNotes থেকে ডায়েরি খুললে iPad সেটাকে Safari থেকে আলাদা জায়গা ধরে, তাই Safari-তে দেওয়া কী সেখানে থাকে না আর ট্যাবটা দেখায় না। এখানে একবার কী রাখলে ProNotes থেকে ডায়েরি খোলার সময় কী নিজে থেকে সাথে যায়, ট্যাবটা দেখায়। কী শুধু এই ডিভাইসে থাকে: ব্যাকআপ, Google Drive বা GitHub-এ যায় না।": "The case diary’s Advocates tab is the admin’s only and opens with the admin key kept in Cloudflare. When ProNotes opens the diary, the iPad treats it as a place apart from Safari, so a key given in Safari is not there and the tab does not show. Keep the key here once and ProNotes takes it along when it opens the diary, so the tab shows. The key stays on this device only: not in the backup, Google Drive or GitHub.",
+  // a note's send row (decisions.md 150)
+  "লেখা কপি হয়েছে; {app}-এ চেপে ধরে Paste করুন": "Text copied; in {app}, press and hold, then Paste",
+  "নম্বর (ঐচ্ছিক)": "Number (optional)",
+  "WhatsApp আর SMS এই নম্বরে যাবে; খালি রাখলে অ্যাপে নিজে বেছে নেবেন": "WhatsApp and SMS go to this number; left empty, you choose in the app",
+  "লেখা কপি হবে, তারপর {app} খুলবে": "The text is copied, then {app} opens",
+  "আরও…": "More…",
+  // the ribbon in Word's order (decisions.md 151)
+  "লেআউট": "Layout",
+  "রিভিউ": "Review",
+  "মেইলিং": "Mailings",
+  "হেডার ও ফুটার": "Header & Footer",
 };

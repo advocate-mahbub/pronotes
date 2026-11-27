@@ -99,3 +99,13 @@ copying them would spread data the bars did not publish.
 - Corrections live in KV `dir:<bar>:edits` (`/dir/edits?bar=`: GET, PUT merges field by field, DELETE clears), apart
   from the copy, so the weekly re-copy of the bar's site does not undo them; the device applies them on top of its
   copy. A folder removed takes its corrections with it.
+
+## Google Contacts CSV (decisions.md 149)
+
+- A seventh format, **Google Contacts CSV**: Google's own export columns (First Name … Event 2 - Value), laid out as
+  the owner's contacts were: First Name the English name (else Bangla), Name Prefix "Adv", Name Suffix the status in
+  English, File As the member ID, Organization Name the bar (English), Labels "<BAR> ::: * myContacts". Besides:
+  Nickname the Bangla name, Phone 1…5 in +880 form (Phone 1 "Mobile"), E-mail 1, the home district as Address 1's
+  city (Bangladesh), Website 1, and ID, sanad, bar no. and SCBA mark in Notes.
+- Google Contacts imports at most 3,000 at a time and keeps at most 25,000 contacts in an account: more than 3,000
+  come as a .zip of files of 3,000 each, to import one after another at contacts.google.com → Import.

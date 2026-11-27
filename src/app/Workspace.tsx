@@ -24,6 +24,7 @@ import { Ribbon } from './Ribbon';
 import { FindBar, FontPanel, PageSetupSheet, ParagraphPanel, WordCount } from './Panels';
 import { craftApp } from '../craft/bridge';
 import { ShareMenu, type ExportFormat, type OutputMode } from './ShareMenu';
+import { SendBar } from './SendBar';
 import { deliver, MIME } from '../export/deliver';
 import { tr } from '../i18n';
 import { attachBornona } from './bornona-input';
@@ -697,6 +698,9 @@ export function Workspace(p: Props) {
     };
   }, [editor]);
 
+  // the note's send row reads its text with the plain-text export, loaded once beforehand (decisions.md 150)
+  const plainText = useRef<null | typeof import('../export/text').toPlainText>(null);
+  useEffect(() => { if (!plainText.current) void import('../export/text').then((m) => { plainText.current = m.toPlainText; }); }, []);
   // Bornona typing in the title box too
   const titleRef = useRef<HTMLInputElement>(null);
   /** The draft's name sits in the app's top bar (one line less above the page). */
@@ -709,6 +713,15 @@ export function Workspace(p: Props) {
   const toggleLang = useCallback(() => cb.current.onToggleLanguage(), []);
 
   if (!editor) return null;
+  /** the note's text to send (decisions.md 150): the selection, or all of it; Bijoy typing as Unicode */
+  const sendText = () => {
+    const plain = plainText.current;
+    if (!plain) return editor.state.selection.empty ? editor.getText({ blockSeparator: '\n' }) : editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n');
+    const { from, to, empty } = editor.state.selection;
+    // the selection as a whole document of its own (cut keeps its paragraphs, even a part of one)
+    const json = empty ? editor.getJSON() : editor.state.doc.cut(from, to).toJSON();
+    return plain(json, { lang: 'bn', legal: false }).replace(/\r\n/g, '\n');
+  };
   const commitTitle = () => {
     if (title.trim() !== p.doc.title) p.onRename(p.doc.id, title);
   };
@@ -733,6 +746,7 @@ export function Workspace(p: Props) {
       <Ribbon page={pg} onPage={p.onPage} onPageSheet={() => setPanel('page')} view={p.view} setView={p.setView} pages={pages} zoomPct={Math.round(zoom * 100)}
         editor={editor} kind={kind} fonts={p.fonts} fontLists={p.fontLists} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} defaultFont={kind === 'note' ? NOTE_FONT : p.format.font} defaultSize={kind === 'note' ? NOTE_SIZE : p.format.size} bangla={p.bangla}
         start={p.toolbarExtra} end={<>{share}{p.toolbarRight}</>}
+        mailings={<SendBar text={sendText} subject={title} say={(m, v) => p.say(m, v)} />}
         onFind={(replace) => setFind({ replace })} onConverter={() => setConvOpen((v) => !v)} converterOpen={convOpen}
         onAi={() => setAiOpen((v) => !v)} aiOpen={aiOpen} say={(m, v) => p.say(m, v)}
         onWordCount={() => setPanel('wc')} onFontPanel={() => setPanel('font')} onParagraphPanel={() => setPanel('para')} onLawDictionary={p.onLawDictionary} />

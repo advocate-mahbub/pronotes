@@ -32,7 +32,7 @@ async function start(page: Page) {
   await expect(page.getByTestId('title')).toHaveValue('নতুন ড্রাফট'); // the new draft is open
   await page.getByTestId('title').fill('খাম');
   await page.getByTestId('title').press('Enter');
-  await page.getByTestId('tab-page').click();
+  await page.getByTestId('tab-layout').click();
   await page.getByTestId('paper').selectOption('env-10');
   await expect(rows(page)).toHaveCount(3);
 }
