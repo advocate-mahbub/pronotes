@@ -1,4 +1,5 @@
 import { test, expect, devices } from '@playwright/test';
+import { newDocument } from './file-tab';
 
 const iphone = devices['iPhone 13'];
 test.use({ viewport: iphone.viewport, userAgent: iphone.userAgent, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -6,8 +7,7 @@ test.use({ viewport: iphone.viewport, userAgent: iphone.userAgent, deviceScaleFa
 test('iPhone: ⌨ is in view without swiping the tab row, and turns the ProNotes keyboard on', async ({ page }) => {
   await page.goto('./');
   await page.getByTestId('side-toggle').tap();
-  await page.getByTestId('new-doc').tap();
-  await page.getByTestId('new-note').tap();
+  await newDocument(page, 'note');
   const kb = page.getByTestId('kb-toggle');
   await expect(kb).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId('ribbon-collapse')).toBeInViewport({ ratio: 1 });
@@ -25,8 +25,7 @@ for (const [w, h] of [[375, 548], [375, 635], [390, 664]]) {
     await page.setViewportSize({ width: w, height: h });
     await page.goto('./');
     await page.getByTestId('side-toggle').tap();
-    await page.getByTestId('new-doc').tap();
-    await page.getByTestId('new-note').tap();
+    await newDocument(page, 'note');
     await page.getByTestId('kb-toggle').tap();
     const osk = page.getByTestId('osk');
     await expect(osk).toBeVisible();

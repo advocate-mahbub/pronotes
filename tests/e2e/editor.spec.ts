@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 const sequences = JSON.parse(fs.readFileSync(new URL('../golden/sequences.json', import.meta.url), 'utf8'));
 const editor = (p: Page) => p.getByTestId('editor');
@@ -10,12 +11,12 @@ async function open(page: Page, opts: { layout?: string; vf?: boolean; oldReph?:
   await page.goto('./');
   await expect(editor(page)).toBeVisible();
   // the layout box is in Settings → কিবোর্ড (decisions.md 98)
-  if (opts.layout) { await section(page, 'type'); await page.getByTestId('layout').selectOption(opts.layout); await page.getByTestId('settings').click(); }
+  if (opts.layout) { await section(page, 'type'); await page.getByTestId('layout').selectOption(opts.layout); await toggleSettings(page); }
   if (opts.vf !== undefined || opts.oldReph !== undefined) {
-    await page.getByTestId('settings').click();
+    await toggleSettings(page);
     await page.getByTestId('vf').setChecked(opts.vf ?? true);
     await page.getByTestId('oldreph').setChecked(opts.oldReph ?? false);
-    await page.getByTestId('settings').click();
+    await toggleSettings(page);
   }
   await editor(page).click();
 }

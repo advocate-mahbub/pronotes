@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openFile } from './file-tab';
 
 // a stand-in WordCraft on the apps address (decisions.md 105): answers "ready" to the Craft host page and counts how
 // often it was started
@@ -75,7 +76,7 @@ test('through the host page: commands reach the app, its save comes back into Pr
   await page.getByTestId('craft-drafts').click();
   await page.getByTestId('editor').click();
   await page.keyboard.insertText('দলিল মূলে খরিদ');
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   await page.getByTestId('open-wordcraft').click();
   await expect.poll(() => app(page).evaluate(() => (window as unknown as { __opened?: string }).__opened ?? '')).toMatch(/\.docx$/);
 });

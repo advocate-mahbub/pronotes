@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { toBijoy } from '../../src/bijoy';
 import { quoteFor } from '../../src/app/font-quotes';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // any real font file will do as a stand-in "Bijoy" font: the app treats it as ANSI because it was added as ANSI
 const stand = '/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf';
@@ -16,7 +17,7 @@ test('Bijoy fonts: own ANSI list with search, converting a selection, keeping th
   await section(page, 'ফন্ট');
   await page.getByTestId('font-add-ansi-file').setInputFiles({ name: 'stand.ttf', mimeType: 'font/ttf', buffer: fs.readFileSync(stand) });
   await expect(page.getByTestId('font-list')).toContainText('DejaVu Serif');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
 
   await editor(page).click();
   await typeKeys(page, ['KeyD', 'KeyL', 'KeyI', 'KeyL']); // দলিল

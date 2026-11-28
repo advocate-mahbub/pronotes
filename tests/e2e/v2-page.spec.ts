@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import JSZip from 'jszip';
 import { section } from './settings-tab';
+import { newDocument, openFile, toggleSettings } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const typeKeys = async (p: Page, keys: string[]) => { for (const k of keys) await p.keyboard.press(k); };
@@ -22,7 +23,7 @@ async function pasteText(page: Page, text: string) {
 const PARA = 'বাদী পক্ষ এই মর্মে আরজি করিতেছে যে, নালিশী সম্পত্তি বাদীর পৈতৃক সম্পত্তি এবং বাদী উক্ত সম্পত্তিতে দীর্ঘদিন যাবৎ শান্তিপূর্ণভাবে ভোগদখলে আছে। ';
 const LONG = Array.from({ length: 14 }, (_, i) => PARA.repeat(1 + (i % 4))).join('\n');
 async function exportXml(page: Page) {
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-docx').click()]);
   const zip = await JSZip.loadAsync(fs.readFileSync(await dl.path()));
   return { doc: await zip.file('word/document.xml')!.async('string'), footer: (await zip.file('word/footer1.xml')?.async('string')) ?? '' };
@@ -77,8 +78,7 @@ test('page setup sheet: custom size in inches; default for new drafts', async ({
   await expect.poll(() => cssVar(page, '--pw')).toBe('768px');
   await expect.poll(() => cssVar(page, '--ph')).toBe('1152px');
   await expect.poll(() => cssVar(page, '--mt')).toBe('192px');
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-legal').click();
+  await newDocument(page, 'legal');
   await expect.poll(() => cssVar(page, '--pw')).toBe('768px');
 });
 
@@ -173,7 +173,7 @@ test('settings: switch key (F12) and the Chandrabindu fix', async ({ page }) => 
   await section(page, 'type');
   await page.getByTestId('toggle-key').selectOption('f12');
   await expect(page.getByTestId('fix-chandra')).toBeChecked();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await editor(page).click();
   await typeKeys(page, ['KeyK', 'Shift+Digit2', 'KeyA']);
   await expect(editor(page).locator('p').first()).toHaveText('কাঁ');

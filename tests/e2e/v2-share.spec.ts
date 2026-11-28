@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openFile } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const typeKeys = async (p: Page, keys: string[]) => { for (const k of keys) await p.keyboard.press(k); };
@@ -35,7 +36,7 @@ async function start(page: Page) {
   await page.getByTestId('title').press('Enter');
 }
 const save = async (page: Page, id: string) => {
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   await page.getByTestId('save-' + id).click();
 };
 
@@ -102,7 +103,7 @@ test('a picture per page: a long draft gives a .zip of page pictures of the righ
 
 test('copy as Bijoy (ANSI): badge on the page, Bijoy text and SutonnyMJ on the clipboard; back to Unicode', async ({ page }) => {
   await start(page);
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   await page.getByTestId('out-ansi').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('ansi-badge')).toBeVisible();
@@ -135,7 +136,7 @@ test('share sends the file to the device share sheet when it can', async ({ page
     Object.defineProperty(navigator, 'share', { value: async (d: { files: File[] }) => { w.__shared.push(d.files[0].name); }, configurable: true });
   });
   await start(page);
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   await page.getByTestId('share-docx').click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared)).toEqual(['পরীক্ষা.docx']);
   await expect(page.getByTestId('toast')).toContainText('শেয়ার করা হয়েছে');
@@ -145,7 +146,7 @@ test('Share → "WordCraft-এ খুলুন" opens the draft in the Apps work
   await page.goto('./');
   await page.getByTestId('editor').click();
   await page.keyboard.insertText('দলিল মূলে খরিদ');
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   await page.getByTestId('open-wordcraft').click();
   await expect(page.getByTestId('craft-app')).toBeVisible();
   await expect(page.getByTestId('craft-app')).toContainText('WordCraft');

@@ -1,9 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // decisions.md 88: the Keyboard tab, keys' English font, keyboard height (no grip), keyboard colours, app colours
 const openKb = async (page: Page) => {
-  if (await page.getByTestId('stab-type').isVisible()) await page.getByTestId('settings').click();
+  if (await page.getByTestId('stab-type').isVisible()) await toggleSettings(page);
   if (await page.getByTestId('osk').isVisible()) return;
   await page.getByTestId('editor').click({ position: { x: 10, y: 10 } });
   if (!(await page.getByTestId('osk').isVisible())) await page.getByTestId('kb-toggle').click();
@@ -13,9 +14,9 @@ const keyA = (page: Page) => page.locator('[data-testid=osk] [data-code="KeyA"]'
 
 test('the tab is "কিবোর্ড"; the keyboard has no grip; its height comes from Settings', async ({ page }) => {
   await page.goto('./');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await expect(page.getByTestId('stab-type')).toHaveText('কিবোর্ড');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await openKb(page);
   await expect(page.getByTestId('kb-grip')).toHaveCount(0);
   const h0 = (await keyA(page).boundingBox())!.height;
@@ -60,7 +61,7 @@ test('app colours: the chosen set, light and dark by ◐', async ({ page }) => {
   await section(page, 'app');
   await page.getByTestId('app-palette').selectOption('blue');
   const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   // ◐ to light, then dark
   while ((await page.getByTestId('theme').getAttribute('data-theme-mode')) !== 'light') await page.getByTestId('theme').click();
   await expect.poll(bg).toBe('#eef4fb');

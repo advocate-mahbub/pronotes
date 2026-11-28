@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { newDocument, openFile } from './file-tab';
 
 const BN = /[ঀ-৿]+/g;
 
@@ -58,10 +59,9 @@ test('English menu: not one Bangla letter or digit in Settings (every tab, every
     await look('ribbon/' + id);
   }
   await page.getByTestId('tab-home').click();
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   await look('share menu');
   await page.keyboard.press('Escape');
-  await page.getByTestId('share').click({ trial: true }).catch(() => {});
   // the law dictionary and the Apps list
   await page.getByTestId('craft-toggle').click();
   await look('apps');
@@ -72,8 +72,7 @@ test('English menu: not one Bangla letter or digit in Settings (every tab, every
   await page.getByTestId('dict-menu').click();
   await page.getByTestId('dict-close').click();
   // a title chart with one step of each kind (the chart itself is the user's Bangla text)
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-chart').click();
+  await newDocument(page, 'chart');
   for (const k of ['record', 'inheritance', 'deed', 'merge', 'note']) await page.getByTestId('add-' + k).click();
   await look('title chart');
 

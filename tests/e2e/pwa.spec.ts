@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { section } from './settings-tab';
+import { openFile } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const paras = (p: Page) => editor(p).locator('p').allTextContents();
@@ -64,7 +65,7 @@ test('works offline after the first visit: open, type, save, Word file, fonts', 
     (window as unknown as { __dl: string[] }).__dl = [];
     HTMLAnchorElement.prototype.click = function () { (window as unknown as { __dl: string[] }).__dl.push(this.download); };
   });
-  await page.getByTestId('share').click();
+  await openFile(page, 'export');
   await page.getByTestId('save-docx').click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __dl: string[] }).__dl.length)).toBe(1);
   await page.reload();

@@ -1498,3 +1498,36 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
   .ribbon .tb { min-width: 44px; min-height: 44px; font-size: 16px; }
   .ribbon .sel, .ribbon .send-to, .ribbon .send-btn { min-height: 44px; font-size: 16px; }
 }
+
+/* File tab (backstage), decisions.md 152: full screen like Word on iPad */
+.ribbon .rtab.file { background: var(--accent); color: var(--accent-fg); border-radius: 6px; font-weight: 600; }
+.backstage { position: fixed; inset: 0; z-index: 60; display: flex; background: var(--sheet); color: var(--fg); }
+.backstage .bs-nav { display: flex; flex-direction: column; gap: 2px; width: 200px; flex: none; padding: 12px 8px; background: var(--accent); color: var(--accent-fg); overflow-y: auto; }
+.backstage .bs-back { align-self: flex-start; min-width: 44px; min-height: 44px; font-size: 22px; background: none; border: 0; color: inherit; cursor: pointer; border-radius: 22px; }
+.backstage .bs-item { text-align: start; min-height: 44px; padding: 0 14px; font-size: 16px; background: none; border: 0; color: inherit; border-radius: 6px; cursor: pointer; }
+.backstage .bs-item:hover, .backstage .bs-back:hover { background: color-mix(in srgb, var(--accent-fg) 14%, transparent); }
+.backstage .bs-item.on { background: color-mix(in srgb, var(--accent-fg) 24%, transparent); font-weight: 600; }
+.backstage .bs-gap { flex: 1; min-height: 12px; }
+.backstage .bs-pane { flex: 1; overflow-y: auto; padding: 24px 32px; max-width: 900px; }
+.backstage .bs-pane h2 { margin: 0 0 16px; font-size: 26px; font-weight: 500; }
+.backstage .bs-note { color: var(--muted); max-width: 60ch; }
+.backstage .bs-list { list-style: none; margin: 0; padding: 0; }
+.backstage .bs-list button { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 10px; text-align: start; background: none; border: 0; border-bottom: 1px solid var(--line); color: inherit; font-size: 16px; cursor: pointer; }
+.backstage .bs-list button:hover, .backstage .bs-list button.on { background: var(--accent-soft); }
+.backstage .bs-list small { color: var(--muted); }
+.backstage .bs-tiles { display: flex; flex-wrap: wrap; gap: 16px; }
+.backstage .bs-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 150px; height: 150px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; font-size: 15px; cursor: pointer; }
+.backstage .bs-tile .big { font-size: 40px; }
+.backstage .bs-col { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.backstage .bs-col .btn small { display: block; color: var(--muted); font-weight: 400; }
+.backstage .bs-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
+.backstage .btn { min-height: 44px; }
+.backstage .bs-name { min-width: min(360px, 60vw); min-height: 44px; font-size: 16px; }
+@media (max-width: 640px) {
+  .backstage { flex-direction: column; }
+  .backstage .bs-nav { width: auto; flex-direction: row; overflow-x: auto; padding: 6px; }
+  .backstage .bs-gap { display: none; }
+  .backstage .bs-item { white-space: nowrap; }
+  .backstage .bs-pane { padding: 16px; }
+}
+.no-doc { margin: 48px auto; max-width: 420px; text-align: center; color: var(--muted); }

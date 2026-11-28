@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 const layouts = JSON.parse(fs.readFileSync(new URL('../golden/layouts.json', import.meta.url), 'utf8')) as { id: string; map: Record<string, string[]> }[];
 const editor = (p: Page) => p.getByTestId('editor');
@@ -102,7 +103,7 @@ test('pasting Bijoy text converts it to Unicode (setting on), leaves it when off
   expect((await paras(page))[1]).toBe('বাদি Plaintiff');
   await section(page, 'ইউনিকোড ⇄ বিজয়');
   await page.getByTestId('auto-bijoy').uncheck();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await expect(page.getByTestId('settings-panel')).toBeHidden();
   await editor(page).locator('p').last().click();
   await page.keyboard.press('ControlOrMeta+End'); // caret after the text, wherever the click landed
@@ -148,7 +149,7 @@ test('custom .avrolayout: import, type with it, survives reload, delete needs tw
   await page.getByTestId('layout-add-file').setInputFiles({ name: 'Test.avrolayout', mimeType: 'text/xml', buffer: Buffer.from(avroXml('পরীক্ষা লেআউট', probhat.map)) });
   await expect(page.getByTestId('toast')).toContainText('পরীক্ষা লেআউট');
   await expect(page.getByTestId('layout')).toHaveValue(/^custom-/);
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await editor(page).click();
   await page.keyboard.press('KeyK');
   expect((await paras(page))[0]).toBe(probhat.map.KeyK[0]);
@@ -228,7 +229,7 @@ test('voice settings and corrections are applied to the next result', async ({ p
   await page.getByTestId('corr-open').click();
   await page.getByTestId('corr').fill('এক্তিয়ার = এখতিয়ার');
   await page.getByTestId('vdig').uncheck();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await editor(page).click();
   await page.getByTestId('mic').click();
   await page.evaluate(() => (window as never as { __sr: { say: (t: string, f: boolean) => void } }).__sr.say('এক্তিয়ার 12', true));

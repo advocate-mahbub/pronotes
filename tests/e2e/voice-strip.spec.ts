@@ -1,6 +1,7 @@
 import { swipeDown } from './kb-swipe';
 import { test, expect, devices, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // decisions.md 77: one 🎙 in the keyboard's strip — a tap = Live, held = record-to-text; while voice is on
 // the strip shows ● time · ⏸ · ■; the words being heard are grey at the caret in the page itself.
@@ -28,7 +29,7 @@ const setup = async (page: Page) => {
   await section(page, 'voice');
   await page.getByTestId('ai-key-in').fill('AIzaTEST1234');
   await page.getByTestId('ai-key-save').click();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.evaluate(() => { localStorage.setItem('pronotes.liveConsent', 'true'); localStorage.setItem('pronotes.aiVoiceConsent', 'true'); });
   await page.getByTestId('editor').click();
   if (!(await page.getByTestId('osk').isVisible())) await page.getByTestId('kb-toggle').tap();
@@ -80,7 +81,7 @@ test('🎙 held = record-to-text: "লিখছে…" at the caret, then the te
   await page.getByTestId('voice-live-on').click();
   await expect(page.getByTestId('live-test')).toHaveCount(0);
   await expect(page.getByTestId('voice-card-rec').getByTestId('voice-test')).toBeVisible();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('editor').click();
   await page.getByTestId('kb-strip').getByTestId('strip-mic').tap();
   await expect(page.getByTestId('kb-strip').getByTestId('ai-voice-bar')).toHaveClass(/rec/);

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 
 test('settings: saved at once with a visible ✓, kept after reload, and come back from a backup', async ({ page }) => {
@@ -13,13 +14,13 @@ test('settings: saved at once with a visible ✓, kept after reload, and come ba
   // the language key has no shortcut text in its tooltip
   expect(await page.getByTestId('lang-toggle').getAttribute('title')).not.toContain('Ctrl');
 
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await section(page, 'কিবোর্ড ও টাইপিং');
   const keySel = page.locator('select').filter({ has: page.locator('option[value="f12"]') }).first();
   await keySel.selectOption('f12');
   await expect(page.getByTestId('settings-saved')).toHaveText('✓ সংরক্ষিত');
   await page.reload();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await section(page, 'কিবোর্ড ও টাইপিং');
   await expect(keySel).toHaveValue('f12');
   // menu language now lives in the App section, written once
@@ -36,13 +37,13 @@ test('settings: saved at once with a visible ✓, kept after reload, and come ba
   expect(json.aiKey).toBeUndefined();
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await section(page, 'কিবোর্ড ও টাইপিং');
   await expect(keySel).toHaveValue('ctrl+space');
   await section(page, 'ব্যাকআপ');
   await page.getByTestId('restore-file').setInputFiles(file);
   await page.waitForEvent('load');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await section(page, 'কিবোর্ড ও টাইপিং');
   await expect(keySel).toHaveValue('f12');
 });

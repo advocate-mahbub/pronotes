@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { toBijoy } from '../../src/bijoy';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // decisions.md 82: Bangla voice in Bengali letters; ☰ stays put; the top bar folds; ask before a font rewrites letters
 const editor = (p: Page) => p.getByTestId('editor');
@@ -47,14 +48,14 @@ test('☰ stays at the start while the tab row scrolls sideways', async ({ page 
 
 test('the top bar folds into a thin strip and comes back; remembered', async ({ page }) => {
   await page.goto('./');
-  await expect(page.getByTestId('settings')).toBeVisible();
+  await expect(page.getByTestId('theme')).toBeVisible();
   await page.getByTestId('top-collapse').click();
-  await expect(page.getByTestId('settings')).toBeHidden();
+  await expect(page.getByTestId('theme')).toBeHidden();
   await expect(page.getByTestId('top-mini')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('top-mini')).toBeVisible();
   await page.getByTestId('top-expand').click();
-  await expect(page.getByTestId('settings')).toBeVisible();
+  await expect(page.getByTestId('theme')).toBeVisible();
   await expect(page.getByTestId('top-mini')).toHaveCount(0);
 });
 
@@ -64,7 +65,7 @@ test('a font of the other kind asks before it rewrites letters: cancel keeps the
   await section(page, 'ফন্ট');
   await page.getByTestId('font-add-ansi-file').setInputFiles({ name: 'stand.ttf', mimeType: 'font/ttf', buffer: fs.readFileSync(stand) });
   await expect(page.getByTestId('font-convert-ask')).toBeChecked();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await editor(page).click();
   for (const k of ['KeyD', 'KeyL', 'KeyI', 'KeyL']) await page.keyboard.press(k);
   const p0 = editor(page).locator('p').first();

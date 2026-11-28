@@ -4,6 +4,7 @@
  * (iPad portrait), either in the row or inside "⋯".
  */
 import { test, expect, type Page } from '@playwright/test';
+import { newDocument } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 
@@ -22,8 +23,7 @@ const LEGAL_TABS: Record<string, string[]> = {
 async function openLegal(page: Page) {
   await page.goto('./');
   await expect(editor(page)).toBeVisible();
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-legal').click();
+  await newDocument(page, 'legal');
   await expect(page.locator('.page.note')).toHaveCount(0);
   await editor(page).click();
 }

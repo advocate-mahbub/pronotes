@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { section, unfoldGroups } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const text = (p: Page) => editor(p).locator('p').first().textContent();
@@ -17,7 +18,7 @@ test('Keyman .kmx with rules: deadkey, context and Backspace rule in the editor;
   await addLayout(page, 'pn_test.kmx', kmx('pn_test.kmx'));
   await expect(page.getByTestId('toast')).toContainText('PN Test');
   await expect(page.getByTestId('layout-list')).toContainText('Keyman');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await editor(page).click();
   // f is a deadkey (nothing shows), then k gives কি; g x → গ্গ (context rule)
   for (const k of ['KeyF']) await page.keyboard.press(k);
@@ -43,7 +44,7 @@ test('Keyman .kmx with rules: deadkey, context and Backspace rule in the editor;
   await page.reload();
   await section(page, 'type');
   await expect(page.getByTestId('layout')).toHaveValue(/^custom-/);
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await editor(page).click();
   await editor(page).evaluate((el) => (el as unknown as { editor: { commands: { focus: (p: string) => void } } }).editor.commands.focus('end'));
   await page.keyboard.press('KeyM');
@@ -64,7 +65,7 @@ test('OpenBangla .json and a "one key, one letter" .kmx become ordinary layouts'
   await addLayout(page, 'test.json', Buffer.from(file));
   await expect(page.getByTestId('toast')).toContainText('ওবি পরীক্ষা');
   await expect(page.getByTestId('layout-list')).toContainText('OpenBangla');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await expect(page.getByTestId('settings-panel')).toBeHidden();
   await editor(page).click();
   await page.keyboard.press('KeyK');
@@ -72,7 +73,7 @@ test('OpenBangla .json and a "one key, one letter" .kmx become ordinary layouts'
 
   await addLayout(page, 'probhat.kmx', kmx('bangla_probhat.kmx'));
   await expect(page.getByTestId('toast')).toContainText('Bangla Probhat');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await expect(page.getByTestId('settings-panel')).toBeHidden();
   await editor(page).locator('p').last().click();
   await page.keyboard.press('ControlOrMeta+End'); // caret after the ক, wherever the click landed
@@ -88,7 +89,7 @@ test.describe('touch screen', () => {
     await expect(editor(page)).toBeVisible();
     await addLayout(page, 'pn_test.kmx', kmx('pn_test.kmx'));
     await expect(page.getByTestId('toast')).toContainText('PN Test');
-    await page.getByTestId('settings').click();
+    await toggleSettings(page);
     await page.getByTestId('kb-toggle').tap();
     await expect(page.getByTestId('osk')).toBeVisible();
     await editor(page).tap();
@@ -138,7 +139,7 @@ test('on a computer only the computer\'s layout list is shown', async ({ page })
 test('Settings opens on the tab used last time, and ✕ closes it', async ({ page }) => {
   await page.goto('./');
   await expect(editor(page)).toBeVisible();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await unfoldGroups(page); // decisions.md 98: the keyboard tab's groups start folded
   await expect(page.getByTestId('layout-add-btn')).toBeVisible(); // the first tab: writing
   await page.getByTestId('stab-words').click();
@@ -146,7 +147,7 @@ test('Settings opens on the tab used last time, and ✕ closes it', async ({ pag
   await page.getByTestId('settings-close').click();
   await expect(page.getByTestId('settings-panel')).toHaveCount(0);
   await page.reload();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await expect(page.getByTestId('stab-words')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('word-count')).toBeVisible();
 });

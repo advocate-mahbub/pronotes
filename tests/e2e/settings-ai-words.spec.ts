@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // decisions.md 103: more Settings groups folded; own dictionaries in suggestions; hidden words added in
 // Settings; the AI assistant on Claude, DeepSeek or Ollama as well as Gemini
@@ -9,7 +10,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const json = (body: unknown) => ({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 async function openTab(page: Page, tab: 'voice' | 'words' | 'font' | 'app') {
-  if (!(await page.getByTestId('settings-panel').isVisible())) await page.getByTestId('settings').click();
+  if (!(await page.getByTestId('settings-panel').isVisible())) await toggleSettings(page);
   await page.getByTestId('stab-' + tab).click();
 }
 
@@ -34,7 +35,7 @@ test('a word added in Settings is always hidden from the AI', async ({ page }) =
   await page.getByTestId('hidden-word-in').fill('চরকান্দি');
   await page.getByTestId('hidden-word-in').press('Enter');
   await expect(page.getByTestId('ai-words')).toContainText('চরকান্দি');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('editor').click();
   await page.keyboard.insertText('সাকিন চরকান্দি');
   await page.getByTestId('tab-review').click();
@@ -80,7 +81,7 @@ test('Claude by API key: models listed, the AI assistant sends masked text after
   await page.getByTestId('ai-claude-key-test').click();
   await expect(page.getByTestId('ai-claude-status')).toContainText('২');
   await expect(page.getByTestId('ai-claude-model')).toHaveValue('claude-haiku-test');
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('editor').click();
   await page.keyboard.insertText('বাদী মোঃ আব্দুল করিম।');
   await page.getByTestId('tab-review').click();

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // decisions.md 144: a table worked with a finger, as in Word on the iPad; the keyboard lifted, keys the same size
 test.use({ viewport: { width: 1180, height: 820 } });
@@ -97,7 +98,7 @@ test('keyboard lifted: the same keys, room under them, never past half the scree
   await section(page, 'type');
   await page.getByTestId('kb-lift').fill('200');
   await page.getByTestId('kb-lift').blur();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await expect(page.getByTestId('osk')).toBeVisible();
   const k1 = (await key.boundingBox())!;
   const wrap1 = (await page.getByTestId('kb-liftwrap').boundingBox())!;
@@ -110,7 +111,7 @@ test('keyboard lifted: the same keys, room under them, never past half the scree
   await section(page, 'type');
   await page.getByTestId('kb-lift').fill('300');
   await page.getByTestId('kb-lift').blur();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   const wrap2 = (await page.getByTestId('kb-liftwrap').boundingBox())!;
   expect(wrap2.height).toBeLessThanOrEqual(820 * 0.5 + 1);
   // kept after a reload

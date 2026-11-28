@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { toggleSettings } from './file-tab';
 
 // The owner's notes of 26 Nov 2026 (decisions.md 138), on an iPad-sized touch screen.
 test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
@@ -21,7 +22,7 @@ test('note 5: the document list has its ✕ on an iPad too', async ({ page }) =>
 
 test('note 6: Settings closes by itself when the page or the ribbon is tapped; its own menus do not close it', async ({ page }) => {
   await open(page);
-  await page.getByTestId('settings').tap();
+  await toggleSettings(page);
   await expect(page.getByTestId('settings-panel')).toBeVisible();
   // a tap inside Settings keeps it
   await page.getByTestId('settings-panel').tap({ position: { x: 30, y: 30 } });
@@ -30,7 +31,7 @@ test('note 6: Settings closes by itself when the page or the ribbon is tapped; i
   await editor(page).tap({ position: { x: 40, y: 40 } });
   await expect(page.getByTestId('settings-panel')).toBeHidden();
   // a ribbon tab
-  await page.getByTestId('settings').tap();
+  await toggleSettings(page);
   await expect(page.getByTestId('settings-panel')).toBeVisible();
   await page.getByTestId('tab-insert').tap();
   await expect(page.getByTestId('settings-panel')).toBeHidden();

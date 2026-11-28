@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { section } from './settings-tab';
+import { newDocument } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const status = (p: Page) => p.getByTestId('save-status');
@@ -34,8 +35,7 @@ test('new draft, rename, switch between drafts; undo stays per draft', async ({ 
   await typeKeys(page, ['KeyK']);
   await page.getByTestId('title').fill('আরজি');
   await page.getByTestId('title').press('Enter');
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-legal').click();
+  await newDocument(page, 'legal');
   await editor(page).click();
   await typeKeys(page, ['KeyM']);
   await page.getByTestId('title').fill('জবাব');

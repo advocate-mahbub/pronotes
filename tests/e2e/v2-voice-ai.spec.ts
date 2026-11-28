@@ -1,5 +1,6 @@
 import { test, expect, devices } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 test.use({ launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } });
 
@@ -23,7 +24,7 @@ test('✦ AI voice: consent once, records, sends WAV to Gemini, types the Bangla
   await section(page, 'voice');
   await page.getByTestId('ai-key-in').fill('AIzaTEST1234');
   await page.getByTestId('ai-key-save').click();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.getByTestId('editor').click();
   // with a key, the same place holds the AI voice key
   await expect(page.getByTestId('mic')).toHaveCount(0);

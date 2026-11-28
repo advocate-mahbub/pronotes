@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { newDocument } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 
@@ -25,8 +26,7 @@ test('a pinch (Ctrl + wheel) zooms the page only; the buttons keep their size', 
 
 test('a pinch on a note makes its text bigger, and it is kept', async ({ page }) => {
   await page.goto('./');
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-note').click();
+  await newDocument(page, 'note');
   await expect(page.locator('.page.note')).toBeVisible();
   await editor(page).click();
   await page.keyboard.insertText('নোট');

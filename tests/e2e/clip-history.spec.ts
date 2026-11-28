@@ -1,4 +1,5 @@
 import { test, expect, devices, type Page } from '@playwright/test';
+import { newDocument } from './file-tab';
 
 // decisions.md 101: one paste key beside ↶ ↷ — a tap pastes; held, the last copies made in ProNotes
 const iphone = devices['iPhone 13'];
@@ -7,8 +8,7 @@ test.use({ viewport: iphone.viewport, userAgent: iphone.userAgent, isMobile: tru
 const open = async (page: Page) => {
   await page.goto('./');
   await page.getByTestId('side-toggle').tap();
-  await page.getByTestId('new-doc').tap();
-  await page.getByTestId('new-note').tap();
+  await newDocument(page, 'note');
   await page.getByTestId('kb-toggle').tap();
   await expect(page.getByTestId('osk')).toBeVisible();
 };

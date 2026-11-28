@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import JSZip from 'jszip';
+import { newDocument } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const rows = (p: Page) => p.getByTestId('sidebar').getByTestId('doc-row');
@@ -20,15 +21,13 @@ async function start(page: Page) {
   await typeKeys(page, ['KeyD', 'KeyL', 'KeyI', 'KeyL']); // দলিল
   await page.getByTestId('title').fill('আরজি');
   await page.getByTestId('title').press('Enter');
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-note').click();
+  await newDocument(page, 'note');
   await editor(page).click();
   await typeKeys(page, ['KeyK', 'KeyL', 'KeyM']); // কলম
   await page.getByTestId('title').fill('নোট');
   await page.getByTestId('title').press('Enter');
   // an envelope is a legal draft on খাম #10 paper (পাতা tab)
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-legal').click();
+  await newDocument(page, 'legal');
   await expect(page.getByTestId('title')).toHaveValue('নতুন ড্রাফট'); // the new draft is open
   await page.getByTestId('title').fill('খাম');
   await page.getByTestId('title').press('Enter');
@@ -97,8 +96,7 @@ test('folders: create, move, view one folder, new draft goes in it, rename, dele
   const fid = await page.getByTestId('doc-folder').locator('option', { hasText: 'দেওয়ানি' }).getAttribute('value');
   await page.getByTestId('doc-folder').selectOption(fid!);
   await expect(rows(page)).toHaveCount(1);
-  await page.getByTestId('new-doc').click();
-  await page.getByTestId('new-legal').click();
+  await newDocument(page, 'legal');
   await expect(rows(page)).toHaveCount(2);
   await page.getByTestId('doc-folder').selectOption('');
   await expect(rows(page)).toHaveCount(2); // নোট and খাম

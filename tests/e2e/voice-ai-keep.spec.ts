@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { section } from './settings-tab';
+import { toggleSettings } from './file-tab';
 
 // AI voice keeps what was said: pause/continue in one recording, a failed send is kept and sent again
 // (by itself when the connection is back), and a recording cut off by a closed app is offered again.
@@ -17,7 +18,7 @@ const setup = async (page: Page, answer: { fail: boolean }) => {
   await section(page, 'voice');
   await page.getByTestId('ai-key-in').fill('AIzaTEST1234');
   await page.getByTestId('ai-key-save').click();
-  await page.getByTestId('settings').click();
+  await toggleSettings(page);
   await page.evaluate(() => localStorage.setItem('pronotes.aiVoiceConsent', 'true'));
   await page.getByTestId('editor').click();
   return sent;
