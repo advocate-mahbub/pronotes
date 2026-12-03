@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import JSZip from 'jszip';
 import { section } from './settings-tab';
 import { newDocument, openFile, toggleSettings } from './file-tab';
+import { pickStyle } from './home-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const typeKeys = async (p: Page, keys: string[]) => { for (const k of keys) await p.keyboard.press(k); };
@@ -32,7 +33,7 @@ async function exportXml(page: Page) {
 test('page tab: paper, orientation, margins, document language, page numbers reach the screen and the Word file', async ({ page }) => {
   await start(page);
   await typeKeys(page, ['KeyK']);
-  await page.getByTestId('pstyle').selectOption('numbered');
+  await pickStyle(page, 'numbered');
   await page.getByTestId('tab-layout').click();
   await page.getByTestId('paper').selectOption('folio');
   expect(parseFloat(await cssVar(page, '--pw'))).toBeCloseTo(793.73, 1);

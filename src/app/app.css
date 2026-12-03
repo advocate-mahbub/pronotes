@@ -1531,3 +1531,25 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
   .backstage .bs-pane { padding: 16px; }
 }
 .no-doc { margin: 48px auto; max-width: 420px; text-align: center; color: var(--muted); }
+
+/* Home, step 2 (decisions.md 153): clipboard, style gallery, Dictate */
+.ribbon .tb.dim { opacity: .5; }
+.pop .menu button small { display: block; font-size: 12px; color: var(--muted); }
+.ribbon .sg-front { display: flex; gap: 4px; }
+.ribbon .sg-tile, .pop .sg-tile { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; width: 92px; min-height: 44px; padding: 2px 8px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; cursor: pointer; text-align: start; overflow: hidden; }
+.ribbon .sg-tile.on, .pop .sg-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sg-tile .sg-sample { font-size: 15px; line-height: 1.1; }
+.sg-tile .sg-name { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sg-tile.sg-heading .sg-sample, .sg-tile.sg-title .sg-sample, .sg-tile.sg-h1 .sg-sample, .sg-tile.sg-h2 .sg-sample { font-weight: 700; }
+.sg-tile.sg-heading, .sg-tile.sg-title { align-items: center; }
+.sg-tile.sg-title .sg-sample, .sg-tile.sg-h1 .sg-sample { font-size: 18px; }
+.sg-tile.sg-h3 .sg-sample { font-style: italic; font-weight: 600; }
+.sg-tile.sg-right { align-items: flex-end; }
+.sg-tile.sg-party .sg-sample { padding-inline-start: 14px; }
+.sg-tile.sg-party2 .sg-sample { padding-inline-start: 24px; }
+.pop .sg-all { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: min(300px, 80vw); }
+.pop .sg-all .sg-tile { width: auto; }
+.ribbon .sg-more.wide .sg-cur { max-width: 150px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: middle; }
+.ribbon .dictate { display: inline-flex; align-items: center; }
+.ribbon .dictate .mic { position: relative; right: auto; bottom: auto; width: 44px; height: 44px; font-size: 18px; box-shadow: none; }

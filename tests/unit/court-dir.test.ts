@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error plain JS modules of the Worker
 import { dirStep, dirMember, dirHandle, dirRun, cleanImport, shardOf, runOrder, BARS, LIST_PAGES } from '../../worker/court/src/dir.js';
 // @ts-expect-error plain JS module of the Worker
@@ -232,8 +232,15 @@ describe('more numbers; the order of work', () => {
     await dirRun(env, { get: async (u: string) => { calls.push(u); return '<table></table>'; }, now });
     expect(calls.some((u) => u.includes('dhakabarassociation'))).toBe(false);
     expect(calls.length).toBeGreaterThan(0);
-    const bars = await dirHandle(new Request('https://w.test/dir/bars'), env, new URL('https://w.test/dir/bars'), (b: unknown) => ({ b }));
-    expect(bars.b.queue.indexOf('dba')).toBeGreaterThan(bars.b.queue.indexOf(portal));
+    // /dir/bars orders by the clock: hold it at the run's time, or a week later every bar is due again
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      const bars = await dirHandle(new Request('https://w.test/dir/bars'), env, new URL('https://w.test/dir/bars'), (b: unknown) => ({ b }));
+      expect(bars.b.queue.indexOf('dba')).toBeGreaterThan(bars.b.queue.indexOf(portal));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

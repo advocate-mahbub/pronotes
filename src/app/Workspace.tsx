@@ -715,6 +715,9 @@ export function Workspace(p: Props) {
   }, [editor, getConfig, titleSlot]);
   const toggleLang = useCallback(() => cb.current.onToggleLanguage(), []);
 
+  // File tab (152) and Home → Dictate (153): kept above the early return, as hooks must be
+  const [fileOpen, setFileOpen] = useState(false);
+  const [dictateSpot, setDictateSpot] = useState(false);
   if (!editor) return null;
   /** the note's text to send (decisions.md 150): the selection, or all of it; Bijoy typing as Unicode */
   const sendText = () => {
@@ -742,7 +745,6 @@ export function Workspace(p: Props) {
       p.say('WordCraft-এর জন্য ফাইল বানানো গেল না');
     }
   };
-  const [fileOpen, setFileOpen] = useState(false);
   const backstage = fileOpen && p.file && editor ? (
     <FileTab file={p.file} doc={p.doc} title={title} text={editor.getText()} output={p.output} setOutput={p.setOutput} onExport={exportAs} onPrint={print}
       onOpenWordCraft={p.onOpenWordCraft && craftApp('wordcraft') ? () => void openInWordCraft() : undefined}
@@ -754,6 +756,7 @@ export function Workspace(p: Props) {
       <Ribbon page={pg} onPage={p.onPage} onPageSheet={() => setPanel('page')} view={p.view} setView={p.setView} pages={pages} zoomPct={Math.round(zoom * 100)}
         editor={editor} kind={kind} fonts={p.fonts} fontLists={p.fontLists} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} defaultFont={kind === 'note' ? NOTE_FONT : p.format.font} defaultSize={kind === 'note' ? NOTE_SIZE : p.format.size} bangla={p.bangla}
         start={p.toolbarExtra} end={p.toolbarRight} onFile={p.file ? () => setFileOpen(true) : undefined}
+        dictate={liveFloat ? null : floatMic} onDictateSpot={setDictateSpot}
         mailings={<SendBar text={sendText} subject={title} say={(m, v) => p.say(m, v)} />}
         onFind={(replace) => setFind({ replace })} onConverter={() => setConvOpen((v) => !v)} converterOpen={convOpen}
         onAi={() => setAiOpen((v) => !v)} aiOpen={aiOpen} say={(m, v) => p.say(m, v)}
@@ -803,7 +806,8 @@ export function Workspace(p: Props) {
         )}
         {/* one 🎙 on the page (decisions.md 82): a tap = the first voice mode, held = the second, as in the keyboard strip.
             The compact keyboard's strip has its own 🎙, so this one steps aside while that strip is up. */}
-        {!liveFloat && floatMic}
+        {/* Home → Dictate holds the 🎙 while Home is open (decisions.md 153); otherwise it floats by the page */}
+        {!liveFloat && !dictateSpot && floatMic}
         {/* the record mode's consent box: AiVoiceKey shows its own while it is on screen */}
         {!(recOk && aiv.state !== 'idle' && !stripShown) && aiv.consentUi}
         {live.ui}

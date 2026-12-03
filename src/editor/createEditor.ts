@@ -10,6 +10,7 @@ import Heading from '@tiptap/extension-heading';
 import { BornonaExtension, type BornonaOptions } from './bornona-extension';
 import { LegalParagraph } from './legal-format';
 import { CharFormatting, FormattingMarks, PageBreak, ParagraphFormatting } from './formatting';
+import { SortLines } from './sort-lines';
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
@@ -71,6 +72,7 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     PageBreak,
     InterimText,
     FindReplace,
+    SortLines,
     SelectionMark,
     FormattingMarks,
     Pagination.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),

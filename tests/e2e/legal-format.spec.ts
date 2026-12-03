@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import JSZip from 'jszip';
 import { section } from './settings-tab';
 import { openFile, toggleSettings } from './file-tab';
+import { pickStyle } from './home-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const typeKeys = async (p: Page, keys: string[]) => { for (const k of keys) await p.keyboard.press(k); };
@@ -15,9 +16,9 @@ async function start(page: Page) {
 
 test('paragraph styles, Bangla numbering, schedule table, .docx export', async ({ page }) => {
   await start(page);
-  await page.getByTestId('pstyle').selectOption('heading');
+  await pickStyle(page, 'heading');
   await typeKeys(page, ['KeyD', 'KeyL', 'KeyI', 'KeyL', 'Enter']); // দলিল
-  await page.getByTestId('pstyle').selectOption('numbered');
+  await pickStyle(page, 'numbered');
   await typeKeys(page, ['KeyK', 'Enter', 'KeyM', 'Enter', 'KeyN']);
   const ps = editor(page).locator('p');
   await expect(ps.nth(0)).toHaveAttribute('data-pstyle', 'heading');
@@ -29,7 +30,7 @@ test('paragraph styles, Bangla numbering, schedule table, .docx export', async (
   await expect(ps.nth(1)).toHaveCSS('text-align', 'justify');
 
   await page.keyboard.press('Enter');
-  await page.getByTestId('pstyle').selectOption('normal');
+  await pickStyle(page, 'normal');
   await page.getByTestId('tab-insert').click();
   await page.getByTestId('table-add').click();
   await page.getByTestId('tab-table').click();

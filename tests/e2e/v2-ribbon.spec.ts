@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { section } from './settings-tab';
 import { newDocument, toggleSettings } from './file-tab';
+import { pickStyle } from './home-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const typeKeys = async (p: Page, keys: string[]) => { for (const k of keys) await p.keyboard.press(k); };
@@ -151,7 +152,7 @@ test('note documents: lists, checklist, headings; kind can be changed', async ({
   await page.getByTestId('tab-home').click();
   await expect(page.getByTestId('numbered')).toHaveCount(0);
   await editor(page).click();
-  await page.getByTestId('pstyle').selectOption('h1');
+  await pickStyle(page, 'h1');
   await typeKeys(page, ['KeyK', 'Enter']);
   await expect(editor(page).locator('h1')).toHaveText('ক');
   await page.getByTestId('bullets').click();

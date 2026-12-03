@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import JSZip from 'jszip';
 import { section } from './settings-tab';
 import { openFile, toggleSettings } from './file-tab';
+import { currentStyle, pickStyle } from './home-tab';
 
 // decisions.md 79: English fonts of one's own, numbered-list styles, the zoom bar
 const editor = (p: Page) => p.getByTestId('editor');
@@ -62,7 +63,7 @@ test('numbered list styles: (ক), the start number, and the same labels in Word
 
 test('the zoom bar: − % + at the foot of the page, steps, and 100%', async ({ page }) => {
   await start(page);
-  await page.getByTestId('pstyle').selectOption('numbered'); // paper view
+  await pickStyle(page, 'numbered'); // paper view
   await editor(page).click(); // a touch of the page brings the bar (it fades when left alone)
   const bar = page.getByTestId('zoom-bar');
   await expect(bar).toBeVisible();
@@ -87,12 +88,12 @@ test('the zoom bar: − % + at the foot of the page, steps, and 100%', async ({ 
 
 test('in a legal draft, (ক) on a numbered paragraph takes the place of ১। (one number, not two)', async ({ page }) => {
   await start(page);
-  await page.getByTestId('pstyle').selectOption('numbered');
+  await pickStyle(page, 'numbered');
   await page.keyboard.insertText('দাবি');
   await page.getByTestId('ol-style').click();
   await page.getByTestId('ol-style-bn-alpha-paren').click();
   await expect(editor(page).locator('ol li')).toHaveCount(1);
-  await expect(page.getByTestId('pstyle')).not.toHaveValue('numbered');
+  expect(await currentStyle(page)).not.toBe('numbered');
 });
 
 test('the zoom bar fades out when left alone and comes back with a touch or a zoom (decisions.md 82)', async ({ page }) => {

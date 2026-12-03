@@ -1,12 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
 import { newDocument } from './file-tab';
+import { pickStyle } from './home-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 
 test('a pinch (Ctrl + wheel) zooms the page only; the buttons keep their size', async ({ page }) => {
   await page.goto('./');
   await editor(page).click();
-  await page.getByTestId('pstyle').selectOption('numbered'); // a legal draft: paper view
+  await pickStyle(page, 'numbered'); // a legal draft: paper view
   await page.getByTestId('tab-view').click();
   await page.getByTestId('zoom').selectOption('100');
   const ribbonBefore = await page.locator('.ribbon').boundingBox();
