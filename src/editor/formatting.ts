@@ -27,7 +27,16 @@ export interface ParagraphFormat {
   breakBefore: boolean;
   /** Widow/orphan control (Word's default is on). */
   widow: boolean;
+  /** Home → Borders (decisions.md 154): a line around or above/below the paragraph. */
+  border: ParaBorder | null;
+  /** Home → Shading: the paragraph's background, hex without '#'. */
+  shade: string | null;
 }
+
+export type ParaBorder = 'box' | 'top' | 'bottom' | 'topbottom';
+export const PARA_BORDERS: ParaBorder[] = ['box', 'top', 'bottom', 'topbottom'];
+/** Light fills that print well behind black text. */
+export const SHADES = ['F2F2F2', 'D9D9D9', 'FFF2CC', 'E2EFDA', 'DDEBF7', 'FCE4D6'];
 
 /** Character attributes kept on the textStyle mark (with color, font family and size). */
 export interface CharFormat {
@@ -63,6 +72,13 @@ export function paragraphStyleCss(a: Partial<ParagraphFormat>): string {
   if (a.lineRule && a.lineVal != null) {
     css.push(a.lineRule === 'auto' ? `line-height:${(a.lineVal * SINGLE_LINE).toFixed(3)}` : `line-height:${a.lineVal}pt`);
   }
+  // Word's ½ pt single line with 1 pt space to the text; on screen and in print alike
+  const line = '0.75pt solid currentColor';
+  if (a.border === 'box') css.push(`border:${line};padding:1pt 4pt`);
+  else if (a.border === 'top') css.push(`border-top:${line};padding-top:1pt`);
+  else if (a.border === 'bottom') css.push(`border-bottom:${line};padding-bottom:1pt`);
+  else if (a.border === 'topbottom') css.push(`border-top:${line};border-bottom:${line};padding:1pt 0`);
+  if (a.shade && /^[0-9A-Fa-f]{6}$/.test(a.shade)) css.push(`background-color:#${a.shade};-webkit-print-color-adjust:exact;print-color-adjust:exact`);
   return css.join(';');
 }
 
@@ -124,7 +140,8 @@ export function indentEach(state: EditorState, tr: Transaction, dispatch: ((tr: 
   return changed;
 }
 
-const P_ATTRS: (keyof ParagraphFormat)[] = ['indL', 'indR', 'first', 'spBefore', 'spAfter', 'lineRule', 'lineVal', 'keepNext', 'keepLines', 'breakBefore', 'widow'];
+const P_ATTRS: (keyof ParagraphFormat)[] = ['indL', 'indR', 'first', 'spBefore', 'spAfter', 'lineRule', 'lineVal', 'keepNext', 'keepLines', 'breakBefore', 'widow', 'border', 'shade'];
+const TEXT_ATTRS: (keyof ParagraphFormat)[] = ['lineRule', 'border', 'shade'];
 
 export const ParagraphFormatting = Extension.create({
   name: 'paragraphFormat',
@@ -138,7 +155,9 @@ export const ParagraphFormatting = Extension.create({
         parseHTML: (el: HTMLElement) => {
           const v = el.getAttribute('data-' + key.toLowerCase());
           if (v === null) return dflt;
-          return isBool ? bool(v) : key === 'lineRule' ? v : num(v);
+          if (key === 'border') return (PARA_BORDERS as string[]).includes(v) ? v : null;
+          if (key === 'shade') return /^[0-9A-Fa-f]{6}$/.test(v) ? v.toUpperCase() : null;
+          return isBool ? bool(v) : TEXT_ATTRS.includes(key) ? v : num(v);
         },
         // the style is written once, by the first attribute (see renderHTML below)
         renderHTML: (a: Record<string, unknown>) => {

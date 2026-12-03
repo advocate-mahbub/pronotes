@@ -1553,3 +1553,19 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .ribbon .sg-more.wide .sg-cur { max-width: 150px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: middle; }
 .ribbon .dictate { display: inline-flex; align-items: center; }
 .ribbon .dictate .mic { position: relative; right: auto; bottom: auto; width: 44px; height: 44px; font-size: 18px; box-shadow: none; }
+
+/* Home, step 2b (decisions.md 154): multilevel list, borders and shading */
+.pop .ml-menu { min-width: 220px; }
+.pop .ml-menu .ml-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 64px; padding: 6px 10px; border: 1px solid var(--line); margin-bottom: 4px; }
+.pop .ml-menu .ml-opt.on { border-color: var(--accent); }
+.pop .ml-menu .ml-lv { font-size: 13px; line-height: 1.25; }
+.pop .ml-note { display: block; max-width: 240px; color: var(--muted); font-size: 12px; padding: 4px 2px; }
+.pop .bs-menu .bs-borders button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; }
+.pop .bs-menu .bs-borders button[aria-pressed="true"] { background: var(--accent-soft); }
+.bd-ico { display: inline-block; width: 18px; height: 18px; border: 1px dashed var(--muted); box-sizing: border-box; }
+.bd-ico.bd-box { border: 2px solid currentColor; }
+.bd-ico.bd-top { border-top: 2px solid currentColor; }
+.bd-ico.bd-bottom { border-bottom: 2px solid currentColor; }
+.bd-ico.bd-topbottom { border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+.pop .bs-shade-title { font-size: 12px; color: var(--muted); margin: 8px 2px 4px; }
+.pop .swatches .sw.on { outline: 2px solid var(--accent); outline-offset: 1px; }

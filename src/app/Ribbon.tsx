@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { Mark } from '@tiptap/pm/model';
-import { PARAGRAPH_STYLES, FONT_SIZES, stepFontSize, marksShown, type ParagraphStyle } from '../editor';
+import { PARAGRAPH_STYLES, FONT_SIZES, stepFontSize, marksShown, MULTILEVEL, PARA_BORDERS, SHADES, listLabel, type ParagraphStyle, type ParaBorder } from '../editor';
 import type { DocKind } from '../storage';
 import { useT } from '../i18n';
 import { Popover } from './ui';
@@ -222,7 +222,7 @@ export function Ribbon(p: Props) {
     chain()
       .unsetAllMarks()
       .unsetTextAlign()
-      .setParagraphFormat({ indL: null, indR: null, first: null, spBefore: null, spAfter: null, lineRule: null, lineVal: null, keepNext: false, keepLines: false, breakBefore: false })
+      .setParagraphFormat({ indL: null, indR: null, first: null, spBefore: null, spAfter: null, lineRule: null, lineVal: null, keepNext: false, keepLines: false, breakBefore: false, border: null, shade: null })
       .command(({ tr }) => {
         for (const k of keep) tr.addMark(k.from, k.to, ts.create({ fontFamily: k.font }));
         return true;
@@ -344,6 +344,66 @@ export function Ribbon(p: Props) {
       {btn('🖌', t('ফরম্যাট কপি (Format Painter): একবার চাপুন, তারপর যে লেখায় বসাতে চান সেটা সিলেক্ট করুন'), painting, startPainter, 'painter')}
     </>
   );
+  // ----- Home → Paragraph → Multilevel list, Borders and Shading (decisions.md 154) -----
+  const curLevels = (() => {
+    // the scheme sits on the outermost numbered list around the caret
+    const $f = ed.state.selection.$from;
+    let id: string | null = null;
+    for (let d = $f.depth; d > 0; d--) if ($f.node(d).type.name === 'orderedList') id = ($f.node(d).attrs.levels as string | null) ?? null;
+    return id;
+  })();
+  const multilevel = (
+    <Popover label={<span aria-hidden="true">☷</span>} title={t('মাল্টিলেভেল লিস্ট')} testid="multilevel" active={Boolean(curLevels)}>
+      {(close) => (
+        <div className="menu ml-menu" data-testid="multilevel-menu">
+          {MULTILEVEL.map((m) => (
+            <button key={m.id} type="button" className={'ml-opt' + (curLevels === m.id ? ' on' : '')} aria-pressed={curLevels === m.id} data-testid={'ml-' + m.id}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const c = chain();
+                // a numbered paragraph (১।) inside a list would carry two numbers
+                if (legal && para.attrs.pstyle === 'numbered') c.setParagraphStyle('normal');
+                c.setMultilevel(m.id).run();
+                close();
+              }}>
+              {m.levels.map((l, i) => <span key={i} className="ml-lv" style={{ paddingInlineStart: i * 14 }}>{listLabel(l, 1)} {listLabel(l, 2)}</span>)}
+            </button>
+          ))}
+          {curLevels && <button type="button" data-testid="ml-none" onPointerDown={(e) => e.preventDefault()} onClick={() => { chain().setMultilevel(null).run(); close(); }}>{t('স্কিম তুলে দিন')}</button>}
+          <small className="ml-note">{t('⇥ (Indent বাড়ান) চাপলে আইটেম এক লেভেল ভেতরে যায়, ⇤ চাপলে বাইরে।')}</small>
+        </div>
+      )}
+    </Popover>
+  );
+  const curBorder = (para.attrs.border as ParaBorder | null) ?? null;
+  const curShade = (para.attrs.shade as string | null) ?? null;
+  const BORDER_LABEL: Record<ParaBorder, string> = { box: 'চারপাশে বর্ডার', top: 'উপরে বর্ডার', bottom: 'নিচে বর্ডার', topbottom: 'উপরে ও নিচে বর্ডার' };
+  const bordersTool = (
+    <Popover label={<span aria-hidden="true">▢</span>} title={t('বর্ডার ও শেডিং')} testid="borders" active={Boolean(curBorder || curShade)}>
+      {(close) => (
+        <div className="menu bs-menu" data-testid="borders-menu">
+          <div className="bs-borders">
+            <button type="button" aria-pressed={!curBorder} data-testid="border-none" onPointerDown={(e) => e.preventDefault()} onClick={() => { chain().setParagraphFormat({ border: null }).run(); close(); }}>
+              <span className="bd-ico bd-none" aria-hidden="true" />{t('বর্ডার নেই')}
+            </button>
+            {PARA_BORDERS.map((b) => (
+              <button key={b} type="button" aria-pressed={curBorder === b} data-testid={'border-' + b} onPointerDown={(e) => e.preventDefault()} onClick={() => { chain().setParagraphFormat({ border: b }).run(); close(); }}>
+                <span className={'bd-ico bd-' + b} aria-hidden="true" />{t(BORDER_LABEL[b])}
+              </button>
+            ))}
+          </div>
+          <div className="bs-shade-title">{t('শেডিং')}</div>
+          <div className="swatches">
+            {SHADES.map((c) => (
+              <button key={c} type="button" className={'sw' + (curShade?.toUpperCase() === c ? ' on' : '')} style={{ background: '#' + c }} aria-label={'#' + c} data-testid={'shade-' + c}
+                onPointerDown={(e) => e.preventDefault()} onClick={() => { chain().setParagraphFormat({ shade: c }).run(); close(); }} />
+            ))}
+            <button type="button" className="btn small" data-testid="shade-none" onPointerDown={(e) => e.preventDefault()} onClick={() => { chain().setParagraphFormat({ shade: null }).run(); close(); }}>{t('রং নেই')}</button>
+          </div>
+        </div>
+      )}
+    </Popover>
+  );
   // ----- Home → Paragraph → Sort (decisions.md 153) -----
   const sortTool = (
     <Popover label={<span aria-hidden="true">⇅</span>} title={t('সর্ট: সিলেক্ট করা লাইন সাজান')} testid="sort">
@@ -429,7 +489,9 @@ export function Ribbon(p: Props) {
           </select>
           {btn('⇤', t('Indent কমান'), false, () => chain().indentLess().run(), 'outdent')}
           {btn('⇥', t('Indent বাড়ান'), false, () => chain().indentMore().run(), 'indent')}
+          {multilevel}
           {sortTool}
+          {bordersTool}
           {legal ? (
             btn(lang === 'en' ? '1.' : '১।', t('নম্বর দেওয়া অনুচ্ছেদ'), para.attrs.pstyle === 'numbered', () => toParagraph().setParagraphStyle(para.attrs.pstyle === 'numbered' ? 'normal' : 'numbered').run(), 'numbered')
           ) : (

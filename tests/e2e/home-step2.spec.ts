@@ -101,3 +101,41 @@ test('Dictate: the 🎙 sits in Home while Home is open, and floats by the page 
   await expect(mic).toHaveCount(1);
   await page.getByTestId('ribbon-collapse').click();
 });
+
+// step 2b (decisions.md 154)
+test('Multilevel list: ১. (ক) i. by level, also for an item moved in with ⇥', async ({ page }) => {
+  await start(page);
+  await setText(page, '<p>one</p><p>two</p>');
+  await expect(editor(page)).toContainText('two');
+  await editor(page).locator('p').first().click();
+  await page.getByTestId('multilevel').click();
+  await page.getByTestId('ml-bn-legal').click();
+  const top = editor(page).locator('ol').first();
+  await expect(top).toHaveAttribute('data-levels', 'bn-legal');
+  await expect(top).toHaveAttribute('data-list-style', 'bn');
+  await editor(page).getByText('two').click();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('x');
+  await page.getByTestId('indent').click().catch(async () => { await page.getByTestId('more').click(); await page.getByTestId('indent').click(); });
+  await expect(editor(page).locator('ol ol').first()).toHaveAttribute('data-list-style', 'bn-alpha-paren');
+});
+
+test('Borders and shading: a box and a fill on the paragraph, and off again', async ({ page }) => {
+  await start(page);
+  await setText(page, '<p>boxed</p>');
+  await editor(page).getByText('boxed').click();
+  await page.getByTestId('borders').click();
+  await page.getByTestId('border-box').click();
+  const para = editor(page).locator('p', { hasText: 'boxed' });
+  await expect(para).toHaveAttribute('data-border', 'box');
+  await expect(para).toHaveCSS('border-top-style', 'solid');
+  await page.getByTestId('borders').click();
+  await page.getByTestId('shade-FFF2CC').click();
+  await expect(para).toHaveCSS('background-color', 'rgb(255, 242, 204)');
+  await page.getByTestId('borders').click();
+  await page.getByTestId('border-none').click();
+  await page.getByTestId('borders').click();
+  await page.getByTestId('shade-none').click();
+  await expect(para).not.toHaveAttribute('data-border', /./);
+  await expect(para).not.toHaveAttribute('data-shade', /./);
+});

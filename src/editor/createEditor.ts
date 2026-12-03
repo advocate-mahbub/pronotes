@@ -11,6 +11,7 @@ import { BornonaExtension, type BornonaOptions } from './bornona-extension';
 import { LegalParagraph } from './legal-format';
 import { CharFormatting, FormattingMarks, PageBreak, ParagraphFormatting } from './formatting';
 import { SortLines } from './sort-lines';
+import { Multilevel } from './multilevel';
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
@@ -50,6 +51,12 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
             parseHTML: (el: HTMLElement) => el.getAttribute('data-list-style'),
             renderHTML: (a: { listStyle?: string | null }) => (a.listStyle ? { 'data-list-style': a.listStyle } : {}),
           },
+          // Multilevel list scheme of an outer list (decisions.md 154)
+          levels: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.getAttribute('data-levels'),
+            renderHTML: (a: { levels?: string | null }) => (a.levels ? { 'data-levels': a.levels } : {}),
+          },
         };
       },
     }),
@@ -73,6 +80,7 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     InterimText,
     FindReplace,
     SortLines,
+    Multilevel,
     SelectionMark,
     FormattingMarks,
     Pagination.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
