@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { section } from './settings-tab';
 import { newDocument, openFile } from './file-tab';
+import { pickStyle } from './home-tab';
 
 const BN = /[ঀ-৿]+/g;
 
@@ -49,10 +50,12 @@ test('English menu: not one Bangla letter or digit in Settings (every tab, every
   const leaks: string[] = [];
   const look = async (where: string) => { for (const x of await banglaOnScreen(page)) leaks.push(where + ' · ' + x); };
   await page.getByTestId('settings-close').click();
+  // a toast said before the switch (the offline-ready one) keeps its words: let it go first
+  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15000 });
   await look('page');
   // every ribbon tab of a legal draft, and the share menu
-  await page.getByTestId('pstyle').selectOption('numbered').catch(() => {});
-  for (const id of ['home', 'insert', 'page', 'view', 'tools']) {
+  await pickStyle(page, 'numbered').catch(() => {});
+  for (const id of ['home', 'insert', 'layout', 'review', 'mailings', 'view']) {
     const tabBtn = page.getByTestId('tab-' + id);
     if (!(await tabBtn.count())) continue;
     await tabBtn.click();

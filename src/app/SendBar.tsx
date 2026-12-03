@@ -86,12 +86,12 @@ export function SendBar({ text, subject, say }: Props) {
     <>
       <input className="send-to" type="tel" inputMode="tel" autoComplete="off" data-testid="send-to" value={to} onChange={(e) => setTo(e.target.value)}
         placeholder={t('নম্বর (ঐচ্ছিক)')} title={t('WhatsApp আর SMS এই নম্বরে যাবে; খালি রাখলে অ্যাপে নিজে বেছে নেবেন')} />
-      {TARGETS.map((x) => (
+      {TARGETS.map((x) => { const name = x.id === 'email' ? t('ইমেইল') : x.name; return (
         <button key={x.id} type="button" className="send-btn" data-testid={'send-' + x.id} onPointerDown={(e) => e.preventDefault()} onClick={() => void send(x)}
-          title={x.copy ? t('লেখা কপি হবে, তারপর {app} খুলবে', { app: x.name }) : x.name}>
-          <span aria-hidden="true">{x.icon}</span> {x.id === 'email' ? t('ইমেইল') : x.name}
+          title={x.copy ? t('লেখা কপি হবে, তারপর {app} খুলবে', { app: name }) : name}>
+          <span aria-hidden="true">{x.icon}</span> {name}
         </button>
-      ))}
+      ); })}
       <button type="button" className="send-btn" data-testid="send-copy" onPointerDown={(e) => e.preventDefault()}
         onClick={async () => { const s = text().trim(); if (s) say((await copy(s)) ? 'লেখা কপি হয়েছে' : 'কপি করা গেল না'); }}>⧉ {t('কপি')}</button>
       {canShare && (

@@ -8,8 +8,8 @@ import { newDocument } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 
-const HOME_FRONT = ['pstyle', 'font', 'size', 'grow', 'shrink', 'bold', 'italic', 'underline', 'color', 'highlight', 'align', 'line', 'outdent', 'indent', 'more'];
-const HOME_MORE_OR_FRONT = ['strike', 'sup', 'sub', 'case', 'clear-format', 'font-panel', 'sp-before', 'sp-after', 'marks', 'para-panel', 'painter', 'select-all'];
+const HOME_FRONT = ['paste-menu', 'cut', 'copy', 'painter', 'pstyle', 'sort', 'font', 'size', 'grow', 'shrink', 'bold', 'italic', 'underline', 'color', 'highlight', 'align', 'line', 'outdent', 'indent', 'more'];
+const HOME_MORE_OR_FRONT = ['strike', 'sup', 'sub', 'case', 'clear-format', 'font-panel', 'sp-before', 'sp-after', 'marks', 'para-panel', 'select-all'];
 const HOME_IN_MORE = ['find-open', 'replace-open'];
 const LEGAL_TABS: Record<string, string[]> = {
   // Word's order and places (decisions.md 151): page numbers in Insert, the document's language in Review
@@ -68,7 +68,7 @@ for (const [name, size] of [['iPad landscape', { width: 1366, height: 1024 }], [
     }
     // the groups carry names for screen readers
     await page.getByTestId('tab-home').click();
-    expect(await page.locator('.ribbon-row [role="group"]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')))).toEqual(['স্টাইল', 'ফন্ট', 'অনুচ্ছেদ', 'সম্পাদনা']);
+    expect(await page.locator('.ribbon-row [role="group"]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')).filter((x) => x !== 'ডিকটেট'))).toEqual(['ক্লিপবোর্ড', 'ফন্ট', 'প্যারাগ্রাফ', 'স্টাইল', 'এডিটিং']);
     // nothing makes the page scroll sideways
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await ctx.close();

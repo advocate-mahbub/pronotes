@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { openFile } from './file-tab';
+import { pickStyle } from './home-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 const typeKeys = async (p: Page, keys: string[]) => { for (const k of keys) await p.keyboard.press(k); };
@@ -27,7 +28,7 @@ async function start(page: Page) {
   await page.goto('./');
   await expect(editor(page)).toBeVisible();
   await editor(page).click();
-  await page.getByTestId('pstyle').selectOption('numbered');
+  await pickStyle(page, 'numbered');
   await typeKeys(page, ['KeyK', 'KeyM', 'KeyR']); // কমর
   await page.keyboard.press('Control+Space');
   await page.keyboard.type(' Plaintiff');

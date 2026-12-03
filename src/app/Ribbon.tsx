@@ -13,6 +13,7 @@ import { PARAGRAPH_STYLES, FONT_SIZES, stepFontSize, marksShown, type ParagraphS
 import type { DocKind } from '../storage';
 import { useT } from '../i18n';
 import { Popover } from './ui';
+import { copySelection, cutSelection, pasteClipboard } from './clipboard-actions';
 import { NumberField } from './NumberField';
 import { LIST_STYLES } from '../editor/list-styles';
 import { TableInsertMenu, TableDesignTools, TableLayoutTools } from './TableRibbon';
@@ -72,6 +73,10 @@ interface Props {
   onLawDictionary?: () => void;
   /** The Mailings tab's send buttons (decisions.md 150, 151). */
   mailings?: ReactNode;
+  /** Home → Dictate: the page's 🎙, shown here while Home is open (decisions.md 153). */
+  dictate?: ReactNode;
+  /** Told whether Home's Dictate is on screen, so the floating 🎙 steps aside. */
+  onDictateSpot?: (shown: boolean) => void;
 }
 
 /** At or below this width (px) the less-used Home tools go into "⋯" (iPad portrait is 768–834). */
@@ -109,6 +114,10 @@ export function Ribbon(p: Props) {
   const [tab, setTab] = useState<RibbonTab>(() => (p.kind === 'note' && p.mailings ? 'mailings' : 'home'));
   const [collapsed, setCollapsed] = useState(() => load('ribbonCollapsed', false));
   useEffect(() => save('ribbonCollapsed', collapsed), [collapsed]);
+  const dictateShown = Boolean(p.dictate) && !collapsed && tab === 'home';
+  const onSpot = p.onDictateSpot;
+  useEffect(() => { onSpot?.(dictateShown); }, [dictateShown, onSpot]);
+  useEffect(() => () => onSpot?.(false), [onSpot]);
   useEffect(() => {
     if ((!inTable && (tab === 'table' || tab === 'tdesign')) || (p.kind !== 'legal' && (tab === 'layout' || tab === 'view'))) setTab('home');
   }, [inTable, tab, p.kind]);
@@ -259,7 +268,7 @@ export function Ribbon(p: Props) {
   // ----- Home: colour and highlight (front), less-used tools (front when wide, else in "⋯") -----
   const colorTools = (
     <>
-      <Popover label={<span className="ab-color" style={{ borderColor: (ts.color as string) || 'currentColor' }}>A</span>} title={t('লেখার রং')} testid="color">
+      <Popover label={<span className="ab-color" style={{ borderColor: (ts.color as string) || 'currentColor' }}>A</span>} title={t('ফন্ট কালার')} testid="color">
         {(close) => (
           <div className="swatches">
             {COLORS.map((c) => (
@@ -283,9 +292,9 @@ export function Ribbon(p: Props) {
   );
   const moreFont = (
     <>
-      {btn(<s>{STRIKE_ICON[lang]}</s>, t('কাটা দাগ'), ed.isActive('strike'), () => chain().toggleStrike().run(), 'strike')}
-      {btn(<>x<sup>2</sup></>, t('ঊর্ধ্বলিপি'), ed.isActive('superscript'), () => chain().toggleSuperscript().run(), 'sup')}
-      {btn(<>x<sub>2</sub></>, t('নিম্নলিপি'), ed.isActive('subscript'), () => chain().toggleSubscript().run(), 'sub')}
+      {btn(<s>{STRIKE_ICON[lang]}</s>, t('স্ট্রাইকথ্রু'), ed.isActive('strike'), () => chain().toggleStrike().run(), 'strike')}
+      {btn(<>x<sup>2</sup></>, t('সুপারস্ক্রিপ্ট'), ed.isActive('superscript'), () => chain().toggleSuperscript().run(), 'sup')}
+      {btn(<>x<sub>2</sub></>, t('সাবস্ক্রিপ্ট'), ed.isActive('subscript'), () => chain().toggleSubscript().run(), 'sub')}
       <Popover label="Aa" title={t('বড়-ছোট হাতের অক্ষর (ইংরেজি)')} testid="case">
         {(close) => (
           <div className="menu">
@@ -295,29 +304,66 @@ export function Ribbon(p: Props) {
           </div>
         )}
       </Popover>
-      {btn('⌫A', t('ফরম্যাট মুছুন'), false, clearFormatting, 'clear-format')}
+      {btn('⌫A', t('ক্লিয়ার ফরম্যাটিং'), false, clearFormatting, 'clear-format')}
       {btn(t('ফন্ট…'), t('ফন্টের বিস্তারিত (Scale, Spacing, Position…)'), false, p.onFontPanel, 'font-panel')}
     </>
   );
   const morePara = (
     <>
-      {btn('↥', t('অনুচ্ছেদের আগে ফাঁক (১২ pt) যোগ/বাদ'), para.attrs.spBefore != null, () => chain().setParagraphFormat({ spBefore: para.attrs.spBefore != null ? null : 12 }).run(), 'sp-before')}
-      {btn('↧', t('অনুচ্ছেদের পরে ফাঁক (১২ pt) যোগ/বাদ'), para.attrs.spAfter != null, () => chain().setParagraphFormat({ spAfter: para.attrs.spAfter != null ? null : 12 }).run(), 'sp-after')}
+      {btn('↥', t('প্যারাগ্রাফের আগে স্পেস (১২ pt) যোগ/বাদ'), para.attrs.spBefore != null, () => chain().setParagraphFormat({ spBefore: para.attrs.spBefore != null ? null : 12 }).run(), 'sp-before')}
+      {btn('↧', t('প্যারাগ্রাফের পরে স্পেস (১২ pt) যোগ/বাদ'), para.attrs.spAfter != null, () => chain().setParagraphFormat({ spAfter: para.attrs.spAfter != null ? null : 12 }).run(), 'sp-after')}
       {btn('¶', t('ফরম্যাট চিহ্ন দেখান/লুকান'), marksShown(ed.state), () => chain().toggleFormattingMarks().run(), 'marks')}
-      {btn(t('অনুচ্ছেদ…'), t('অনুচ্ছেদের বিস্তারিত (Indent, লাইনের ফাঁক…)'), false, p.onParagraphPanel, 'para-panel')}
+      {btn(t('প্যারাগ্রাফ…'), t('প্যারাগ্রাফের বিস্তারিত (Indent, লাইন স্পেসিং…)'), false, p.onParagraphPanel, 'para-panel')}
     </>
   );
   const moreEdit = (
     <>
-      {btn('🖌', t('ফরম্যাট কপি (Format Painter): একবার চাপুন, তারপর যে লেখায় বসাতে চান সেটা সিলেক্ট করুন'), painting, startPainter, 'painter')}
-      {btn('▣', t('সব সিলেক্ট'), false, () => chain().selectAll().run(), 'select-all')}
+      {btn('▣', t('সিলেক্ট অল'), false, () => chain().selectAll().run(), 'select-all')}
     </>
+  );
+  // ----- Home → Clipboard (decisions.md 153): Word's first group -----
+  const hasSel = !ed.state.selection.empty;
+  const paste = (plain: boolean) => {
+    void pasteClipboard(ed, plain).then((r) => {
+      if (r === 'empty') p.say('ক্লিপবোর্ডে কিছু নেই');
+      else if (r === 'blocked') p.say('ব্রাউজার ক্লিপবোর্ড পড়তে দেয়নি: ⌘V (Ctrl+V) চাপুন, বা কিবোর্ডের পেস্ট কী');
+    });
+  };
+  const clipboard = (
+    <>
+      <Popover label={<span aria-hidden="true">📋</span>} title={t('পেস্ট')} testid="paste-menu" className="tb paste">
+        {(close) => (
+          <div className="menu" data-testid="paste-list">
+            <button type="button" data-testid="paste" onPointerDown={(e) => e.preventDefault()} onClick={() => { close(); paste(false); }}>📋 {t('পেস্ট')}<small>{t('ফরম্যাটসহ')}</small></button>
+            <button type="button" data-testid="paste-text" onPointerDown={(e) => e.preventDefault()} onClick={() => { close(); paste(true); }}>A {t('শুধু টেক্সট পেস্ট')}<small>{t('ফন্ট, রং, সাইজ বাদ দিয়ে')}</small></button>
+          </div>
+        )}
+      </Popover>
+      {btn('✂', t('কাট (Ctrl/⌘+X)'), false, () => { if (!cutSelection(ed)) p.say('আগে কিছু সিলেক্ট করুন'); }, 'cut', hasSel ? '' : 'dim')}
+      {btn('⧉', t('কপি (Ctrl/⌘+C)'), false, () => { if (!copySelection(ed)) p.say('আগে কিছু সিলেক্ট করুন'); }, 'copy', hasSel ? '' : 'dim')}
+      {btn('🖌', t('ফরম্যাট কপি (Format Painter): একবার চাপুন, তারপর যে লেখায় বসাতে চান সেটা সিলেক্ট করুন'), painting, startPainter, 'painter')}
+    </>
+  );
+  // ----- Home → Paragraph → Sort (decisions.md 153) -----
+  const sortTool = (
+    <Popover label={<span aria-hidden="true">⇅</span>} title={t('সর্ট: সিলেক্ট করা লাইন সাজান')} testid="sort">
+      {(close) => (
+        <div className="menu" data-testid="sort-menu">
+          {(['asc', 'desc'] as const).map((o) => (
+            <button key={o} type="button" data-testid={'sort-' + o} onPointerDown={(e) => e.preventDefault()}
+              onClick={() => { close(); if (!ed.chain().focus().sortLines(o).run()) p.say('দুই বা তার বেশি লাইন সিলেক্ট করুন'); }}>
+              {o === 'asc' ? t('ক → হ, A → Z, ১ → ৯') : t('হ → ক, Z → A, ৯ → ১')}
+            </button>
+          ))}
+        </div>
+      )}
+    </Popover>
   );
   /** Find and replace: main place is Review; on Home only inside "⋯" (one front button per job). */
   const findTools = (
     <>
-      {btn('🔍', t('খুঁজুন (Ctrl+F)'), false, () => p.onFind(false), 'find-open')}
-      {btn('⇄', t('খুঁজে বদলান (Ctrl+H)'), false, () => p.onFind(true), 'replace-open')}
+      {btn('🔍', t('ফাইন্ড (Ctrl+F)'), false, () => p.onFind(false), 'find-open')}
+      {btn('⇄', t('রিপ্লেস (Ctrl+H)'), false, () => p.onFind(true), 'replace-open')}
     </>
   );
 
@@ -325,13 +371,30 @@ export function Ribbon(p: Props) {
     ? Object.fromEntries(PARAGRAPH_STYLES.map((x) => [x.id, x.label]))
     : { p: 'সাধারণ লেখা', h1: 'শিরোনাম ১', h2: 'শিরোনাম ২', h3: 'শিরোনাম ৩' };
   const styleTitle = t('স্টাইল') + ': ' + t(styleNames[styleValue] ?? '');
+  // ----- Home → Styles: a gallery like Word's (decisions.md 153); the first four in front, ▾ for all -----
+  const styleIds = Object.keys(styleNames);
+  const styleTile = (v: string) => (
+    <button key={v} type="button" role="option" aria-selected={styleValue === v} className={'sg-tile sg-' + v + (styleValue === v ? ' on' : '')}
+      data-testid={'style-' + v} title={t(styleNames[v])} onPointerDown={(e) => e.preventDefault()} onClick={() => setStyle(v)}>
+      <span className="sg-sample">{(v === 'numbered' ? (lang === 'en' ? '1. ' : '১। ') : '') + (lang === 'en' ? 'AaBb' : 'কখগ')}</span>
+      <span className="sg-name">{t(styleNames[v])}</span>
+    </button>
+  );
+  const styleGallery = (
+    <>
+      {!narrow && <div className="sg-front" role="listbox" aria-label={t('স্টাইল')}>{styleIds.slice(0, 4).map(styleTile)}</div>}
+      <Popover label={narrow ? <span className="sg-cur">{t(styleNames[styleValue] ?? '')} ▾</span> : <span aria-hidden="true">▾</span>} title={styleTitle} testid="pstyle" className={'tb sg-more' + (narrow ? ' wide' : '')}>
+        {(close) => (
+          <div className="sg-all" role="listbox" aria-label={t('স্টাইল')} data-testid="style-list" onClick={() => close()}>
+            {styleIds.map(styleTile)}
+          </div>
+        )}
+      </Popover>
+    </>
+  );
   const home = (
     <>
-      {group(t('স্টাইল'), (
-        <select className="sel style" aria-label={t('স্টাইল')} title={styleTitle} data-testid="pstyle" value={styleValue} onChange={(e) => setStyle(e.target.value)}>
-          {Object.entries(styleNames).map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
-        </select>
-      ))}
+      {group(t('ক্লিপবোর্ড'), clipboard, 'g-clipboard')}
       {group(t('ফন্ট'), (
         <>
           <FontPicker ed={ed} lists={p.fontLists} defaultFont={p.defaultFont} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} say={p.say} />
@@ -342,36 +405,37 @@ export function Ribbon(p: Props) {
           <datalist id="pn-sizes">{FONT_SIZES.map((s) => <option key={s} value={s} />)}</datalist>
           {btn('A+', t('ফন্ট বড়'), false, () => setSize(stepFontSize(curSize, 1)), 'grow')}
           {btn('A−', t('ফন্ট ছোট'), false, () => setSize(stepFontSize(curSize, -1)), 'shrink')}
-          {btn(<b>B</b>, t('গাঢ় (Ctrl/⌘+B)'), ed.isActive('bold'), () => chain().toggleBold().run(), 'bold')}
-          {btn(<i>I</i>, t('তির্যক (Ctrl/⌘+I)'), ed.isActive('italic'), () => chain().toggleItalic().run(), 'italic')}
-          {btn(<u>U</u>, t('নিচে দাগ (Ctrl/⌘+U)'), ed.isActive('underline'), () => chain().toggleUnderline().run(), 'underline')}
+          {btn(<b>B</b>, t('বোল্ড (Ctrl/⌘+B)'), ed.isActive('bold'), () => chain().toggleBold().run(), 'bold')}
+          {btn(<i>I</i>, t('ইটালিক (Ctrl/⌘+I)'), ed.isActive('italic'), () => chain().toggleItalic().run(), 'italic')}
+          {btn(<u>U</u>, t('আন্ডারলাইন (Ctrl/⌘+U)'), ed.isActive('underline'), () => chain().toggleUnderline().run(), 'underline')}
           {colorTools}
           <span className="wide-only">{moreFont}</span>
         </>
       ))}
-      {group(t('অনুচ্ছেদ'), (
+      {group(t('প্যারাগ্রাফ'), (
         <>
-          <select className="sel align" aria-label={t('সারিবদ্ধতা')} title={t('সারিবদ্ধতা')} data-testid="align" value={align}
+          <select className="sel align" aria-label={t('অ্যালাইনমেন্ট')} title={t('অ্যালাইনমেন্ট')} data-testid="align" value={align}
             onChange={(e) => (e.target.value ? chain().setTextAlign(e.target.value).run() : chain().unsetTextAlign().run())}>
-            <option value="">{t('সারি: স্টাইল অনুযায়ী')}</option>
-            <option value="left">⯇ {t('বামে')}</option>
-            <option value="center">↔ {t('মাঝে')}</option>
-            <option value="right">⯈ {t('ডানে')}</option>
-            <option value="justify">☰ {t('দুই পাশ সমান')}</option>
+            <option value="">{t('অ্যালাইনমেন্ট: স্টাইল অনুযায়ী')}</option>
+            <option value="left">⯇ {t('লেফট')}</option>
+            <option value="center">↔ {t('সেন্টার')}</option>
+            <option value="right">⯈ {t('রাইট')}</option>
+            <option value="justify">☰ {t('জাস্টিফাই')}</option>
           </select>
-          <select className="sel line" aria-label={t('লাইনের ফাঁক')} title={t('লাইনের ফাঁক')} data-testid="line" value={lineVal ?? ''}
+          <select className="sel line" aria-label={t('লাইন স্পেসিং')} title={t('লাইন স্পেসিং')} data-testid="line" value={lineVal ?? ''}
             onChange={(e) => chain().setParagraphFormat(e.target.value ? { lineRule: 'auto', lineVal: Number(e.target.value) } : { lineRule: null, lineVal: null }).run()}>
             <option value="">↕ {t('ডিফল্ট')}</option>
             {LINE_SPACINGS.map((v) => <option key={v} value={v}>↕ {v}</option>)}
           </select>
           {btn('⇤', t('Indent কমান'), false, () => chain().indentLess().run(), 'outdent')}
           {btn('⇥', t('Indent বাড়ান'), false, () => chain().indentMore().run(), 'indent')}
+          {sortTool}
           {legal ? (
             btn(lang === 'en' ? '1.' : '১।', t('নম্বর দেওয়া অনুচ্ছেদ'), para.attrs.pstyle === 'numbered', () => toParagraph().setParagraphStyle(para.attrs.pstyle === 'numbered' ? 'normal' : 'numbered').run(), 'numbered')
           ) : (
             <>
-              {btn('•', t('বুলেট তালিকা'), ed.isActive('bulletList'), () => chain().toggleBulletList().run(), 'bullets')}
-              {btn('1.', t('নম্বর তালিকা'), ed.isActive('orderedList'), () => chain().toggleOrderedList().run(), 'ordered')}
+              {btn('•', t('বুলেট'), ed.isActive('bulletList'), () => chain().toggleBulletList().run(), 'bullets')}
+              {btn('1.', t('নাম্বারিং'), ed.isActive('orderedList'), () => chain().toggleOrderedList().run(), 'ordered')}
               {btn('☐', t('চেকলিস্ট'), ed.isActive('taskList'), () => chain().toggleTaskList().run(), 'tasks')}
             </>
           )}
@@ -401,7 +465,8 @@ export function Ribbon(p: Props) {
           <span className="wide-only">{morePara}</span>
         </>
       ))}
-      {group(t('সম্পাদনা'), (
+      {group(t('স্টাইল'), styleGallery, 'g-styles')}
+      {group(t('এডিটিং'), (
         <>
           <span className="wide-only">{moreEdit}</span>
           <Popover label="⋯" title={t('আরও')} testid="more">
@@ -414,6 +479,7 @@ export function Ribbon(p: Props) {
           </Popover>
         </>
       ))}
+      {dictateShown && group(t('ডিকটেট'), <span className="dictate">{p.dictate}</span>, 'g-dictate')}
     </>
   );
 
@@ -421,7 +487,7 @@ export function Ribbon(p: Props) {
   const setPg = (patch: Partial<PageSetup>) => p.onPage(normalizePage({ ...pg, ...patch }, pg));
   const marginId = MARGIN_PRESETS.find((x) => JSON.stringify(x.m) === JSON.stringify(pg.margins))?.id ?? 'custom';
   /** the document's language (numbers, dates, hyphenation): with the proofing tools in Review */
-  const docLang = group(t('ভাষা'), (
+  const docLang = group(t('ল্যাঙ্গুয়েজ'), (
       <select className="sel lang" aria-label={t('ডকুমেন্টের ভাষা')} title={t('ডকুমেন্টের ভাষা')} data-testid="doc-lang" value={pg.lang} onChange={(e) => setPg({ lang: e.target.value as PageSetup['lang'] })}>
         <option value="bn">{t('ডকুমেন্ট: বাংলা')}</option>
         <option value="en">{t('ডকুমেন্ট: English')}</option>
@@ -429,7 +495,7 @@ export function Ribbon(p: Props) {
   ));
   /** page numbers: Insert → Header & footer (Word's place) */
   const headerFooter = group(t('হেডার ও ফুটার'), (
-      <Popover label={t('পাতা নম্বর ▾')} title={t('পাতা নম্বর')} testid="page-numbers">
+      <Popover label={t('পেজ নাম্বার ▾')} title={t('পেজ নাম্বার')} testid="page-numbers">
         {(close) => (
           <div className="menu">
             <button type="button" data-testid="pn-off" aria-pressed={!pg.pageNumbers.show} onClick={() => { setPg({ pageNumbers: { ...pg.pageNumbers, show: false } }); close(); }}>{t('পাতা নম্বর নেই')}</button>
@@ -454,11 +520,11 @@ export function Ribbon(p: Props) {
       <TableInsertMenu ed={ed} say={p.say} />
         </>
       ))}
-      {group(t('পাতা'), btn(t('পাতা ভাঙা'), t('নতুন পাতা (Ctrl/⌘+Enter)'), false, () => chain().setPageBreak().run(), 'page-break'))}
+      {group(t('পেজ'), btn(t('পেজ ব্রেক'), t('নতুন পাতা (Ctrl/⌘+Enter)'), false, () => chain().setPageBreak().run(), 'page-break'))}
       {legal && headerFooter}
-      {group(t('লেখা'), (
+      {group(t('টেক্সট'), (
         <>
-      <Popover label="Ω" title={t('বিশেষ চিহ্ন')} testid="symbols">
+      <Popover label="Ω" title={t('সিম্বল')} testid="symbols">
         {(close) => (
           <div className="swatches sym">
             {SYMBOLS.map((s) => (
@@ -467,7 +533,7 @@ export function Ribbon(p: Props) {
           </div>
         )}
       </Popover>
-      <Popover label={t('তারিখ')} title={t('আজকের তারিখ')} testid="date">
+      <Popover label={t('তারিখ')} title={t('ডেট')} testid="date">
         {(close) => (
           <div className="menu">
             <button type="button" onClick={() => { chain().insertContent(today()).run(); close(); }}>{today()}</button>
@@ -482,16 +548,16 @@ export function Ribbon(p: Props) {
 
   const review = (
     <>
-      {group(t('খোঁজা ও গণনা'), (
+      {group(t('ফাইন্ড ও ওয়ার্ড কাউন্ট'), (
         <>
-          {btn(t('খুঁজুন ও বদলান'), t('খুঁজে বদলান (Ctrl+H)'), false, () => p.onFind(true), 'tools-find')}
-          {btn(t('শব্দ গণনা'), t('শব্দ ও অক্ষর গণনা'), false, p.onWordCount, 'word-count')}
+          {btn(t('খুঁজুন ও বদলান'), t('রিপ্লেস (Ctrl+H)'), false, () => p.onFind(true), 'tools-find')}
+          {btn(t('ওয়ার্ড কাউন্ট'), t('শব্দ ও অক্ষর গণনা'), false, p.onWordCount, 'word-count')}
         </>
       ))}
       {group(t('বাংলা'), btn('Converter', t('Converter: ইউনিকোড ⇄ বিজয়'), p.converterOpen, p.onConverter, 'bijoy-toggle'))}
-      {group(t('সহকারী'), (
+      {group(t('অ্যাসিস্ট্যান্ট'), (
         <>
-          {btn('✦ AI', t('AI সহকারী'), p.aiOpen, p.onAi, 'ai')}
+          {btn('✦ AI', t('AI অ্যাসিস্ট্যান্ট'), p.aiOpen, p.onAi, 'ai')}
           {p.onLawDictionary && btn(t('⚖ আইনি অভিধান'), 'ProNotes Law Dictionary', false, p.onLawDictionary, 'tools-dictionary')}
         </>
       ))}
@@ -505,9 +571,9 @@ export function Ribbon(p: Props) {
   // ----- Layout tab: paper, orientation, text direction, margins, page setup -----
   const pageTab = (
     <>
-      {group(t('কাগজ'), (
+      {group(t('পেপার'), (
         <>
-      <select className="sel paper" aria-label={t('কাগজের মাপ')} title={t('কাগজের মাপ')} data-testid="paper" value={pg.paper}
+      <select className="sel paper" aria-label={t('পেপার সাইজ')} title={t('পেপার সাইজ')} data-testid="paper" value={pg.paper}
         onChange={(e) => {
           const id = e.target.value as PaperId;
           if (id === 'custom') return p.onPageSheet();
@@ -518,9 +584,9 @@ export function Ribbon(p: Props) {
         {paperChoices(pg.paper).map((id) => <option key={id} value={id}>{t(PAPERS[id].label)}</option>)}
         <option value="custom">{t('নিজের মাপ…')}</option>
       </select>
-      {btn(t('খাড়া'), t('খাড়া (Portrait)'), pg.orientation === 'portrait', () => setPg({ orientation: 'portrait' }), 'portrait')}
-      {btn(t('আড়াআড়ি'), t('আড়াআড়ি (Landscape)'), pg.orientation === 'landscape', () => setPg({ orientation: 'landscape' }), 'landscape')}
-      <Popover label={t('লেখার দিক ▾')} title={t('প্রিন্টে লেখার দিক (খামের জন্য)')} testid="text-dir">
+      {btn(t('পোর্ট্রেট'), t('পোর্ট্রেট (Portrait)'), pg.orientation === 'portrait', () => setPg({ orientation: 'portrait' }), 'portrait')}
+      {btn(t('ল্যান্ডস্কেপ'), t('ল্যান্ডস্কেপ (Landscape)'), pg.orientation === 'landscape', () => setPg({ orientation: 'landscape' }), 'landscape')}
+      <Popover label={t('টেক্সট ডিরেকশন ▾')} title={t('প্রিন্টে লেখার দিক (খামের জন্য)')} testid="text-dir">
         {(close) => (
           <div className="menu">
             {TEXT_DIRS.map((x) => (
@@ -545,7 +611,7 @@ export function Ribbon(p: Props) {
         )}
       </Popover>
       ))}
-      {group(t('পাতা সেটআপ'), btn(t('পাতা সেটআপ…'), t('পাতা সেটআপ'), false, p.onPageSheet, 'page-setup'))}
+      {group(t('পেজ সেটআপ'), btn(t('পেজ সেটআপ…'), t('পেজ সেটআপ'), false, p.onPageSheet, 'page-setup'))}
     </>
   );
 
@@ -557,16 +623,16 @@ export function Ribbon(p: Props) {
   const ZOOMS = [50, 75, 90, 100, 125, 150, 200];
   const viewTab = (
     <>
-      {group(t('দেখার ধরন'), (
+      {group(t('ভিউজ'), (
         <>
       {btn(t('Print Layout'), t('পাতা আলাদা আলাদা দেখান'), v.layout === 'print', () => p.setView({ ...v, layout: 'print' }), 'layout-print')}
       {btn(t('Web Layout'), t('একটানা পাতা'), v.layout === 'web', () => p.setView({ ...v, layout: 'web' }), 'layout-web')}
       {v.layout === 'print' && <span className="pages" data-testid="page-count">{t('{n} পাতা', { n: p.pages })}</span>}
         </>
       ))}
-      {group(t('সহায়ক রেখা'), (
+      {group(t('গাইডলাইন'), (
         <>
-      {btn(t('Ruler'), t('মাপকাঠি দেখান/লুকান'), v.ruler, () => p.setView({ ...v, ruler: !v.ruler }), 'ruler-toggle')}
+      {btn(t('Ruler'), t('রুলার দেখান/লুকান'), v.ruler, () => p.setView({ ...v, ruler: !v.ruler }), 'ruler-toggle')}
       {v.ruler && btn(v.rulerUnit === 'cm' ? t('সেমি') : t('ইঞ্চি'), t('Ruler-এর একক'), false, () => p.setView({ ...v, rulerUnit: v.rulerUnit === 'cm' ? 'in' : 'cm' }), 'ruler-unit')}
       {btn(t('Gridlines'), t('Gridlines দেখান/লুকান'), g.on, () => setGrid({ on: !g.on }), 'grid-toggle')}
       <Popover label="▾" title={t('Gridlines-এর অপশন')} testid="grid-opts">
@@ -610,7 +676,7 @@ export function Ribbon(p: Props) {
       ))}
       {group(t('Zoom'), (
         <>
-      {btn('−', t('ছোট করে দেখুন'), false, () => zoomTo(Math.max(25, ([...ZOOMS].reverse().find((z) => z < p.zoomPct - 1) ?? 25))), 'zoom-out')}
+      {btn('−', t('জুম আউট'), false, () => zoomTo(Math.max(25, ([...ZOOMS].reverse().find((z) => z < p.zoomPct - 1) ?? 25))), 'zoom-out')}
       <select className="sel zoom" aria-label="Zoom" title="Zoom" data-testid="zoom" value={typeof v.zoom === 'number' ? String(v.zoom) : v.zoom}
         onChange={(e) => zoomTo(/^\d+$/.test(e.target.value) ? Number(e.target.value) : (e.target.value as 'width' | 'page'))}>
         <option value="width">{t('পাতার চওড়া')} ({p.zoomPct}%)</option>
@@ -618,7 +684,7 @@ export function Ribbon(p: Props) {
         {ZOOMS.map((z) => <option key={z} value={z}>{z}%</option>)}
         {typeof v.zoom === 'number' && !ZOOMS.includes(v.zoom) && <option value={v.zoom}>{v.zoom}%</option>}
       </select>
-      {btn('+', t('বড় করে দেখুন'), false, () => zoomTo(Math.min(300, ZOOMS.find((z) => z > p.zoomPct + 1) ?? 300)), 'zoom-in')}
+      {btn('+', t('জুম ইন'), false, () => zoomTo(Math.min(300, ZOOMS.find((z) => z > p.zoomPct + 1) ?? 300)), 'zoom-in')}
       {btn('100%', t('আসল মাপ'), v.zoom === 100, () => zoomTo(100), 'zoom-100')}
         </>
       ))}
@@ -627,8 +693,8 @@ export function Ribbon(p: Props) {
 
   // Word's order; File opens the backstage (152); Draw, Design, References and Help come with their own tools (decisions.md 151)
   const tabs: [RibbonTab, string][] = legal
-    ? [['home', 'হোম'], ['insert', 'ঢোকান'], ['layout', 'লেআউট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং'], ['view', 'View']]
-    : [['home', 'হোম'], ['insert', 'ঢোকান'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং']];
+    ? [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['layout', 'লেআউট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং'], ['view', 'ভিউ']]
+    : [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং']];
   if (!p.mailings) tabs.splice(tabs.findIndex(([id]) => id === 'mailings'), 1);
   if (inTable) tabs.push(['tdesign', 'টেবিল ডিজাইন'], ['table', 'টেবিল লেআউট']);
   return (
@@ -664,7 +730,7 @@ export function Ribbon(p: Props) {
       </div>
       {!collapsed && (
         <div className="ribbon-body" role="tabpanel" data-testid={'panel-' + tab}>
-          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'mailings' ? group(t('পাঠান'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : table}</div>
+          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : table}</div>
         </div>
       )}
     </nav>

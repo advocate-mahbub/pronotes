@@ -480,7 +480,7 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
   let list: { id: string; name: string; [k: string]: unknown }[] = [];
   const shard = { 101: ['মোঃ আবুল কাশেম', 'MD. ABUL KASHEM', '01710000101', 1, '2026-11-26', '', '', '', 'Sunamganj'], 102: ['রহিমা খাতুন', '', '', 1, ''], 1500: ['করিম উদ্দিন', 'KARIM UDDIN', '01820001500', 3, '2026-11-26', '', '', '', 'Sunamganj'] };
   let jlist: { id: string; name: string; [k: string]: unknown }[] = [];
-  let edits: Record<string, Record<string, string>> = {};
+  const edits: Record<string, Record<string, string>> = {};
   const scba = { id: 'scba', court: 'supreme', district: '', kind: 'bulk', name: { bn: 'সুপ্রীম কোর্ট আইনজীবী সমিতি', en: 'Supreme Court Bar Association' }, site: 'https://scba.org.bd/members_directory.php', statuses: [], members: 0, withDetail: 0, updated: 1, job: { phase: 'list', error: 'api.scba.org.bd 503' }, shards: {} };
   const folders: Record<string, unknown>[] = [];
   let imported: Record<string, string>[] = [];
