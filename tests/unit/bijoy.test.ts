@@ -92,3 +92,16 @@ describe('paste rule (v8)', () => {
     expect(convertBijoyPaste('', '<b>x</b>')).toBeNull();
   });
 });
+
+describe('Bijoy paste detection does not take English for Bijoy (the owner\'s report)', () => {
+  it('a command or a note with ·, →, —, …, é stays English', () => {
+    const cmd = 'git am --abort 2>/dev/null; git checkout contacts-files && git checkout -B header-footer && gh pr create --title "Header & footer" --body "Insert → Header ▾ / Footer ▾ with ready designs (letterhead, page X / Y, date · page) … café — done" 🤖';
+    expect(looksBijoy(cmd)).toBe(false);
+    expect(convertBijoyPaste(cmd, '')).toBeNull();
+    expect(looksBijoy('Résumé · naïve × 2 … see p. 12')).toBe(false);
+  });
+  it('real Bijoy text is still found, short or long', () => {
+    expect(looksBijoy('evsjv‡`k myc«xg †KvU©')).toBe(true);
+    expect(looksBijoy('Avgvi †`k')).toBe(true);
+  });
+});

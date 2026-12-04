@@ -3,9 +3,34 @@
  * vendored unchanged in ./vendor. This file adds the v8 helpers for mixed
  * Bangla/English text (bijoyRuns, bijoyFromHtml).
  */
-import { toBijoy as libToBijoy, toUnicode as libToUnicode, looksBijoy } from './vendor/bijoy-lib.js';
+import { toBijoy as libToBijoy, toUnicode as libToUnicode } from './vendor/bijoy-lib.js';
 
-export { looksBijoy };
+/**
+ * Is this plain text Bijoy (typed in SutonnyMJ and copied without its font)? Decided by words, not single signs:
+ * English with a few "·", "…", "→" or "é" (a command, a web page, a name) is not Bijoy (the owner's report: pasted
+ * English turned into Bangla letters). A Bijoy word has a sign joined to its letters (‡K, †gvt, c¶, ˆea) or Bijoy's
+ * shapes (Av…, wb…, …v…); there must be at least two such signs and a good share of such words, and few everyday
+ * English words.
+ */
+const SIGN = '‡†ˆ‰©¨ª«¯š›¤®ÖË¶';
+const STRONG = new RegExp(`[A-Za-z\`][${SIGN}]|[${SIGN}][A-Za-z\`]`);
+const SHAPE = /^[^A-Za-z]*(Av|w[A-Za-z`])|[A-Za-z]v[A-Za-z`]|[A-Za-z]v[,.|]?$/;
+const ENGLISH = /^(the|and|of|to|in|is|for|with|on|an?|be|this|that|from|by|it|as|or|are|was|were|will|not|you|your|we|our|git|npm|https?:|www\.)$/i;
+export function looksBijoy(s: string): boolean {
+  if (!s || /[ঀ-৿]/.test(s)) return false;
+  const words = s.split(/\s+/).filter((w) => /[A-Za-z]/.test(w));
+  if (!words.length) return false;
+  let strong = 0, shape = 0, eng = 0;
+  for (const w of words) {
+    if (STRONG.test(w)) strong++;
+    else if (SHAPE.test(w)) shape++;
+    if (ENGLISH.test(w.replace(/^[^A-Za-z]+|[^A-Za-z:.]+$/g, ''))) eng++;
+  }
+  const n = words.length;
+  if (eng / n >= 0.12) return false;
+  if (strong >= 2 && (strong + shape) / n >= 0.3) return true;
+  return n <= 3 && strong >= 1;
+}
 
 /** A Bangla letter, sign or kar: text after it continues the same word. */
 const BN_IN_WORD = /[\u0981-\u0983\u0985-\u09B9\u09BC-\u09D7\u09DC-\u09DF\u09E6-\u09EF\u200C\u200D]$/;
