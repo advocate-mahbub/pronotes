@@ -1609,3 +1609,18 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
   /* the screen already kept widows and orphans; the browser must not move lines again */
   .page.ln-on .page-body :is(p, h1, h2, h3, li) { orphans: 1; widows: 1; }
 }
+
+/* Insert → Pictures and Link (decisions.md 157) */
+.page-body .pic { margin: 6pt 0; line-height: 0; text-indent: 0; }
+.page-body .pic[data-align="left"] { text-align: left; }
+.page-body .pic[data-align="center"] { text-align: center; }
+.page-body .pic[data-align="right"] { text-align: right; }
+.page-body .pic img { max-width: 100%; height: auto; max-height: calc(var(--ph, 1344px) - var(--mt, 288px) - var(--mb, 144px)); object-fit: contain; vertical-align: top; }
+.page-body .pic.ProseMirror-selectednode img, .page-body img.ProseMirror-selectednode { outline: 3px solid var(--accent); outline-offset: 2px; }
+.page-body a[href] { color: #0563c1; text-decoration: underline; cursor: text; }
+@media print { .page-body a[href] { color: #0563c1 !important; } .page-body .pic img { break-inside: avoid; } }
+.pop .link-form { display: flex; flex-direction: column; gap: 8px; min-width: min(320px, 80vw); padding: 6px; }
+.pop .link-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.pop .link-form .sel { min-height: 44px; font-size: 16px; }
+.pop .link-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ribbon .pic-size { display: inline-flex; align-items: center; min-width: 64px; justify-content: center; font-size: 13px; color: var(--muted); }

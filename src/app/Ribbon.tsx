@@ -14,6 +14,7 @@ import type { DocKind } from '../storage';
 import { useT } from '../i18n';
 import { Popover } from './ui';
 import { copySelection, cutSelection, pasteClipboard } from './clipboard-actions';
+import { LinkMenu, PictureButton, pictureTab } from './InsertTools';
 import { NumberField } from './NumberField';
 import { LIST_STYLES } from '../editor/list-styles';
 import { TableInsertMenu, TableDesignTools, TableLayoutTools } from './TableRibbon';
@@ -21,7 +22,7 @@ import { FontPicker, type FontLists } from './FontPicker';
 import { isBijoyFont } from '../bijoy';
 import { load, save } from './prefs';
 import { THEMES, WATERMARKS, PAGE_COLORS, PAGE_BORDERS, designOf, cleanWatermark, type PageBorderStyle } from '../docx-export/design';
-import { MARGIN_PRESETS, PAPERS, envelopePage, isEnvelope, paperChoices, normalizePage, type PageSetup, type PaperId, type TextDir } from '../docx-export/page';
+import { MARGIN_PRESETS, PAPERS, envelopePage, isEnvelope, paperChoices, normalizePage, pageSize, type PageSetup, type PaperId, type TextDir } from '../docx-export/page';
 
 const TEXT_DIRS: { id: TextDir; label: string; note: string }[] = [
   { id: 'lr', label: 'স্বাভাবিক', note: 'কাগজ যেভাবে দেখছেন সেভাবেই প্রিন্ট' },
@@ -30,7 +31,7 @@ const TEXT_DIRS: { id: TextDir; label: string; note: string }[] = [
 ];
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 
-export type RibbonTab = 'home' | 'insert' | 'design' | 'layout' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table';
+export type RibbonTab = 'home' | 'insert' | 'design' | 'layout' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table' | 'picture';
 
 interface Props {
   editor: Editor;
@@ -111,6 +112,26 @@ export function Ribbon(p: Props) {
   }, [ed]);
 
   const inTable = ed.isActive('table');
+  // Ctrl/⌘+K: Insert → Link opens (decisions.md 157)
+  useEffect(() => {
+    const dom = ed.view.dom as HTMLElement;
+    const open = () => {
+      setCollapsed(false);
+      setTab('insert');
+      // once the Insert tab is on screen, its Link button opens the form
+      let tries = 0;
+      const tryOpen = () => {
+        const b = document.querySelector('[data-testid="link"]') as HTMLButtonElement | null;
+        if (b) b.click();
+        else if (tries++ < 10) requestAnimationFrame(tryOpen);
+      };
+      requestAnimationFrame(tryOpen);
+    };
+    dom.addEventListener('pn-link', open);
+    return () => dom.removeEventListener('pn-link', open);
+  }, [ed]);
+  // Picture Format, a tab of its own while a picture is selected, as in Word (decisions.md 157)
+  const onPicture = ed.isActive('image');
   // a note opens on Mailings, so its send buttons are in front (decisions.md 151)
   const [tab, setTab] = useState<RibbonTab>(() => (p.kind === 'note' && p.mailings ? 'mailings' : 'home'));
   const [collapsed, setCollapsed] = useState(() => load('ribbonCollapsed', false));
@@ -120,8 +141,8 @@ export function Ribbon(p: Props) {
   useEffect(() => { onSpot?.(dictateShown); }, [dictateShown, onSpot]);
   useEffect(() => () => onSpot?.(false), [onSpot]);
   useEffect(() => {
-    if ((!inTable && (tab === 'table' || tab === 'tdesign')) || (p.kind !== 'legal' && (tab === 'layout' || tab === 'view'))) setTab('home');
-  }, [inTable, tab, p.kind]);
+    if ((!inTable && (tab === 'table' || tab === 'tdesign')) || (!onPicture && tab === 'picture') || (p.kind !== 'legal' && (tab === 'layout' || tab === 'view'))) setTab('home');
+  }, [inTable, onPicture, tab, p.kind]);
 
   // ----- current values -----
   const ts = ed.getAttributes('textStyle');
@@ -547,6 +568,8 @@ export function Ribbon(p: Props) {
   );
 
   const pg = p.page;
+  /** The text column's width at 100%, px: a picture is never wider (decisions.md 157). */
+  const textWidth = legal ? (pageSize(pg).w - pg.margins.left - pg.margins.right) / 15 : 640;
   const setPg = (patch: Partial<PageSetup>) => p.onPage(normalizePage({ ...pg, ...patch }, pg));
   const marginId = MARGIN_PRESETS.find((x) => JSON.stringify(x.m) === JSON.stringify(pg.margins))?.id ?? 'custom';
   /** the document's language (numbers, dates, hyphenation): with the proofing tools in Review */
@@ -584,6 +607,8 @@ export function Ribbon(p: Props) {
         </>
       ))}
       {group(t('পেজ'), btn(t('পেজ ব্রেক'), t('নতুন পাতা (Ctrl/⌘+Enter)'), false, () => chain().setPageBreak().run(), 'page-break'))}
+      {group(t('ইলাস্ট্রেশন'), <PictureButton ed={ed} textWidth={textWidth} say={p.say} />, 'g-illustrations')}
+      {group(t('লিংক'), <LinkMenu ed={ed} say={p.say} />, 'g-links')}
       {legal && headerFooter}
       {group(t('টেক্সট'), (
         <>
@@ -848,6 +873,7 @@ export function Ribbon(p: Props) {
     : [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং']];
   if (!p.mailings) tabs.splice(tabs.findIndex(([id]) => id === 'mailings'), 1);
   if (inTable) tabs.push(['tdesign', 'টেবিল ডিজাইন'], ['table', 'টেবিল লেআউট']);
+  if (onPicture) tabs.push(['picture', 'পিকচার ফরম্যাট']);
   return (
     <nav ref={navRef} className={'ribbon glass' + (collapsed ? ' collapsed' : '') + (narrow ? ' narrow' : '')} aria-label={t('লেখার সরঞ্জাম')}>
       <div className="ribbon-tabbar">
@@ -858,7 +884,7 @@ export function Ribbon(p: Props) {
           <button type="button" className="rtab file" data-testid="tab-file" aria-haspopup="dialog" onPointerDown={(e) => e.preventDefault()} onClick={p.onFile}>{t('ফাইল')}</button>
         )}
         {tabs.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} className={'rtab' + (id === 'table' || id === 'tdesign' ? ' ctx' : '')} data-testid={'tab-' + id}
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={'rtab' + (id === 'table' || id === 'tdesign' || id === 'picture' ? ' ctx' : '')} data-testid={'tab-' + id}
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => { setTab(id); if (collapsed) setCollapsed(false); }}>
             {t(label)}
@@ -881,7 +907,7 @@ export function Ribbon(p: Props) {
       </div>
       {!collapsed && (
         <div className="ribbon-body" role="tabpanel" data-testid={'panel-' + tab}>
-          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'design' ? designTab : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : table}</div>
+          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'design' ? designTab : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : tab === 'picture' ? pictureTab({ ed, textWidth, say: p.say, group, t }) : table}</div>
         </div>
       )}
     </nav>

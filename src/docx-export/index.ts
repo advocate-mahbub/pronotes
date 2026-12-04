@@ -5,7 +5,7 @@
  * indents, line spacing, keep options …) are written in Word's own units. Plain notes get simple styles.
  */
 import {
-  AlignmentType, BorderStyle, Document, Footer, Header, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
+  AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, ImageRun, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
   Tab, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType, HeightRule, ShadingType, VerticalAlignTable, type IParagraphOptions, type IRunOptions, type ParagraphChild,
 } from 'docx';
 import JSZip from 'jszip';
@@ -100,6 +100,31 @@ const fontObj = (f: string) => ({ ascii: f, hAnsi: f, cs: f, eastAsia: f });
 /** Text written by the app itself (numbers, footer): Bijoy-encoded in ANSI output. */
 const own = (s: string) => (ANSI ? toBijoy(s) : s);
 
+/** A text's web link, when it has one that Word can open. */
+function linkOf(n: JSONContent): string | null {
+  const h = n.marks?.find((m) => m.type === 'link')?.attrs?.href;
+  return typeof h === 'string' && /^(https?:|mailto:|tel:)/i.test(h) ? h : null;
+}
+
+/** Insert → Pictures (decisions.md 157): the data URL's bytes, at the width shown on the page. */
+function picture(n: JSONContent, ctx: Ctx): Paragraph | null {
+  const src = String(n.attrs?.src ?? '');
+  const m = /^data:image\/(png|jpe?g|gif|bmp);base64,(.+)$/i.exec(src);
+  if (!m) return null;
+  const bin = atob(m[2]);
+  const data = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
+  const natW = Number(n.attrs?.natW) || 0, natH = Number(n.attrs?.natH) || 0;
+  const maxW = ctx.textWidth / 15;
+  const w = Math.min(maxW, Number(n.attrs?.width) || natW || maxW);
+  const h = natW && natH ? (w * natH) / natW : w * 0.75;
+  const type = (m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase()) as 'png' | 'jpg' | 'gif' | 'bmp';
+  const align = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT }[String(n.attrs?.align ?? 'center')] ?? AlignmentType.CENTER;
+  const alt = typeof n.attrs?.alt === 'string' && n.attrs.alt ? n.attrs.alt : 'picture';
+  return new Paragraph({ alignment: align, spacing: { before: 120, after: 120 }, indent: { firstLine: 0 },
+    children: [new ImageRun({ type, data, transformation: { width: Math.round(w), height: Math.round(h) }, altText: { name: alt, description: alt, title: alt } })] });
+}
+
 function runs(nodes: JSONContent[] = []): ParagraphChild[] {
   const out: ParagraphChild[] = [];
   let prev = '';
@@ -115,6 +140,9 @@ function runs(nodes: JSONContent[] = []): ParagraphChild[] {
         const { text: _t, ...rest } = o as IRunOptions & { text?: string };
         void _t;
         out.push(new TextRun({ ...rest, children: n.text.split('\t').flatMap((part, i) => (i ? [new Tab(), part] : [part])).filter((c) => c !== '') }));
+      } else if (linkOf(n)) {
+        // Insert → Link (decisions.md 157): Word's own hyperlink, blue and underlined like Word's Hyperlink style
+        out.push(new ExternalHyperlink({ link: linkOf(n)!, children: [new TextRun({ ...o, color: '0563C1', underline: {} })] }));
       } else if (!ANSI || isBijoyFont(nodeFont(n), ANSI.bijoyFont)) out.push(new TextRun(o));
       else for (const r of bijoyRuns(n.text, before)) out.push(new TextRun({ ...o, text: r.text, font: fontObj(r.en ? ANSI.englishFont : ANSI.bijoyFont) }));
     }
@@ -251,6 +279,11 @@ function blocks(nodes: JSONContent[], ctx: Ctx, body: (Paragraph | Table)[], dep
       case 'pageBreak':
         body.push(new Paragraph({ children: [new PageBreak()] }));
         break;
+      case 'image': {
+        const pic = picture(n, ctx);
+        if (pic) body.push(pic);
+        break;
+      }
       case 'orderedList':
         // a styled list (১. ক. (ক) i. …) or one not starting at 1: the labels are written in, Word has no
         // Bangla numbering; plain 1. 2. stays Word's own numbering below (decisions.md 79)

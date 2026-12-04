@@ -105,15 +105,20 @@ test('Dictate: the 🎙 sits in Home while Home is open, and floats by the page 
 // step 2b (decisions.md 154)
 test('Multilevel list: ১. (ক) i. by level, also for an item moved in with ⇥', async ({ page }) => {
   await start(page);
-  await setText(page, '<p>one</p><p>two</p>');
+  await setText(page, '<ol><li><p>one</p></li><li><p>two</p></li></ol>');
   await expect(editor(page)).toContainText('two');
-  await editor(page).locator('p').first().click();
+  await editor(page).getByText('one').click();
   await page.getByTestId('multilevel').click();
   await page.getByTestId('ml-bn-legal').click();
+  await expect(editor(page).locator('ol > li')).toHaveCount(2);
   const top = editor(page).locator('ol').first();
   await expect(top).toHaveAttribute('data-levels', 'bn-legal');
   await expect(top).toHaveAttribute('data-list-style', 'bn');
+  // the menu gone and the Select All undone before the next step
+  await expect(page.getByTestId('multilevel-menu')).toHaveCount(0);
   await editor(page).getByText('two').click();
+  await page.keyboard.press('End');
+  await expect.poll(() => page.evaluate(() => getSelection()?.isCollapsed)).toBe(true);
   await page.keyboard.press('Enter');
   await page.keyboard.type('x');
   await page.getByTestId('indent').click().catch(async () => { await page.getByTestId('more').click(); await page.getByTestId('indent').click(); });

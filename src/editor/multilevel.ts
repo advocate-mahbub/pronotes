@@ -65,6 +65,13 @@ export const Multilevel = Extension.create({
           const $f = st.selection.$from;
           let at = -1;
           for (let d = $f.depth; d > 0; d--) if ($f.node(d).type.name === 'orderedList') at = $f.before(d);
+          if (at >= 0) return at;
+          // a selection from outside a list (Select All): the first numbered list it takes in
+          st.doc.nodesBetween(st.selection.from, st.selection.to, (n, pos) => {
+            if (at >= 0) return false;
+            if (n.type.name === 'orderedList') { at = pos; return false; }
+            return true;
+          });
           return at;
         };
         const mark = (t: Transaction, at: number) => {
