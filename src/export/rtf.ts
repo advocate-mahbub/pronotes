@@ -113,7 +113,7 @@ function run(n: JSONContent, c: Ctx, extra = '', prev = ''): string {
     const fi = fontIdx(c, f);
     return `{\\rtlch\\fcs1\\af${fi}\\afs${hs} \\ltrch\\fcs0\\f${fi}\\fs${hs}${fmt}${extra} ${rtfText(text)}}`;
   };
-  const text = n.type === 'hardBreak' ? '\n' : n.text ?? '';
+  const text = n.type === 'hardBreak' ? '\n' : n.type === 'xref' ? String(n.attrs?.label ?? '') : n.text ?? '';
   if (!c.ansi || isBijoyFont(markFont, c.ansi.bijoyFont)) return piece(text, font);
   return bijoyRuns(text, prev).map((r) => piece(r.text, r.en ? c.ansi!.englishFont : c.ansi!.bijoyFont)).join('');
 }

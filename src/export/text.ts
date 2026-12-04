@@ -15,7 +15,7 @@ export interface TextOptions {
 }
 
 /** Text of a node; text typed in Bijoy (ANSI typing) comes back as Unicode. */
-const textOf = (n: JSONContent) => (n.text && isBijoyFont(nodeFont(n as never)) ? fixNukta(toUnicode(n.text)) : n.text ?? '');
+const textOf = (n: JSONContent): string => n.type === 'xref' ? String(n.attrs?.label ?? '') : (n.text && isBijoyFont(nodeFont(n as never)) ? fixNukta(toUnicode(n.text)) : n.text ?? '');
 const inline = (nodes: JSONContent[] = []) => nodes.map((n) => (n.type === 'hardBreak' ? '\n' : textOf(n))).join('');
 
 /** Markdown for the inline content with bold/italic/strike/sup/sub. */

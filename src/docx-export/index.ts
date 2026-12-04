@@ -5,7 +5,7 @@
  * indents, line spacing, keep options …) are written in Word's own units. Plain notes get simple styles.
  */
 import {
-  AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, ImageRun, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
+  AlignmentType, BookmarkEnd, BookmarkStart, BorderStyle, bookmarkUniqueNumericId, CommentRangeEnd, CommentRangeStart, CommentReference, Document, ExternalHyperlink, Footer, InternalHyperlink, Header, ImageRun, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
   Tab, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType, HeightRule, ShadingType, VerticalAlignTable, type IParagraphOptions, type IRunOptions, type ParagraphChild,
 } from 'docx';
 import JSZip from 'jszip';
@@ -96,6 +96,53 @@ function runOptions(n: JSONContent): IRunOptions {
 
 /** Bijoy (ANSI) output: set while one document is built. */
 let ANSI: { bijoyFont: string; englishFont: string } | null = null;
+
+/** Insert → Comment (decisions.md 159): Word's own comments, while one draft is written out. */
+interface CommentsCtx { num: Map<string, number>; open: Set<string>; last: Map<string, JSONContent>; list: { id: number; author: string; initials: string; date?: Date; resolved?: boolean; children: Paragraph[] }[] }
+let COMMENTS: CommentsCtx | null = null;
+
+/** Insert → Bookmark (decisions.md 159): Word's bookmarks, named PN_1, PN_2 … (Word's names take no spaces). */
+interface BookmarksCtx { word: Map<string, string>; id: Map<string, number>; open: Set<string>; last: Map<string, JSONContent> }
+let BOOKMARKS: BookmarksCtx | null = null;
+const bookmarksOf = (n: JSONContent): string[] => (n.marks ?? []).filter((m) => m.type === 'bookmark' && m.attrs?.name).map((m) => String(m.attrs!.name));
+function collectBookmarks(doc: JSONContent): BookmarksCtx {
+  const ctx: BookmarksCtx = { word: new Map(), id: new Map(), open: new Set(), last: new Map() };
+  const walk = (n: JSONContent) => {
+    if (n.type === 'text') for (const b of bookmarksOf(n)) {
+      ctx.last.set(b, n);
+      if (!ctx.word.has(b)) ctx.word.set(b, 'PN_' + (ctx.word.size + 1));
+    }
+    for (const k of n.content ?? []) walk(k);
+  };
+  walk(doc);
+  return ctx;
+}
+type CommentAttrs = { id: string; author?: string; date?: string; text?: string; resolved?: boolean; replies?: { author?: string; date?: string; text?: string }[] };
+const commentsOf = (n: JSONContent): CommentAttrs[] => (n.marks ?? []).filter((m) => m.type === 'comment' && m.attrs?.data?.id).map((m) => m.attrs!.data as CommentAttrs);
+
+/** Every comment's last piece of text, in the order the draft is written out, and Word's comment for it. */
+function collectComments(doc: JSONContent): CommentsCtx {
+  const ctx: CommentsCtx = { num: new Map(), open: new Set(), last: new Map(), list: [] };
+  const walk = (n: JSONContent) => {
+    if (n.type === 'text') {
+      for (const c of commentsOf(n)) {
+        ctx.last.set(c.id, n);
+        if (ctx.num.has(c.id)) continue;
+        const id = ctx.num.size;
+        ctx.num.set(c.id, id);
+        const author = c.author || 'ProNotes';
+        const t = Date.parse(c.date ?? '');
+        const lines = [c.text ?? '', ...(c.replies ?? []).map((r) => `↳ ${r.author || author}: ${r.text ?? ''}`)];
+        ctx.list.push({ id, author, initials: author.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 3), date: Number.isFinite(t) ? new Date(t) : undefined, resolved: c.resolved === true,
+          children: lines.map((l) => new Paragraph({ children: [new TextRun(l)] })) });
+      }
+    }
+    for (const k of n.content ?? []) walk(k);
+  };
+  walk(doc);
+  return ctx;
+}
+
 const fontObj = (f: string) => ({ ascii: f, hAnsi: f, cs: f, eastAsia: f });
 /** Text written by the app itself (numbers, footer): Bijoy-encoded in ANSI output. */
 const own = (s: string) => (ANSI ? toBijoy(s) : s);
@@ -129,9 +176,29 @@ function runs(nodes: JSONContent[] = []): ParagraphChild[] {
   const out: ParagraphChild[] = [];
   let prev = '';
   for (const n of nodes) {
+    const cmts = COMMENTS && n.type === 'text' ? commentsOf(n) : [];
+    for (const c of cmts) {
+      if (COMMENTS!.open.has(c.id) || !COMMENTS!.num.has(c.id)) continue;
+      COMMENTS!.open.add(c.id);
+      out.push(new CommentRangeStart(COMMENTS!.num.get(c.id)!));
+    }
+    const bkms = BOOKMARKS && n.type === 'text' ? bookmarksOf(n) : [];
+    for (const b of bkms) {
+      if (BOOKMARKS!.open.has(b)) continue;
+      const id = bookmarkUniqueNumericId();
+      BOOKMARKS!.open.add(b);
+      BOOKMARKS!.id.set(b, id);
+      out.push(new BookmarkStart(BOOKMARKS!.word.get(b)!, id) as unknown as ParagraphChild);
+    }
     const before = prev;
     prev = n.type === 'text' ? n.text ?? '' : '';
     if (n.type === 'hardBreak') out.push(new TextRun({ break: 1 }));
+    else if (n.type === 'xref') {
+      // a cross-reference: what it shows now, a link to its bookmark in Word
+      const label = String(n.attrs?.label ?? '');
+      const anchor = BOOKMARKS?.word.get(String(n.attrs?.target ?? ''));
+      if (label) out.push(anchor ? new InternalHyperlink({ anchor, children: [new TextRun(label)] }) : new TextRun(label));
+    }
     else if (n.type === 'text' && n.text) {
       const o = runOptions(n);
       // text typed in Bijoy (ANSI typing) is already Bijoy: keep it in its own font
@@ -146,6 +213,12 @@ function runs(nodes: JSONContent[] = []): ParagraphChild[] {
       } else if (!ANSI || isBijoyFont(nodeFont(n), ANSI.bijoyFont)) out.push(new TextRun(o));
       else for (const r of bijoyRuns(n.text, before)) out.push(new TextRun({ ...o, text: r.text, font: fontObj(r.en ? ANSI.englishFont : ANSI.bijoyFont) }));
     }
+    for (const c of cmts) {
+      if (COMMENTS!.last.get(c.id) !== n || !COMMENTS!.open.has(c.id)) continue;
+      const id = COMMENTS!.num.get(c.id)!;
+      out.push(new CommentRangeEnd(id), new TextRun({ children: [new CommentReference(id)] }));
+    }
+    for (const b of bkms) if (BOOKMARKS!.last.get(b) === n) out.push(new BookmarkEnd(BOOKMARKS!.id.get(b)!) as unknown as ParagraphChild);
   }
   return out;
 }
@@ -338,10 +411,15 @@ export function buildDocx(doc: JSONContent, title: string, f: DocFormat = DEFAUL
   const ctx: Ctx = { lang: page.lang, legal, counter: { n: 0 }, listInstance: { n: 0 }, textWidth };
   const body: (Paragraph | Table)[] = [];
   ANSI = opts.ansi ?? null;
+  COMMENTS = collectComments(doc);
+  BOOKMARKS = collectBookmarks(doc);
+  const comments = COMMENTS.list;
   try {
     blocks(doc.content || [], ctx, body);
   } finally {
     ANSI = null;
+    COMMENTS = null;
+    BOOKMARKS = null;
   }
   if (!body.length) body.push(new Paragraph(''));
 
@@ -381,6 +459,7 @@ export function buildDocx(doc: JSONContent, title: string, f: DocFormat = DEFAUL
     title,
     creator: 'ProNotes',
     ...(design.pageColor ? { background: { color: design.pageColor } } : {}),
+    ...(comments.length ? { comments: { children: comments } } : {}),
     numbering: {
       config: [
         { reference: 'pn-bullet', levels: [0, 1, 2].map(bullet) },

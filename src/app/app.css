@@ -1647,3 +1647,32 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .pop .send-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; min-width: 260px; }
 .pop .send-item { min-height: 44px; text-align: start; white-space: nowrap; }
 .pop .menu-note { margin: 2px 4px 6px; font-size: 13px; color: var(--muted); max-width: 280px; }
+
+/* Comments (decisions.md 159) */
+.page-body .cmt { background: rgba(255, 196, 0, .28); border-bottom: 2px solid rgba(214, 150, 0, .8); }
+.page-body .cmt[data-resolved="true"] { background: rgba(128, 128, 128, .14); border-bottom-color: rgba(128, 128, 128, .5); }
+.page.cmts-hidden .page-body .cmt { background: none; border-bottom: 0; }
+@media print { .page-body .cmt { background: none !important; border-bottom: 0 !important; } .cmt-card { display: none !important; } }
+.cmt-card { position: fixed; right: 16px; top: 200px; z-index: 30; width: min(320px, 86vw); max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; background: var(--sheet); color: var(--fg); border: 1px solid var(--line); border-left: 4px solid #d69600; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.16); }
+.cmt-one header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.cmt-one header small, .cmt-reply small { color: var(--muted); font-size: 12px; }
+.cmt-one p { margin: 4px 0; white-space: pre-wrap; }
+.cmt-one.done { opacity: .75; }
+.cmt-done { font-size: 12px; color: #1f7a4d; }
+.cmt-reply { margin: 6px 0 0 10px; padding-left: 8px; border-left: 2px solid var(--line); }
+.cmt-reply-form .sel { width: 100%; min-height: 40px; font-size: 15px; margin-top: 6px; }
+.cmt-actions { display: flex; gap: 4px; justify-content: flex-end; }
+.pop .cmt-text { min-height: 80px; font: inherit; font-size: 16px; padding: 6px; resize: vertical; }
+@media (max-width: 760px) { .cmt-card { top: auto; bottom: 12px; right: 8px; left: 8px; width: auto; max-height: 40vh; } }
+
+/* Bookmarks and cross-references (decisions.md 159) */
+.page-body .bkm { text-decoration: underline dotted rgba(120, 120, 120, .7); text-underline-offset: 3px; }
+.page-body .xref { background: rgba(0, 90, 200, .08); border-radius: 3px; cursor: pointer; }
+.page-body .xref.ProseMirror-selectednode { outline: 2px solid var(--accent, #2563eb); }
+@media print { .page-body .bkm { text-decoration: none; } .page-body .xref { background: none; } }
+.pop .bkm-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow-y: auto; border-top: 1px solid var(--line); }
+.pop .bkm-list li { display: flex; align-items: center; gap: 4px; }
+.pop .bkm-go { flex: 1; text-align: left; min-height: 40px; background: none; border: 0; color: var(--fg); padding: 4px 6px; border-radius: 6px; }
+.pop .bkm-go:hover { background: var(--hover, rgba(0,0,0,.05)); }
+.pop .bkm-go small { color: var(--muted); }
