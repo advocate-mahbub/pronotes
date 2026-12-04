@@ -169,7 +169,7 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
     if (!handoff || handoff.n === lastHandoff.current) return;
     lastHandoff.current = handoff.n;
     const a = craftApp(handoff.app);
-    if (a) start(a, handoff.file);
+    if (a) start(a, handoff.file.bytes.byteLength ? handoff.file : undefined); // no bytes: just open the app
   }, [handoff]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const download = async (id: string) => { const f = await getCraftFile(id); if (f) await saveFile(f.name, new Blob([f.bytes])); };

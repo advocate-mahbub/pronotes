@@ -37,6 +37,8 @@ import { ChartWorkspace } from './ChartWorkspace';
 import { listDriveFonts, uploadDriveFont, downloadDriveFont, planFontSync, listDriveLayouts, uploadDriveLayout, downloadDriveLayout, planLayoutSync, currentToken, downloadBackup, DriveError, autoDeviceName, fitDevice, driveBackupName, driveEnabled, KEEP_DEFAULT, listBackups, pruneBackups, signIn, signOut, takeRedirect, trashBackup, uploadBackup, type AfterSignIn, type DriveBackup } from '../storage/gdrive';
 import { CraftWorkspace, type CraftHandoff, type CraftView } from '../craft/CraftWorkspace';
 import { craftApp } from '../craft/bridge';
+import { openFile, type Note, type Opened } from '../import';
+import { FileViewer } from './FileViewer';
 import { load, save, allPrefs, restorePrefs } from './prefs';
 import { DB_BLOCKED_EVENT } from '../storage';
 import type { FileActions } from './FileTab';
@@ -146,6 +148,8 @@ export function App() {
   // Craft apps workspace; ?app=wordcraft (the /word/ address) opens straight into that app
   const [craftStart] = useState(() => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('app')));
   const [craftOpen, setCraftOpen] = useState(() => !!craftApp(craftStart));
+  // File → Open: a PDF, drawing or picture waiting for what to do with it (decisions.md 174)
+  const [viewing, setViewing] = useState<Extract<Opened, { kind: 'pdf' | 'picture' }> | null>(null);
   // a draft sent from the Share menu ("WordCraft-এ খুলুন")
   const [craftHandoff, setCraftHandoff] = useState<CraftHandoff | null>(null);
   // once opened, the Apps workspace stays mounted (hidden) so a running app is not reloaded
@@ -1125,6 +1129,20 @@ export function App() {
   );
   // File tab (decisions.md 152): whole-document actions for the open draft, in one place
   const textDoc = Boolean(current && kindOf(current) !== 'chart');
+  /** a file read into a draft: a new draft, opened, with what could not come along said once (decisions.md 174) */
+  const openImported = async (title: string, content: unknown, notes: Note[]) => {
+    const d = await createDoc(title || tr('নতুন ড্রাফট'), content as Doc['content'], '', Date.now(), 'legal');
+    await refresh(); await open(d.id);
+    const first = notes[0];
+    if (!first) say('ফাইলটা নতুন ড্রাফট হয়ে খুলল');
+    else if (typeof first === 'string') say(first);
+    else say(first[0], first[1]);
+  };
+  const openCraftWith = (app: string, file?: { name: string; bytes: ArrayBuffer }) => {
+    setLawDictionaryOpen(false);
+    setCraftHandoff({ app, file: file ?? { name: '', bytes: new ArrayBuffer(0) }, n: Date.now() });
+    setCraftMounted(true); setCraftOpen(true);
+  };
   const fileActions: FileActions | undefined = current ? {
     docs, folders, kindIcon: KIND_ICON, kindLabel: KIND_LABEL,
     onOpen: (id) => void open(id),
@@ -1134,6 +1152,18 @@ export function App() {
       const content = { type: 'doc', content: lines.map((l) => (l ? { type: 'paragraph', content: [{ type: 'text', text: l }] } : { type: 'paragraph' })) };
       const d = await createDoc(name.replace(/\.(txt|md)$/i, '') || tr('নতুন ড্রাফট'), content as Doc['content'], text, Date.now(), 'legal');
       await refresh(); await open(d.id); say('ফাইলটা নতুন ড্রাফট হয়ে খুলল');
+    },
+    onOpenFile: async (f) => {
+      say('খুলছি…');
+      try {
+        const o = await openFile(f);
+        if (o.kind === 'doc') return void (await openImported(o.title, o.content, o.notes));
+        if (o.kind === 'none') {
+          const bytes = await f.arrayBuffer();
+          return say(o.message, undefined, o.app ? [{ id: 'open-app', label: tr('অ্যাপে খুলুন'), run: () => openCraftWith(o.app!, { name: f.name, bytes }) }] : []);
+        }
+        setViewing(o);
+      } catch { say('ফাইলটা খোলা গেল না'); }
     },
     onCreate: async (title, content, opts) => {
       const d = await createDoc(title, content as Doc['content'], '', Date.now(), current.kind === 'note' ? 'note' : 'legal');
@@ -1238,6 +1268,10 @@ export function App() {
               {!showSide && <button type="button" className="btn" onClick={() => setSideOpen(true)}>☰ {t('ডকুমেন্টের তালিকা')}</button>}
             </div>
           )}
+          {viewing && <FileViewer opened={viewing} close={() => setViewing(null)} say={say} act={{
+            create: (title, content, notes) => openImported(title, content, notes),
+            openApp: (app, file) => openCraftWith(app, file),
+          }} />}
           {craftMounted && <CraftWorkspace visible={craftOpen} initialApp={craftStart} handoff={craftHandoff} onShowDrafts={() => setCraftOpen(false)} onViewChange={setCraftView} say={say} typing={appTyping}
             onOpenDictionary={() => { openDictionary(); setCraftOpen(false); }} />}
           {craftOpen ? null : lawDictionaryOpen ? <LawDictionary onClose={() => setLawDictionaryOpen(false)} gemini={{ key: geminiKey, model: geminiModel }}

@@ -1,5 +1,6 @@
 /** Word's File tab (backstage), decisions.md 152: every whole-document action lives here, once.
  *  হোম (recent), নিউ, ওপেন, ইনফো, সেভ, সেভ অ্যাজ, প্রিন্ট, এক্সপোর্ট, ক্লোজ, অপশনস. */
+import { OPEN_ACCEPT } from '../import';
 import { useEffect, useRef, useState } from 'react';
 import type { Doc, DocKind, Folder } from '../storage';
 import { kindOf } from '../storage';
@@ -19,6 +20,8 @@ export interface FileActions {
   onNew: (kind: DocKind) => void;
   /** A .txt / .md file from the device becomes a new draft. */
   onOpenText: (name: string, text: string) => void;
+  /** File → Open → ডিভাইস থেকে: any file ProNotes can read (decisions.md 174) */
+  onOpenFile: (file: File) => void;
   /** a new draft with this content, opened (Review → তুলনা) */
   onCreate?: (title: string, content: import('@tiptap/core').JSONContent, opts?: { page?: import('../docx-export/page').PageSetup; open?: boolean }) => Promise<void>;
   /** The full list (☰), with folders, search and the per-file ⋯ menu. */
@@ -106,9 +109,9 @@ export function FileTab(p: Props) {
             <h2>{t('ওপেন')}</h2>
             <div className="bs-col">
               <button type="button" className="btn" data-testid="file-list" onClick={after(p.file.onShowList)}>☰ {t('ডকুমেন্টের তালিকা')}<small>{t('ফোল্ডার, সার্চ, আর প্রতিটা ফাইলের ⋯ মেনু')}</small></button>
-              <button type="button" className="btn" data-testid="file-open-text" onClick={() => fileIn.current?.click()}>{t('ডিভাইস থেকে (.txt, .md)')}<small>{t('লেখাটা নতুন ড্রাফট হয়ে খুলবে; .docx পরের ধাপে')}</small></button>
-              <input ref={fileIn} type="file" hidden accept=".txt,.md,text/plain,text/markdown" data-testid="file-open-input"
-                onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const text = await f.text(); p.onBack(); p.file.onOpenText(f.name, text); }} />
+              <button type="button" className="btn" data-testid="file-open-text" onClick={() => fileIn.current?.click()}>{t('ডিভাইস থেকে')}<small>{t('Word (.docx, .doc), .odt, .rtf, .md, .txt — নতুন ড্রাফট হয়ে এডিট করা যায়; PDF, .ai, .eps, .dxf — দেখা, ড্রাফটে আনা, বা অ্যাপে খোলা')}</small></button>
+              <input ref={fileIn} type="file" hidden accept={OPEN_ACCEPT} data-testid="file-open-input"
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; p.onBack(); p.file.onOpenFile(f); }} />
             </div>
           </>
         );
