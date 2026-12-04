@@ -27,3 +27,4 @@ export * from './drawing';
 export * from './track-changes';
 export * from './compare';
 export * from './spellcheck';
+export * from './mailmerge';

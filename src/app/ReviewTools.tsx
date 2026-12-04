@@ -190,6 +190,7 @@ export function SpellCard({ ed, on, addWord, ignore }: { ed: Editor; on: boolean
 
 /** Read Aloud: the device's own voice reads from the caret (or the selection), sentence by sentence, selecting each. */
 function ReadAloud({ ed, btn, t, say }: { ed: Editor; btn: Btn; t: T; say: (m: string, v?: Record<string, string>) => void }) {
+  const { lang } = useT();
   const [on, setOn] = useState(false);
   const [rate, setRate0] = useState<number>(() => load('device.readRate', 1));
   const stop = useRef(false);
@@ -240,7 +241,7 @@ function ReadAloud({ ed, btn, t, say }: { ed: Editor; btn: Btn; t: T; say: (m: s
       {on
         ? btn(<span className="dz-lbl">■ {t('থামান')}</span>, t('পড়া থামান'), true, () => { stop.current = true; speechSynthesis.cancel(); setOn(false); }, 'read-stop')
         : btn(<span className="dz-lbl">🔊 {t('পড়ে শোনান')}</span>, t('পড়ে শোনান: ক্যারেট থেকে (বা সিলেক্ট করা লেখা), ডিভাইসের কণ্ঠে'), false, start, 'read-aloud')}
-      <Popover label={<span>{num(rate, 'bn')}×</span>} title={t('পড়ার গতি')} testid="read-rate" className="tb">
+      <Popover label={<span>{num(rate, lang)}×</span>} title={t('পড়ার গতি')} testid="read-rate" className="tb">
         {(close) => (
           <div className="menu">
             {[0.75, 1, 1.25, 1.5].map((r) => <button key={r} type="button" className={r === rate ? 'on' : ''} onClick={() => { setRate(r); close(); }}>{r}×</button>)}

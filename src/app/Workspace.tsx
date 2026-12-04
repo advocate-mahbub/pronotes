@@ -33,6 +33,7 @@ import { FileTab, type FileActions } from './FileTab';
 import { CommentCard, commentAuthor } from './Comments';
 import { FootnoteCard } from './References';
 import { SpellCard, type ReviewExtras } from './ReviewTools';
+import type { MailExtras } from './MailTools';
 import { SendBar } from './SendBar';
 import { deliver, MIME } from '../export/deliver';
 import { tr } from '../i18n';
@@ -766,10 +767,10 @@ export function Workspace(p: Props) {
     void (v ? loadDictionary() : Promise.resolve(0)).then(() => refreshSpell());
   };
   useEffect(() => { if (spellRef.current) void loadDictionary().then(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(spellKey, true)); }); }, [editor]);
-  // Restrict Editing: "read only" and "comments only" drafts are not typed in
+  // Restrict Editing: "read only" and "comments only" drafts are not typed in; nor is anything in View → রিড মোড
   useEffect(() => {
     if (!editor) return;
-    const sync = () => { const ro = ['read', 'comments'].includes(String(editor.state.doc.attrs.protect || '')); if (editor.isEditable === ro) editor.setEditable(!ro, false); };
+    const sync = () => { const ro = ['read', 'comments'].includes(String(editor.state.doc.attrs.protect || '')) || document.body.classList.contains('read-mode'); if (editor.isEditable === ro) editor.setEditable(!ro, false); };
     sync();
     editor.on('transaction', sync);
     return () => { editor.off('transaction', sync); };
@@ -787,6 +788,11 @@ export function Workspace(p: Props) {
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [p.doc.id, p.doc.title, spellOn, p.file]);
+  const mailExtras: MailExtras = useMemo(() => ({
+    title: p.doc.title,
+    page: pg,
+    create: async (title, content, opts) => { await p.file?.onCreate?.(title, content, opts); },
+  }), [p.doc.title, pg, p.file]);
   if (!editor) return null;
   /** the note's text to send (decisions.md 150): the selection, or all of it; Bijoy typing as Unicode */
   const sendText = () => {
@@ -825,7 +831,7 @@ export function Workspace(p: Props) {
       <Ribbon page={pg} onPage={p.onPage} onPageSheet={() => setPanel('page')} view={p.view} setView={p.setView} pages={pages} zoomPct={Math.round(zoom * 100)}
         editor={editor} kind={kind} fonts={p.fonts} fontLists={p.fontLists} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} defaultFont={kind === 'note' ? NOTE_FONT : dfmt.font} defaultSize={kind === 'note' ? NOTE_SIZE : dfmt.size} bangla={p.bangla}
         start={p.toolbarExtra} end={p.toolbarRight} onFile={p.file ? () => setFileOpen(true) : undefined}
-        dictate={liveFloat ? null : floatMic} onDictateSpot={setDictateSpot} comments={{ shown: commentsShown, setShown: setCommentsShown }} rx={reviewExtras}
+        dictate={liveFloat ? null : floatMic} onDictateSpot={setDictateSpot} comments={{ shown: commentsShown, setShown: setCommentsShown }} rx={reviewExtras} mx={mailExtras}
         mailings={<SendBar text={sendText} subject={title} say={(m, v) => p.say(m, v)} />}
         onFind={(replace) => setFind({ replace })} onConverter={() => setConvOpen((v) => !v)} converterOpen={convOpen}
         onAi={() => setAiOpen((v) => !v)} aiOpen={aiOpen} say={(m, v) => p.say(m, v)}

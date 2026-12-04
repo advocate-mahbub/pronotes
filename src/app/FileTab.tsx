@@ -20,7 +20,7 @@ export interface FileActions {
   /** A .txt / .md file from the device becomes a new draft. */
   onOpenText: (name: string, text: string) => void;
   /** a new draft with this content, opened (Review → তুলনা) */
-  onCreate?: (title: string, content: import('@tiptap/core').JSONContent) => Promise<void>;
+  onCreate?: (title: string, content: import('@tiptap/core').JSONContent, opts?: { page?: import('../docx-export/page').PageSetup; open?: boolean }) => Promise<void>;
   /** The full list (☰), with folders, search and the per-file ⋯ menu. */
   onShowList: () => void;
   onSaveNow: () => Promise<void>;

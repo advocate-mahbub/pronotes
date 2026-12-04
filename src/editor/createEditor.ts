@@ -21,6 +21,7 @@ import { Toc, TocLevel } from './toc';
 import { Authority, Toa } from './authorities';
 import { Drawing } from './drawing';
 import { Deletion, Insertion, TrackChanges } from './track-changes';
+import { MergePreview } from './mailmerge';
 import { SpellCheck, type SpellOptions } from './spellcheck';
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
@@ -100,7 +101,7 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     Insertion,
     SpellCheck.configure(opts.spell ?? {}),
     Deletion,
-    TrackChanges.configure({ author: opts.trackAuthor ?? (() => '') }),
+    TrackChanges.configure({ author: opts.trackAuthor ?? (() => '') }), MergePreview,
     Authority,
     Toa.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     Toc.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
