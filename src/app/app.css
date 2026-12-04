@@ -1591,3 +1591,21 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .pop .pb-ico { display: inline-block; width: 22px; height: 16px; margin-inline-end: 10px; vertical-align: middle; box-sizing: border-box; }
 .pop .wm-custom { display: flex; gap: 6px; padding: 6px 4px; }
 .pop .wm-custom .sel { min-width: 0; flex: 1; min-height: 40px; }
+
+/* Layout → Line Numbers (decisions.md 156): numbers in the left margin, 0.25" from the text, as in Word */
+.page.ln-on .page-body :is(p, h1, h2, h3) { position: relative; }
+.ln-holder { display: inline; }
+/* a zero-size anchor per line, so the paginator's measuring never sees the numbers */
+.ln-num { position: absolute; top: var(--ln-top); left: var(--ln-left); width: 0; height: 0; text-indent: 0; }
+.ln-num::after { content: attr(data-n); position: absolute; right: 24px; top: 0; white-space: nowrap; color: var(--muted); font-weight: 400; font-style: normal; text-decoration: none; user-select: none; }
+@media print {
+  .ln-num { top: var(--ln-ptop); }
+  .ln-num::after { color: #000; }
+}
+@media print {
+  /* with line numbers the printed pages break where the screen's do, so each number stays by its line */
+  .page.ln-on .page-body .pg-gap:not(.pg-end) { display: block !important; height: 0 !important; margin: 0 !important; overflow: hidden; break-before: page; }
+  .page.ln-on .page-body .pg-gap > * { display: none !important; }
+  /* the screen already kept widows and orphans; the browser must not move lines again */
+  .page.ln-on .page-body :is(p, h1, h2, h3, li) { orphans: 1; widows: 1; }
+}

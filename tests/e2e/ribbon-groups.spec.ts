@@ -15,7 +15,7 @@ const LEGAL_TABS: Record<string, string[]> = {
   // Word's order and places (decisions.md 151): page numbers in Insert, the document's language in Review
   insert: ['table-add', 'page-break', 'page-numbers', 'symbols', 'date'],
   design: ['theme-menu', 'watermark-menu', 'pagecolor-menu', 'pageborder-menu'],
-  layout: ['paper', 'portrait', 'landscape', 'text-dir', 'margins', 'page-setup'],
+  layout: ['paper', 'portrait', 'landscape', 'text-dir', 'margins', 'line-numbers', 'page-setup'],
   review: ['tools-find', 'word-count', 'bijoy-toggle', 'ai', 'tools-dictionary', 'doc-lang'],
   mailings: ['send-whatsapp', 'send-telegram', 'send-sms', 'send-email', 'send-copy'],
   view: ['layout-print', 'layout-web', 'ruler-toggle', 'grid-toggle', 'grid-opts', 'zoom-out', 'zoom', 'zoom-in', 'zoom-100'],

@@ -38,3 +38,21 @@ describe('Design tab in the .docx', () => {
     expect(designOf({ pageColor: 'red', pageBorder: 'zigzag', watermark: { text: '   ' } })).toEqual({ theme: null, watermark: null, pageColor: null, pageBorder: null });
   });
 });
+
+describe('Line numbers in the .docx (decisions.md 156)', () => {
+  it('Word\'s lnNumType per page or continuous; a suppressed paragraph says so', async () => {
+    const doc = { type: 'doc', content: [
+      { type: 'paragraph', attrs: { pstyle: 'normal' }, content: [{ type: 'text', text: 'counted' }] },
+      { type: 'paragraph', attrs: { pstyle: 'normal', noLineNum: true }, content: [{ type: 'text', text: 'skipped' }] },
+    ] };
+    const read = async (lineNumbers: 'page' | 'continuous' | null) => {
+      const zip = await JSZip.loadAsync(await docxBuffer(doc, 't', undefined, { kind: 'legal', page: { ...DEFAULT_PAGE, lineNumbers } }));
+      return zip.file('word/document.xml')!.async('string');
+    };
+    expect(await read('page')).toMatch(/<w:lnNumType [^>]*w:restart="newPage"/);
+    expect(await read('continuous')).toMatch(/<w:lnNumType [^>]*w:restart="continuous"/);
+    const none = await read(null);
+    expect(none).not.toContain('lnNumType');
+    expect(none).toMatch(/<w:suppressLineNumbers\/>[\s\S]*?skipped/);
+  });
+});

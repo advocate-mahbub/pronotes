@@ -1394,4 +1394,11 @@ export const EN: Record<string, string> = {
   "ডাবল লাইন": "Double line",
   "মোটা লাইন": "Thick line",
   "ড্যাশ লাইন": "Dashed line",
+  "লাইন নাম্বার": "Line Numbers",
+  "লাইন নাম্বার: প্রতিটা লাইনের বাঁ পাশে নম্বর (প্রিন্ট লেআউটে)": "Line numbers: a number beside each line (in Print Layout)",
+  "প্রতি পাতায় নতুন করে": "Restart each page",
+  "টানা (পুরো ডকুমেন্ট)": "Continuous",
+  "এই প্যারাগ্রাফে বাদ": "Suppress for this paragraph",
+  "নম্বর বসবে না, গোনাও হবে না": "No number, and not counted",
+  "লাইন নাম্বার প্রিন্ট লেআউটে দেখা যায়: ভিউ → প্রিন্ট লেআউট": "Line numbers show in Print Layout: View → Print Layout",
 };

@@ -740,6 +740,28 @@ export function Ribbon(p: Props) {
         )}
       </Popover>
       ))}
+      {group(t('লাইন নাম্বার'), (
+        <Popover label={<span className="dz-lbl">№ {t('লাইন নাম্বার')} ▾</span>} title={t('লাইন নাম্বার: প্রতিটা লাইনের বাঁ পাশে নম্বর (প্রিন্ট লেআউটে)')} testid="line-numbers" className="tb wide" active={Boolean(pg.lineNumbers)}>
+          {(close) => (
+            <div className="menu" data-testid="line-numbers-menu">
+              {([[null, 'নেই'], ['page', 'প্রতি পাতায় নতুন করে'], ['continuous', 'টানা (পুরো ডকুমেন্ট)']] as const).map(([m, label]) => (
+                <button key={String(m)} type="button" aria-pressed={(pg.lineNumbers ?? null) === m} data-testid={'ln-' + (m ?? 'none')}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setPg({ lineNumbers: m });
+                    close();
+                    if (m && p.view.layout !== 'print') p.say('লাইন নাম্বার প্রিন্ট লেআউটে দেখা যায়: ভিউ → প্রিন্ট লেআউট');
+                  }}>{t(label)}</button>
+              ))}
+              <button type="button" aria-pressed={para.attrs.noLineNum === true} data-testid="ln-suppress" disabled={!pg.lineNumbers}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => { chain().setParagraphFormat({ noLineNum: para.attrs.noLineNum !== true }).run(); close(); }}>
+                {t('এই প্যারাগ্রাফে বাদ')}<small>{t('নম্বর বসবে না, গোনাও হবে না')}</small>
+              </button>
+            </div>
+          )}
+        </Popover>
+      ), 'g-line-numbers')}
       {group(t('পেজ সেটআপ'), btn(t('পেজ সেটআপ…'), t('পেজ সেটআপ'), false, p.onPageSheet, 'page-setup'))}
     </>
   );

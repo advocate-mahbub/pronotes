@@ -16,3 +16,4 @@ export * from './selection-keys';
 export * from './table-touch';
 export * from './sort-lines';
 export * from './multilevel';
+export * from './line-numbers';

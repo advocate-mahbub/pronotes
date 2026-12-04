@@ -12,6 +12,7 @@ import { LegalParagraph } from './legal-format';
 import { CharFormatting, FormattingMarks, PageBreak, ParagraphFormatting } from './formatting';
 import { SortLines } from './sort-lines';
 import { Multilevel } from './multilevel';
+import { LineNumbers } from './line-numbers';
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
@@ -84,6 +85,7 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     SelectionMark,
     FormattingMarks,
     Pagination.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
+    LineNumbers.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     // before the typing engine: Shift+←/→ move the selection's moving end (decisions.md 142)
     SelectionKeys,
     BornonaExtension.configure(bornona),
