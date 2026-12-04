@@ -14,6 +14,9 @@ import { load, save } from './prefs';
 import { registerFlush } from './flush';
 import type { DocFormat } from '../docx-export/format';
 import { FOOTER_DIST, digits, normalizePage, pageNumberParts, pageSize, type PageSetup } from '../docx-export/page';
+import { designOf, themedFormat, pageBorderCss, PAGE_BORDER_FROM_TEXT_PT, PAGE_BORDER_WIDTH_PT } from '../docx-export/design';
+/** The page border's outer edge from the text: the gap plus its line (Design → Page Borders, decisions.md 155). */
+const pbOut = (b: keyof typeof PAGE_BORDER_WIDTH_PT) => `${PAGE_BORDER_FROM_TEXT_PT + PAGE_BORDER_WIDTH_PT[b]}pt`;
 import { pageCount, relayout, type PageLayout, } from '../editor';
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 import { Ruler } from './Ruler';
@@ -156,6 +159,9 @@ export function Workspace(p: Props) {
   // ----- page geometry (legal drafts) -----
   const legal = kind === 'legal';
   const pg = normalizePage(p.page);
+  // Design tab (decisions.md 155): the draft's font set, watermark, page colour and page border
+  const design = designOf(pg);
+  const dfmt = legal ? themedFormat(p.format, design.theme) : p.format;
   const { w: pwTw, h: phTw } = pageSize(pg);
   const geo = { pw: pwTw / 15, ph: phTw / 15, mt: pg.margins.top / 15, mr: pg.margins.right / 15, mb: pg.margins.bottom / 15, ml: pg.margins.left / 15 };
   const deskRef = useRef<HTMLDivElement>(null);
@@ -539,7 +545,7 @@ export function Workspace(p: Props) {
   }, [langNow]);
 
   // measure pages again when the page, zoom, layout or fonts change
-  const layoutKey = JSON.stringify([pg, zoom, p.view.layout, p.format, legal, reflow]);
+  const layoutKey = JSON.stringify([pg, zoom, p.view.layout, dfmt, legal, reflow]);
   useEffect(() => {
     if (editor) relayout(editor.view);
   }, [editor, layoutKey]);
@@ -581,8 +587,13 @@ export function Workspace(p: Props) {
         ` padding: ${inch(pg.margins.top)} ${inch(pg.margins.right)} ${inch(pg.margins.bottom)} ${inch(pg.margins.left)} !important; transform-origin: 0 0; transform: ${turn}; } }`;
       return;
     }
-    el.textContent = `@page { size: ${inch(pwTw)} ${inch(phTw)}; margin: ${inch(pg.margins.top)} ${inch(pg.margins.right)} ${inch(pg.margins.bottom)} ${inch(pg.margins.left)};` +
-      (pg.pageNumbers.show ? ` ${box} { content: ${content}; font: 11pt "Noto Sans Bengali", sans-serif; vertical-align: top; padding-top: ${inch(pg.margins.bottom - FOOTER_DIST)}; }` : '') + ' }';
+    // Design → Page Borders: the page box's own border, 4 pt outside the text; the margins give up that room
+    const pb = design.pageBorder;
+    const less = pb ? (PAGE_BORDER_FROM_TEXT_PT + PAGE_BORDER_WIDTH_PT[pb]) * 20 : 0;
+    const m = (tw: number) => inch(Math.max(0, tw - less));
+    el.textContent = `@page { size: ${inch(pwTw)} ${inch(phTw)}; margin: ${m(pg.margins.top)} ${m(pg.margins.right)} ${m(pg.margins.bottom)} ${m(pg.margins.left)};` +
+      (pb ? ` padding: ${PAGE_BORDER_FROM_TEXT_PT}pt; border: ${pageBorderCss(pb)};` : '') +
+      (pg.pageNumbers.show ? ` ${box} { content: ${content}; font: 11pt "Noto Sans Bengali", sans-serif; vertical-align: top; padding-top: ${inch(pg.margins.bottom - FOOTER_DIST - less)}; }` : '') + ' }';
   }, [legal, layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Make a file in one format and save it or share it. Large converters are loaded on first use. */
@@ -601,11 +612,11 @@ export function Workspace(p: Props) {
       let filename: string;
       if (fmt === 'docx' || fmt === 'docx-ansi') {
         const { docxBlob } = await import('../docx-export');
-        blob = await docxBlob(json, title, p.format, { kind, page, ansi: fmt === 'docx-ansi' ? ansi : null });
+        blob = await docxBlob(json, title, dfmt, { kind, page, ansi: fmt === 'docx-ansi' ? ansi : null });
         filename = name('.docx', fmt === 'docx-ansi' ? ' (বিজয়)' : '');
       } else if (fmt === 'doc' || fmt === 'doc-ansi') {
         const { toRtf } = await import('../export/rtf');
-        blob = new Blob([toRtf(json, title, p.format, { kind, page, ansi: fmt === 'doc-ansi' ? ansi : null })], { type: MIME.doc });
+        blob = new Blob([toRtf(json, title, dfmt, { kind, page, ansi: fmt === 'doc-ansi' ? ansi : null })], { type: MIME.doc });
         filename = name('.doc', fmt === 'doc-ansi' ? ' (বিজয়)' : '');
       } else if (fmt === 'txt') {
         const { toPlainText } = await import('../export/text');
@@ -617,7 +628,7 @@ export function Workspace(p: Props) {
         filename = name('.md');
       } else if (fmt === 'html') {
         const { toHtmlDocument } = await import('../export/html');
-        blob = new Blob([toHtmlDocument(editor.getHTML(), title, p.format, { kind, page })], { type: MIME.html });
+        blob = new Blob([toHtmlDocument(editor.getHTML(), title, dfmt, { kind, page })], { type: MIME.html });
         filename = name('.html');
       } else {
         const el = pageRef.current;
@@ -739,7 +750,7 @@ export function Workspace(p: Props) {
     try {
       const { docxFileName } = await import('../docx-export/name');
       const { docxBlob } = await import('../docx-export');
-      const blob = await docxBlob(editor.getJSON(), title, p.format, { kind, page: legal ? pg : null, ansi: null });
+      const blob = await docxBlob(editor.getJSON(), title, dfmt, { kind, page: legal ? pg : null, ansi: null });
       p.onOpenWordCraft(docxFileName(title, '.docx'), await blob.arrayBuffer());
     } catch {
       p.say('WordCraft-এর জন্য ফাইল বানানো গেল না');
@@ -754,7 +765,7 @@ export function Workspace(p: Props) {
   return (
     <>
       <Ribbon page={pg} onPage={p.onPage} onPageSheet={() => setPanel('page')} view={p.view} setView={p.setView} pages={pages} zoomPct={Math.round(zoom * 100)}
-        editor={editor} kind={kind} fonts={p.fonts} fontLists={p.fontLists} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} defaultFont={kind === 'note' ? NOTE_FONT : p.format.font} defaultSize={kind === 'note' ? NOTE_SIZE : p.format.size} bangla={p.bangla}
+        editor={editor} kind={kind} fonts={p.fonts} fontLists={p.fontLists} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} defaultFont={kind === 'note' ? NOTE_FONT : dfmt.font} defaultSize={kind === 'note' ? NOTE_SIZE : dfmt.size} bangla={p.bangla}
         start={p.toolbarExtra} end={p.toolbarRight} onFile={p.file ? () => setFileOpen(true) : undefined}
         dictate={liveFloat ? null : floatMic} onDictateSpot={setDictateSpot}
         mailings={<SendBar text={sendText} subject={title} say={(m, v) => p.say(m, v)} />}
@@ -772,7 +783,7 @@ export function Workspace(p: Props) {
       {editor && <CaretOverlay editor={editor as Editor} active={inputMode === 'none'} />}
       <main className={'desk' + (inputMode === 'none' ? ' caret-on' : '')} ref={deskRef} onClick={() => kbDown && setKbDown(false)}
         style={{ ['--z' as string]: zoom, ['--tz' as string]: textZoom, ['--pw' as string]: geo.pw + 'px', ['--ph' as string]: geo.ph + 'px', ['--mt' as string]: geo.mt + 'px', ['--mr' as string]: geo.mr + 'px', ['--mb' as string]: geo.mb + 'px', ['--ml' as string]: geo.ml + 'px',
-          ['--doc-font' as string]: `"${pg.lang === 'en' && legal ? p.format.fontEn : p.format.font}"`, ['--doc-size' as string]: p.format.size + 'pt', ['--doc-title' as string]: p.format.titleSize + 'pt', ['--doc-line' as string]: p.format.lineSpacing } as React.CSSProperties}>
+          ['--doc-font' as string]: `"${pg.lang === 'en' && legal ? dfmt.fontEn : dfmt.font}"`, ['--doc-size' as string]: dfmt.size + 'pt', ['--doc-title' as string]: dfmt.titleSize + 'pt', ['--doc-line' as string]: dfmt.lineSpacing } as React.CSSProperties}>
         {(() => {
           const input = (
             <input ref={titleRef} className="title" data-testid="title" aria-label={t('ড্রাফটের নাম')} title={t('ড্রাফটের নাম (চাপলে বদলানো যায়)')} value={title}
@@ -785,9 +796,21 @@ export function Workspace(p: Props) {
           <div className="ruler-wrap"><Ruler editor={editor} pageW={geo.pw} ml={geo.ml} mr={geo.mr} zoom={zoom} unit={p.view.rulerUnit} legal={legal} /></div>
         )}
         <div className={'page ' + kind + (reflow ? ' phone' : '') + (legal && !reflow && p.view.layout === 'print' ? ' print-layout' : '') + (legal && p.view.grid.on && p.view.grid.tables ? ' grid-tables' : '')}
-          data-kind={kind} data-lang={legal ? pg.lang : undefined} data-testid="page" ref={pageRef}>
-          {legal && !reflow && p.view.grid.on && <GridOverlay g={p.view.grid} geo={geo} lineH={(p.format.size * 4) / 3 * p.format.lineSpacing * 1.3} />}
+          data-kind={kind} data-lang={legal ? pg.lang : undefined} data-testid="page" ref={pageRef}
+          style={legal && design.pageColor ? { background: '#' + design.pageColor } : undefined}>
+          {legal && !reflow && p.view.layout === 'print' && (design.watermark || design.pageBorder) && (
+            <div className="design-layer" aria-hidden="true" data-testid="design-layer">
+              {Array.from({ length: pages }, (_, k) => (
+                <div key={k} className="dz-page" style={{ top: k * (geo.ph + 24), height: geo.ph }}>
+                  {design.pageBorder && <div className="dz-border" style={{ border: pageBorderCss(design.pageBorder), top: `calc(${geo.mt}px - ${pbOut(design.pageBorder)})`, right: `calc(${geo.mr}px - ${pbOut(design.pageBorder)})`, bottom: `calc(${geo.mb}px - ${pbOut(design.pageBorder)})`, left: `calc(${geo.ml}px - ${pbOut(design.pageBorder)})` }} />}
+                  {design.watermark && <div className="dz-wm" style={{ fontFamily: `"${pg.lang === 'en' ? dfmt.fontEn : dfmt.font}", "Noto Sans Bengali", sans-serif` }}>{design.watermark}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+          {legal && !reflow && p.view.grid.on && <GridOverlay g={p.view.grid} geo={geo} lineH={(dfmt.size * 4) / 3 * dfmt.lineSpacing * 1.3} />}
           <EditorContent editor={editor} />
+          {legal && design.watermark && <div className="print-wm" aria-hidden="true" style={{ fontFamily: `"${pg.lang === 'en' ? dfmt.fontEn : dfmt.font}", "Noto Sans Bengali", sans-serif` }}>{design.watermark}</div>}
         </div>
         <ZoomBar wake={zoomWake} pct={paper ? Math.round(zoom * 100) : Math.round(textZoom * 100)} live={pinchPct} paper={paper} min={paper ? 25 : 60} max={paper ? 300 : 250}
           setPct={(z) => {

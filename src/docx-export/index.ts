@@ -5,9 +5,11 @@
  * indents, line spacing, keep options …) are written in Word's own units. Plain notes get simple styles.
  */
 import {
-  AlignmentType, BorderStyle, Document, Footer, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
+  AlignmentType, BorderStyle, Document, Footer, Header, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
   Tab, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType, HeightRule, ShadingType, VerticalAlignTable, type IParagraphOptions, type IRunOptions, type ParagraphChild,
 } from 'docx';
+import JSZip from 'jszip';
+import { designOf, watermarkVml, WATERMARK_MARK, PAGE_BORDER_FROM_TEXT_PT } from './design';
 import { tableModel, boldContent, type Side } from '../export/table-model';
 import type { JSONContent } from '@tiptap/core';
 import { bijoyRuns, toBijoy, isBijoyFont, nodeFont } from '../bijoy';
@@ -18,6 +20,7 @@ import { listLabel } from '../editor/list-styles';
 
 export { DEFAULT_FORMAT, type DocFormat };
 export * from './page';
+export * from './design';
 
 /** Page geometry of the default (court) page in twips. */
 export const PAGE = {
@@ -323,9 +326,21 @@ export function buildDocx(doc: JSONContent, title: string, f: DocFormat = DEFAUL
 
   const turned = !!page.textDir && page.textDir !== 'lr';
   const phys = physicalPage(page);
+  // Design tab (decisions.md 155)
+  const design = designOf(page);
+  const bdr = design.pageBorder;
+  const pbSide = bdr ? {
+    style: ({ single: BorderStyle.SINGLE, double: BorderStyle.DOUBLE, thick: BorderStyle.THICK, dashed: BorderStyle.DASHED } as const)[bdr as 'single'],
+    size: bdr === 'thick' ? 18 : 6, color: 'auto', space: PAGE_BORDER_FROM_TEXT_PT,
+  } : null;
+  const borders = pbSide ? {
+    pageBorders: { display: PageBorderDisplay.ALL_PAGES, offsetFrom: PageBorderOffsetFrom.TEXT },
+    pageBorderTop: pbSide, pageBorderRight: pbSide, pageBorderBottom: pbSide, pageBorderLeft: pbSide,
+  } : undefined;
   return new Document({
     title,
     creator: 'ProNotes',
+    ...(design.pageColor ? { background: { color: design.pageColor } } : {}),
     numbering: {
       config: [
         { reference: 'pn-bullet', levels: [0, 1, 2].map(bullet) },
@@ -363,13 +378,17 @@ export function buildDocx(doc: JSONContent, title: string, f: DocFormat = DEFAUL
                 size: { width: phys.w, height: phys.h, orientation: PageOrientation.PORTRAIT },
                 margin: { ...phys.margins, header: HEADER_DIST, footer: FOOTER_DIST },
                 textDirection: (page.textDir === 'tb' ? 'tbRl' : 'btLr') as never,
+                borders,
               }
             : {
                 // docx swaps width and height itself for landscape, so it gets the portrait size
                 size: { width: page.width, height: page.height, orientation: page.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
                 margin: { ...page.margins, header: HEADER_DIST, footer: FOOTER_DIST },
+                borders,
               },
         },
+        // the watermark rides in the header, as in Word; the marker becomes Word's VML shape after packing
+        headers: design.watermark ? { default: new Header({ children: [new Paragraph({ children: [new TextRun(WATERMARK_MARK)] })] }) } : undefined,
         footers: page.pageNumbers.show ? { default: new Footer({ children: [new Paragraph({ alignment: align, children: footerChildren })] }) } : undefined,
         children: body,
       },
@@ -377,7 +396,31 @@ export function buildDocx(doc: JSONContent, title: string, f: DocFormat = DEFAUL
   });
 }
 
-export const docxBlob = (doc: JSONContent, title: string, f?: DocFormat, opts?: ExportOptions) => Packer.toBlob(buildDocx(doc, title, f, opts));
-export const docxBuffer = (doc: JSONContent, title: string, f?: DocFormat, opts?: ExportOptions) => Packer.toBuffer(buildDocx(doc, title, f, opts));
+/** Puts Word's watermark shape where the header's marker run is (decisions.md 155). */
+async function withWatermark(buf: ArrayBuffer | Uint8Array, opts: ExportOptions | undefined, f: DocFormat): Promise<Uint8Array | ArrayBuffer> {
+  const page = opts?.page ? designOf(opts.page) : null;
+  if (!page?.watermark) return buf;
+  const zip = await JSZip.loadAsync(buf);
+  const font = opts?.ansi ? opts.ansi.bijoyFont : f.font;
+  const text = opts?.ansi ? toBijoy(page.watermark) : page.watermark;
+  for (const name of Object.keys(zip.files).filter((n) => /^word\/header\d*\.xml$/.test(n))) {
+    let xml = await zip.file(name)!.async('string');
+    if (!xml.includes(WATERMARK_MARK)) continue;
+    xml = xml.replace(new RegExp('<w:r>(?:(?!<w:r>)[\\s\\S])*?' + WATERMARK_MARK + '</w:t></w:r>'), () => watermarkVml(text, font));
+    zip.file(name, xml);
+  }
+  return zip.generateAsync({ type: 'uint8array' });
+}
+export const docxBlob = async (doc: JSONContent, title: string, f?: DocFormat, opts?: ExportOptions): Promise<Blob> => {
+  const file = buildDocx(doc, title, f, opts);
+  if (!(opts?.page && designOf(opts.page).watermark)) return Packer.toBlob(file);
+  // in the browser: an ArrayBuffer (Packer.toBuffer needs Node's Buffer)
+  const out = await withWatermark(await Packer.toArrayBuffer(file), opts, f ?? DEFAULT_FORMAT);
+  return new Blob([out as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+};
+export const docxBuffer = async (doc: JSONContent, title: string, f?: DocFormat, opts?: ExportOptions) => {
+  const buf = await Packer.toBuffer(buildDocx(doc, title, f, opts));
+  return withWatermark(buf, opts, f ?? DEFAULT_FORMAT);
+};
 
 export { docxFileName } from './name';

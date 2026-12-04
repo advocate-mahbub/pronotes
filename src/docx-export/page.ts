@@ -19,6 +19,11 @@ export interface PageSetup {
   pageNumbers: { show: boolean; align: 'left' | 'center' | 'right'; style: 'full' | 'number' };
   /** Text direction on the paper (missing = normal). Margins stay as the text is read. */
   textDir?: TextDir;
+  /** Design tab (decisions.md 155): font set, watermark, page colour, page border. Missing = none. */
+  theme?: string | null;
+  watermark?: { text: string } | null;
+  pageColor?: string | null;
+  pageBorder?: 'single' | 'double' | 'thick' | 'dashed' | null;
 }
 
 const MM = 1440 / 25.4;

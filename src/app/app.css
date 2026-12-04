@@ -1569,3 +1569,25 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .bd-ico.bd-topbottom { border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; }
 .pop .bs-shade-title { font-size: 12px; color: var(--muted); margin: 8px 2px 4px; }
 .pop .swatches .sw.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Design tab (decisions.md 155): watermark and page border on each page; page colour on the sheet */
+.design-layer { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.dz-page { position: absolute; left: 0; right: 0; overflow: hidden; }
+.dz-border { position: absolute; } /* 4 pt outside the text (Word: Measure from Text) */
+.pop .pb-ico.dz-single { border: 1px solid currentColor; }
+.pop .pb-ico.dz-double { border: 3px double currentColor; }
+.pop .pb-ico.dz-thick { border: 3px solid currentColor; }
+.pop .pb-ico.dz-dashed { border: 1px dashed currentColor; }
+.dz-wm, .print-wm { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-45deg); white-space: nowrap;
+  font-size: 96px; font-weight: 700; color: rgba(128, 128, 128, .28); letter-spacing: 2px; user-select: none; }
+.print-wm { display: none; }
+@media print {
+  .design-layer { display: none !important; }
+  /* fixed boxes repeat on every printed page */
+  .print-wm { display: block; position: fixed; z-index: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.ribbon .dz-lbl { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; }
+.ribbon .dz-chip { width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 3px; background: #fff; }
+.pop .pb-ico { display: inline-block; width: 22px; height: 16px; margin-inline-end: 10px; vertical-align: middle; box-sizing: border-box; }
+.pop .wm-custom { display: flex; gap: 6px; padding: 6px 4px; }
+.pop .wm-custom .sel { min-width: 0; flex: 1; min-height: 40px; }

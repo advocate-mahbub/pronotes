@@ -129,3 +129,4 @@ Track Changes, Compare, Comments, Citation/Bibliography/Index, Shape, Equation, 
 
 - ধাপ ২ক হয়েছে: হোমের ক্লিপবোর্ড, সর্ট, স্টাইল গ্যালারি, ডিকটেট, আর রিবনের নাম (decisions.md 153)।
 - ধাপ ২খ হয়েছে: মাল্টিলেভেল লিস্ট, বর্ডার ও শেডিং (decisions.md 154)।
+- ধাপ ৩ক হয়েছে: ডিজাইন ট্যাব — থিম (ফন্ট-সেট), ওয়াটারমার্ক, পেজ কালার, পেজ বর্ডার (decisions.md 155)।
