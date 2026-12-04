@@ -15,6 +15,10 @@ export interface TextOptions {
 }
 
 /** Text of a node; text typed in Bijoy (ANSI typing) comes back as Unicode. */
+export const tocLines = (n: JSONContent): { level: number; text: string; page: string }[] => {
+  try { const v = JSON.parse(String(n.attrs?.entries ?? '[]')); return Array.isArray(v) ? v : []; } catch { return []; }
+};
+
 /** footnotes met while writing (decisions.md 162): the number in the text, the notes at the end */
 let NOTES: string[] | null = null;
 let NOTE_MD = false;
@@ -95,6 +99,13 @@ function walk(nodes: JSONContent[], o: TextOptions, md: boolean, out: string[], 
       case 'pageBreak':
         out.push(md ? '\n---\n' : '\f');
         break;
+      case 'toc': {
+        // References → সূচিপত্র (decisions.md 163): the contents as it was last shown
+        const entries = tocLines(n);
+        out.push((md ? '**' : '') + (n.attrs?.lang === 'en' ? 'Contents' : 'সূচিপত্র') + (md ? '**' : ''));
+        for (const e of entries) out.push((md ? '  '.repeat(e.level - 1) + '- ' : '  '.repeat(e.level - 1)) + e.text + (e.page ? (md ? ' — ' : '\t') + e.page : ''));
+        break;
+      }
     }
   }
 }

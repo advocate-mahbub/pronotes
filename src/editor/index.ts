@@ -21,3 +21,4 @@ export * from './picture';
 export * from './comments';
 export * from './bookmarks';
 export * from './footnotes';
+export * from './toc';

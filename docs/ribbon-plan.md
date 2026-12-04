@@ -134,3 +134,4 @@ Track Changes, Compare, Comments, Citation/Bibliography/Index, Shape, Equation, 
 - ধাপ ৪ক হয়েছে: ইনসার্ট → ছবি আর লিংক, পিকচার ফরম্যাট ট্যাব (decisions.md 157)।
 - ধাপ ৪খ হয়েছে: কমেন্ট, বুকমার্ক আর ক্রস-রেফারেন্স (decisions.md 159)।
 - ধাপ ৫ক হয়েছে: রেফারেন্স ট্যাব আর ফুটনোট (decisions.md 162)। পরে ৫খ সূচিপত্র, ৫গ অথরিটির তালিকা।
+- ধাপ ৫খ হয়েছে: সূচিপত্র আর অ্যাড টেক্সট (decisions.md 163)।

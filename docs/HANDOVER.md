@@ -10,7 +10,7 @@ code fits together) and [`decisions.md`](decisions.md) (every product decision, 
 > মালিক merge করেন। অন্য কেউ (বা অন্য AI) কাজ ধরতে চাইলে এই ফাইল, `AGENTS.md`, `docs/ARCHITECTURE.md` আর
 > `docs/decisions.md`-এর শেষের সারিগুলো পড়ে শুরু করবেন। নিচে "Next work" অংশে পরের কাজের তালিকা আছে।
 
-Last updated: 2026-12-04 (decisions up to **162**).
+Last updated: 2026-12-04 (decisions up to **163**).
 
 ---
 
@@ -70,7 +70,7 @@ Grouped by area; the number is the decision row in `docs/decisions.md` where the
 | Area | Built | Decisions |
 |---|---|---|
 | Keyboard engine | Bornona, Avro/OpenBangla/Keyman import, Bijoy ANSI typing, iPhone/iPad-style on-screen keyboards (phone, split, floating), anna-ganda keypad, gestures | 29, 36, 51, 60–62, 70, 72–74, 76, 79, 83, 84, 88, 89, 97–102, 106, 112 |
-| Editor | Tiptap 3; legal paragraph styles (১। numbered, party, title …), tables (16-point spec), find/replace, Word shortcuts, multilevel lists, borders/shading, pictures, links, comments, bookmarks, cross-references, footnotes | 18, 20, 22, 23, 27, 48, 64, 153, 154, 157, 159, 162 |
+| Editor | Tiptap 3; legal paragraph styles (১। numbered, party, title …), tables (16-point spec), find/replace, Word shortcuts, multilevel lists, borders/shading, pictures, links, comments, bookmarks, cross-references, footnotes, table of contents | 18, 20, 22, 23, 27, 48, 64, 153, 154, 157, 159, 162, 163 |
 | Ribbon (Word order) | File, Home, Insert, Design, Layout, References, Mailings, Review, View; contextual Table/Picture tabs | 151–159, 162, `ribbon-plan.md` |
 | Page | Page setup (Legal/Folio/A4/custom), Print Layout with live page breaks, ruler, gridlines, zoom/pinch, line numbers, watermark, page colour/border | 24–26, 28, 66, 155, 156, 160 |
 | Export | `.docx` (court format, Word comments/bookmarks), `.doc` (RTF), Bijoy `.docx`, `.txt`, `.md`, `.html`, `.png`, PDF via print | 17, 30–35, 49 |
@@ -83,7 +83,7 @@ Grouped by area; the number is the decision row in `docs/decisions.md` where the
 
 Ribbon plan (see [`ribbon-plan.md`](ribbon-plan.md)):
 
-1. **References tab:** footnotes done (162); next 5খ table of contents, then 5গ table of authorities (auto-detect BD law reports and statutes + manual marking).
+1. **References tab:** footnotes (162) and table of contents (163) done; next 5গ table of authorities (auto-detect BD law reports and statutes + manual marking).
 2. **Draw tab.**
 3. **Review tab:** track changes, compare, read aloud, spell check, translate, restrict editing.
 4. Rest of **View**; **Mailings** mail merge and envelope; **Help**.

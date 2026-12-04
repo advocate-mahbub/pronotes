@@ -5,6 +5,7 @@
  * English runs in an English font.
  */
 import type { JSONContent } from '@tiptap/core';
+import { tocLines } from './text';
 import { bijoyRuns, toBijoy, isBijoyFont } from '../bijoy';
 import { DEFAULT_FORMAT, NOTE_FONT, NOTE_SIZE, type DocFormat } from '../docx-export/format';
 import { DEFAULT_PAGE, FOOTER_DIST, HEADER_DIST, NOTE_PAGE, normalizePage, pageNumberParts, pageSize, paraNumber, physicalPage, type PageSetup } from '../docx-export/page';
@@ -240,6 +241,13 @@ function blocks(nodes: JSONContent[], c: Ctx, depth = 0): string {
       case 'pageBreak':
         out += '\\pard\\plain\\page\\par\n';
         break;
+      case 'toc': {
+        // References → সূচিপত্র (decisions.md 163): the contents as it was last shown, the page numbers at the right
+        const right = Math.round(c.textWidth);
+        out += '\\pard\\plain\\qc\\b ' + plainRun(n.attrs?.lang === 'en' ? 'Contents' : 'সূচিপত্র', c) + '\\b0\\par\n';
+        for (const e of tocLines(n)) out += `\\pard\\plain\\li${(e.level - 1) * 360}\\tqr\\tldot\\tx${right} ` + plainRun(e.text, c) + (e.page ? '\\tab ' + plainRun(e.page, c) : '') + '\\par\n';
+        break;
+      }
       case 'bulletList':
       case 'orderedList':
       case 'taskList':

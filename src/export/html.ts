@@ -39,6 +39,7 @@ p[data-pstyle="heading"] { text-align: center; font-weight: 700; }
 p[data-pstyle="title"] { text-align: center; font-weight: 700; font-size: ${f.titleSize}pt; }
 p[data-pstyle="party"] { margin-left: 2.278in; } p[data-pstyle="party2"] { margin-left: 2.556in; } p[data-pstyle="right"] { text-align: right; }` : ''}
 body { counter-reset: pn fn; }
+.toc { margin: 0 0 12pt; } .toc-title { text-align: center; font-weight: 700; margin-bottom: 6pt; } .toc-line { display: flex; align-items: baseline; gap: 4px; } .toc-line[data-level="2"] { padding-left: 0.25in; } .toc-line[data-level="3"] { padding-left: 0.5in; } .toc-dots { flex: 1; border-bottom: 1px dotted #000; } .toc-empty { display: none; }
 sup.fn::after { counter-increment: fn; content: ${page.lang === 'bn' ? 'counter(fn, bengali)' : 'counter(fn)'}; }
 .footnotes { margin-top: 24pt; font-size: 10pt; line-height: 1.3; } .footnotes hr { width: 2in; margin: 0 0 4pt; border: 0; border-top: 1px solid #000; } .footnotes p { margin: 0; text-indent: 0; text-align: left; }
 h1, h2, h3 { line-height: 1.35; margin: 12pt 0 6pt; } h1 { font-size: 1.6em; } h2 { font-size: 1.3em; } h3 { font-size: 1.12em; }
