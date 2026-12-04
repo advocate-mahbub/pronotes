@@ -20,6 +20,7 @@ import { TableInsertMenu, TableDesignTools, TableLayoutTools } from './TableRibb
 import { FontPicker, type FontLists } from './FontPicker';
 import { isBijoyFont } from '../bijoy';
 import { load, save } from './prefs';
+import { THEMES, WATERMARKS, PAGE_COLORS, PAGE_BORDERS, designOf, cleanWatermark, type PageBorderStyle } from '../docx-export/design';
 import { MARGIN_PRESETS, PAPERS, envelopePage, isEnvelope, paperChoices, normalizePage, type PageSetup, type PaperId, type TextDir } from '../docx-export/page';
 
 const TEXT_DIRS: { id: TextDir; label: string; note: string }[] = [
@@ -29,7 +30,7 @@ const TEXT_DIRS: { id: TextDir; label: string; note: string }[] = [
 ];
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 
-export type RibbonTab = 'home' | 'insert' | 'layout' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table';
+export type RibbonTab = 'home' | 'insert' | 'design' | 'layout' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table';
 
 interface Props {
   editor: Editor;
@@ -631,6 +632,72 @@ export function Ribbon(p: Props) {
   const table = <TableLayoutTools ed={ed} say={p.say} />;
 
   // ----- Layout tab: paper, orientation, text direction, margins, page setup -----
+  // ----- Design tab (decisions.md 155): theme (font set), watermark, page colour, page border -----
+  const des = designOf(pg);
+  const BORDER_NAME: Record<PageBorderStyle, string> = { single: 'একক লাইন', double: 'ডাবল লাইন', thick: 'মোটা লাইন', dashed: 'ড্যাশ লাইন' };
+  const designTab = (
+    <>
+      {group(t('থিম'), (
+        <Popover label={<span className="dz-lbl">Aa {t('থিম')} ▾</span>} title={t('থিম: এই ডকুমেন্টের ফন্ট, সাইজ আর লাইন স্পেসিং একসাথে')} testid="theme-menu" className="tb wide" active={Boolean(des.theme)}>
+          {(close) => (
+            <div className="menu" data-testid="theme-list">
+              <button type="button" aria-pressed={!des.theme} data-testid="theme-none" onClick={() => { setPg({ theme: null }); close(); }}>{t('সেটিংস অনুযায়ী')}<small>{t('সেটিংস → ডকুমেন্টের ফরম্যাট')}</small></button>
+              {THEMES.map((th) => (
+                <button key={th.id} type="button" aria-pressed={des.theme === th.id} data-testid={'theme-' + th.id} onClick={() => { setPg({ theme: th.id }); close(); }}
+                  style={{ fontFamily: `"${th.f.font}", "Noto Sans Bengali", sans-serif` }}>{t(th.label)}</button>
+              ))}
+            </div>
+          )}
+        </Popover>
+      ), 'g-theme')}
+      {group(t('পেজ ব্যাকগ্রাউন্ড'), (
+        <>
+          <Popover label={<span className="dz-lbl">{t('ওয়াটারমার্ক')} ▾</span>} title={t('ওয়াটারমার্ক: প্রতিটা পাতার মাঝে আড়াআড়ি হালকা লেখা')} testid="watermark-menu" className="tb wide" active={Boolean(des.watermark)}>
+            {(close) => (
+              <div className="menu" data-testid="watermark-list">
+                {WATERMARKS.map((w) => (
+                  <button key={w} type="button" aria-pressed={des.watermark === w} data-testid={'wm-' + w} onClick={() => { setPg({ watermark: { text: w } }); close(); }}>{w}</button>
+                ))}
+                <form className="wm-custom" onSubmit={(e) => {
+                  e.preventDefault();
+                  const v = cleanWatermark(String(new FormData(e.currentTarget).get('wm') ?? ''));
+                  if (v) { setPg({ watermark: { text: v } }); close(); }
+                }}>
+                  <input name="wm" className="sel" data-testid="wm-text" maxLength={30} placeholder={t('নিজের লেখা')} aria-label={t('নিজের লেখা')} defaultValue={des.watermark && !WATERMARKS.includes(des.watermark) ? des.watermark : ''} />
+                  <button type="submit" className="btn small" data-testid="wm-ok">{t('বসান')}</button>
+                </form>
+                <button type="button" aria-pressed={!des.watermark} data-testid="wm-none" onClick={() => { setPg({ watermark: null }); close(); }}>{t('ওয়াটারমার্ক নেই')}</button>
+              </div>
+            )}
+          </Popover>
+          <Popover label={<span className="dz-lbl"><span className="dz-chip" style={{ background: des.pageColor ? '#' + des.pageColor : undefined }} />{t('পেজ কালার')} ▾</span>} title={t('পেজ কালার: পর্দায় পাতার রং; Word-এর মতো প্রিন্টে আসে না')} testid="pagecolor-menu" className="tb wide" active={Boolean(des.pageColor)}>
+            {(close) => (
+              <div className="menu" data-testid="pagecolor-list">
+                <div className="swatches">
+                  {PAGE_COLORS.map((c) => (
+                    <button key={c} type="button" className={'sw' + (des.pageColor === c ? ' on' : '')} style={{ background: '#' + c }} aria-label={'#' + c} data-testid={'pc-' + c} onClick={() => { setPg({ pageColor: c }); close(); }} />
+                  ))}
+                </div>
+                <button type="button" aria-pressed={!des.pageColor} data-testid="pc-none" onClick={() => { setPg({ pageColor: null }); close(); }}>{t('রং নেই')}</button>
+              </div>
+            )}
+          </Popover>
+          <Popover label={<span className="dz-lbl">▭ {t('পেজ বর্ডার')} ▾</span>} title={t('পেজ বর্ডার: লেখার চারপাশে, ৪ pt বাইরে, প্রতিটা পাতায়')} testid="pageborder-menu" className="tb wide" active={Boolean(des.pageBorder)}>
+            {(close) => (
+              <div className="menu" data-testid="pageborder-list">
+                <button type="button" aria-pressed={!des.pageBorder} data-testid="pb-none" onClick={() => { setPg({ pageBorder: null }); close(); }}>{t('বর্ডার নেই')}</button>
+                {PAGE_BORDERS.map((b) => (
+                  <button key={b} type="button" aria-pressed={des.pageBorder === b} data-testid={'pb-' + b} onClick={() => { setPg({ pageBorder: b }); close(); }}>
+                    <span className={'pb-ico dz-' + b} aria-hidden="true" />{t(BORDER_NAME[b])}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Popover>
+        </>
+      ), 'g-page-bg')}
+    </>
+  );
   const pageTab = (
     <>
       {group(t('পেপার'), (
@@ -755,7 +822,7 @@ export function Ribbon(p: Props) {
 
   // Word's order; File opens the backstage (152); Draw, Design, References and Help come with their own tools (decisions.md 151)
   const tabs: [RibbonTab, string][] = legal
-    ? [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['layout', 'লেআউট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং'], ['view', 'ভিউ']]
+    ? [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['design', 'ডিজাইন'], ['layout', 'লেআউট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং'], ['view', 'ভিউ']]
     : [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং']];
   if (!p.mailings) tabs.splice(tabs.findIndex(([id]) => id === 'mailings'), 1);
   if (inTable) tabs.push(['tdesign', 'টেবিল ডিজাইন'], ['table', 'টেবিল লেআউট']);
@@ -792,7 +859,7 @@ export function Ribbon(p: Props) {
       </div>
       {!collapsed && (
         <div className="ribbon-body" role="tabpanel" data-testid={'panel-' + tab}>
-          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : table}</div>
+          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'design' ? designTab : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : table}</div>
         </div>
       )}
     </nav>
