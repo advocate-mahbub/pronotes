@@ -13,6 +13,7 @@ import { CharFormatting, FormattingMarks, PageBreak, ParagraphFormatting } from 
 import { SortLines } from './sort-lines';
 import { Multilevel } from './multilevel';
 import { LineNumbers } from './line-numbers';
+import { Picture } from './picture';
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
@@ -36,7 +37,9 @@ const noKeys = { addKeyboardShortcuts: () => ({}) };
 export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<BornonaOptions, 'getConfig'>, opts: { getLayout?: () => PageLayout; getDefaultSize?: () => number } = {}) {
   return [
     StarterKit.configure({
-      link: false, codeBlock: false, code: false, blockquote: false, horizontalRule: false,
+      // Insert → Link (decisions.md 157): typed and pasted web addresses become links; a tap edits, ⌘/Ctrl+click opens
+      link: { openOnClick: false, autolink: true, linkOnPaste: true, defaultProtocol: 'https', HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer nofollow' } },
+      codeBlock: false, code: false, blockquote: false, horizontalRule: false,
       heading: false, bulletList: false, orderedList: false, listItem: false, listKeymap: false,
     }),
     Heading.extend(noInput).configure({ levels: [1, 2, 3] }),
@@ -81,6 +84,7 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     InterimText,
     FindReplace,
     SortLines,
+    Picture,
     Multilevel,
     SelectionMark,
     FormattingMarks,

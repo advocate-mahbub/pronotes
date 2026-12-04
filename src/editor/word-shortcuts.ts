@@ -55,6 +55,7 @@ export const WORD_SHORTCUTS: ShortcutInfo[] = [
   { group: 'para', keys: 'Alt+Shift+↑ / ↓', what: 'প্যারা ওপরে / নিচে সরান' },
   { group: 'edit', keys: `${C}+Z / ${C}+Y`, what: 'Undo / Redo' },
   { group: 'edit', keys: `${C}+Enter`, what: 'পাতা ভাগ (Page break)' },
+  { group: 'edit', keys: `${C}+K`, what: 'লিংক দিন বা বদলান; লিংকে Ctrl+ক্লিক করলে খোলে' },
   { group: 'edit', keys: 'Shift+Enter', what: 'একই প্যারায় নতুন লাইন' },
   { group: 'edit', keys: `${C}+Shift+Space`, what: 'না-ভাঙা ফাঁক (nonbreaking space)' },
   { group: 'edit', keys: `${C}+Shift+-`, what: 'না-ভাঙা হাইফেন' },
@@ -236,6 +237,8 @@ export const WordShortcuts = Extension.create<WordShortcutsOptions, { copied: Co
         return true;
       }],
       ['KeyV', MS, () => (ext.storage.copied ? pasteFormat(ed(), ext.storage.copied) : true)],
+      // Insert → Link (decisions.md 157): the ribbon opens its link form
+      ['KeyK', M, () => { (ed().view.dom as HTMLElement).dispatchEvent(new CustomEvent('pn-link')); return true; }],
       // paragraphs
       ['KeyL', M, () => ed().chain().focus().setTextAlign('left').run()],
       ['KeyE', M, () => ed().chain().focus().setTextAlign('center').run()],
@@ -276,6 +279,15 @@ export const WordShortcuts = Extension.create<WordShortcutsOptions, { copied: Co
       new Plugin({
         key: new PluginKey('wordShortcuts'),
         props: {
+          // ⌘/Ctrl+click opens a link, as in Word; a plain tap only puts the caret in it
+          handleClick(view, pos, event) {
+            if (!(event.metaKey || event.ctrlKey)) return false;
+            const link = view.state.doc.resolve(pos).marks().find((m) => m.type.name === 'link');
+            const href = link?.attrs.href as string | undefined;
+            if (!href || !/^(https?:|mailto:|tel:)/i.test(href)) return false;
+            window.open(href, '_blank', 'noopener');
+            return true;
+          },
           handleKeyDown(_view, event) {
             if (event.isComposing || ext.options.bornonaWants(event)) return false;
             // a letter the person's own keyboard types with AltGr (ć, ł, €…) is never taken for a Ctrl+Alt shortcut
