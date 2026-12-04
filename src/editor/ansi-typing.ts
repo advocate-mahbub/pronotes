@@ -8,7 +8,8 @@
  * Word suggestions, learning and voice do not work on Bijoy text.
  */
 import type { EditorView } from '@tiptap/pm/view';
-import type { EditorState, Transaction } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Mark, Node as PMNode } from '@tiptap/pm/model';
 import { planType, applyEdit, fixNukta } from '../bornona-engine';
@@ -171,6 +172,8 @@ export function docToUnicode(view: EditorView, cfg: Pick<AnsiConfig, 'bijoyFont'
 /** Bijoy → Unicode; the font becomes `unicodeFont`, or the document's own when none is given. Adds the steps to `tr`. */
 export function toUnicodeIn(tr: Transaction, state: EditorState, cfg: Pick<AnsiConfig, 'bijoyFont' | 'englishFont'>, range?: { from: number; to: number }, unicodeFont?: string): number {
   const ts = state.schema.marks.textStyle;
+  // asked for by the owner (Converter, font box): the ANSI guard leaves it Unicode
+  tr.setMeta(ANSI_GUARD_SKIP, true);
   const items = pieces(state, range, (node) => {
     const f = fontOf(node.marks);
     return isBijoyFont(f, cfg.bijoyFont) || (!range && clean(f) === cfg.englishFont);
@@ -189,4 +192,100 @@ export function toUnicodeIn(tr: Transaction, state: EditorState, cfg: Pick<AnsiC
     n++;
   }
   return n;
+}
+
+// ---------- keep an ANSI draft in Bijoy (decisions.md 176) ----------
+
+/** tr.setMeta(ANSI_GUARD_SKIP, true): this change may bring Unicode Bangla in (the Converter's "to Unicode"). */
+export const ANSI_GUARD_SKIP = 'ansiGuardSkip';
+const sweepKey = new PluginKey<null>('ansiGuard');
+const BN = /[ঀ-৿]/;
+
+/** Unicode Bangla that came into the draft some other way than ANSI typing — the device's own Bangla keyboard,
+ * paste, the on-screen keyboard's signs, a suggestion, voice, a template — becomes Bijoy in the Bijoy font,
+ * together with the rest of its word, so the draft stays all SutonnyMJ while ANSI typing is on. */
+export function ansiGuard(getCfg: () => AnsiConfig | null | undefined): Plugin {
+  return new Plugin({
+    key: sweepKey,
+    appendTransaction(trs, _old, state) {
+      const cfg = getCfg();
+      if (!cfg?.on) return null;
+      let ranges: [number, number][] = [];
+      for (const tr of trs) {
+        ranges = ranges.map(([a, b]) => [tr.mapping.map(a, -1), tr.mapping.map(b, 1)]);
+        const sweep = tr.getMeta(sweepKey) as { from: number; to: number } | undefined;
+        if (sweep) ranges.push([sweep.from, sweep.to]);
+        if (!tr.docChanged || tr.getMeta('history$') || tr.getMeta(ANSI_GUARD_SKIP) || tr.getMeta('composition') !== undefined || tr.getMeta('pronotes-load')) continue;
+        tr.steps.forEach((step, i) => {
+          if (!(step instanceof ReplaceStep) && !(step instanceof ReplaceAroundStep)) return;
+          const s = step as ReplaceStep & { from: number; to: number; slice: { size: number } };
+          if (!s.slice.size) return;
+          if (s.from === 0 && s.to === tr.docs[i].content.size) return; // a whole document loaded
+          const rest = tr.mapping.slice(i + 1);
+          ranges.push([rest.map(s.from, -1), rest.map(s.from + s.slice.size, 1)]);
+        });
+      }
+      if (!ranges.length) return null;
+      const ts = state.schema.marks.textStyle;
+      const out = state.tr;
+      const seen = new Set<number>();
+      for (const [a, b] of ranges) {
+        const from = Math.max(0, Math.min(a, state.doc.content.size)), to = Math.max(from, Math.min(b, state.doc.content.size));
+        state.doc.nodesBetween(from, to, (node, pos) => {
+          if (!node.isTextblock) return true;
+          if (seen.has(pos)) return false;
+          seen.add(pos);
+          // the block's characters with their place, marks and whether they are Bijoy already
+          const chars: { ch: string; at: number; marks: readonly Mark[]; bj: boolean }[] = [];
+          node.forEach((child, off) => {
+            if (!child.isText) { chars.push({ ch: '￼', at: pos + 1 + off, marks: child.marks, bj: false }); return; }
+            const bj = isBijoyFont(fontOf(child.marks), cfg.bijoyFont);
+            let i = 0;
+            // Unicode Bangla is Unicode even when it carries the Bijoy font (typed after Bijoy text, it takes its marks)
+            for (const ch of child.text!) { chars.push({ ch, at: pos + 1 + off + i, marks: child.marks, bj: bj && !BN.test(ch) }); i += ch.length; }
+          });
+          // words (no spaces) that hold Unicode Bangla, with the Bijoy around them in the same word
+          let i = 0;
+          while (i < chars.length) {
+            if (/\s|￼/.test(chars[i].ch)) { i++; continue; }
+            let j = i;
+            while (j < chars.length && !/\s|￼/.test(chars[j].ch)) j++;
+            const word = chars.slice(i, j);
+            if (word.some((c) => !c.bj && BN.test(c.ch))) {
+              // Unicode of the whole word: Bijoy pieces read back, Unicode pieces as they are
+              let uni = '', k = 0;
+              while (k < word.length) {
+                const bj = word[k].bj;
+                let m = k;
+                while (m < word.length && word[m].bj === bj) m++;
+                const s = word.slice(k, m).map((c) => c.ch).join('');
+                uni += bj ? fixNukta(toUnicode(s)) : s;
+                k = m;
+              }
+              const base = (word.find((c) => !c.bj && BN.test(c.ch)) ?? word[0]).marks;
+              const old = base.find((m) => m.type === ts);
+              const withFont = (f: string) => ts.create({ ...(old?.attrs ?? {}), fontFamily: `"${f}"` }).addToSet(base.filter((m) => m.type !== ts));
+              const prev = i > 0 ? chars[i - 1].ch : '';
+              const parts = bijoyRuns(uni, prev).filter((r) => r.text).map((r) => state.schema.text(r.text, withFont(r.en ? cfg.englishFont : cfg.bijoyFont)));
+              const start = word[0].at, end = word[word.length - 1].at + word[word.length - 1].ch.length;
+              if (parts.length) out.replaceWith(out.mapping.map(start), out.mapping.map(end), parts);
+            }
+            i = j;
+          }
+          return false;
+        });
+      }
+      return out.docChanged ? out.setMeta(ANSI_GUARD_SKIP, true) : null;
+    },
+    view(view) {
+      // the device's Bangla keyboard composes letters: once it is done, the word becomes Bijoy
+      const end = () => setTimeout(() => {
+        if (view.isDestroyed || !getCfg()?.on) return;
+        const { $from } = view.state.selection;
+        view.dispatch(view.state.tr.setMeta(sweepKey, { from: $from.start(), to: $from.end() }).setMeta('addToHistory', false));
+      }, 0);
+      view.dom.addEventListener('compositionend', end);
+      return { destroy: () => view.dom.removeEventListener('compositionend', end) };
+    },
+  });
 }

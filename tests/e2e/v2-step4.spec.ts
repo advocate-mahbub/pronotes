@@ -198,3 +198,20 @@ test('Converter and AI panels can be minimised and closed', async ({ page }) => 
   await page.getByTestId('ai-close').click();
   await expect(page.getByTestId('ai-panel')).toHaveCount(0);
 });
+
+test('ANSI typing on: Bangla from the device keyboard or a paste is Bijoy SutonnyMJ too (decisions.md 176)', async ({ page }) => {
+  await start(page);
+  await page.keyboard.press('Control+Shift+KeyA');
+  await expect(page.getByTestId('ansi-typing-badge')).toBeVisible();
+  // text the way a phone's own Bangla keyboard sends it
+  await page.keyboard.insertText('আমার দেশ');
+  await expect(editor(page)).toHaveText('Avgvi †`k');
+  expect(await fontOfText(page, 'Avgvi')).toContain('SutonnyMJ');
+  // a paste of Unicode Bangla
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', ' বাংলা');
+    document.querySelector('[data-testid="editor"]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(editor(page)).toHaveText('Avgvi †`k evsjv');
+});

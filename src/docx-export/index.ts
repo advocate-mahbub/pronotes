@@ -14,6 +14,7 @@ import { tableModel, boldContent, type Side } from '../export/table-model';
 import type { JSONContent } from '@tiptap/core';
 import { bijoyRuns, toBijoy, isBijoyFont, nodeFont } from '../bijoy';
 import { STYLE_TWIPS, type ParagraphStyle } from '../editor/legal-format';
+import { fieldValue, HF_FOOTER_DIST, HF_HEADER_DIST, isEmptyHf, type HfFieldKind } from '../editor/header-footer';
 import { DEFAULT_FORMAT, NOTE_FONT, NOTE_SIZE, type DocFormat } from './format';
 import { DEFAULT_PAGE, FOOTER_DIST, HEADER_DIST, NOTE_PAGE, normalizePage, pageNumberParts, pageSize, paraNumber, physicalPage, type PageSetup } from './page';
 import { listLabel } from '../editor/list-styles';
@@ -191,6 +192,8 @@ function collectComments(doc: JSONContent): CommentsCtx {
   return ctx;
 }
 
+/** title, author and language for header/footer fields while a file is made */
+let HFV: { title: string; author: string; lang: 'bn' | 'en' } | null = null;
 const fontObj = (f: string) => ({ ascii: f, hAnsi: f, cs: f, eastAsia: f });
 /** Text written by the app itself (numbers, footer): Bijoy-encoded in ANSI output. */
 const own = (s: string) => (ANSI ? toBijoy(s) : s);
@@ -245,6 +248,16 @@ function runs(nodes: JSONContent[] = []): ParagraphChild[] {
       // References → Footnote (decisions.md 162): Word's own footnote (Word numbers it 1, 2, 3)
       const lines = String(n.attrs?.text ?? '').split('\n');
       out.push(new FootnoteReferenceRun({ children: lines.map((l) => new Paragraph({ children: l ? runs([{ type: 'text', text: l }]) : [] })) }));
+    }
+    else if (n.type === 'hfField') {
+      // a header/footer field (decisions.md 175): Word's own page fields, the rest as text
+      const k = String(n.attrs?.kind);
+      if (k === 'page') out.push(new TextRun({ ...runOptions(n), text: undefined, children: [PageNumber.CURRENT] } as IRunOptions));
+      else if (k === 'pages') out.push(new TextRun({ ...runOptions(n), text: undefined, children: [PageNumber.TOTAL_PAGES] } as IRunOptions));
+      else if (HFV) {
+        const v = fieldValue(k as HfFieldKind, { ...HFV, page: 1, pages: 1 });
+        if (v) out.push(new TextRun({ ...runOptions(n), text: own(v), ...(ANSI && /[\u0980-\u09FF]/.test(v) ? { font: fontObj(ANSI.bijoyFont) } : {}) }));
+      }
     }
     else if (n.type === 'xref') {
       // a cross-reference: what it shows now, a link to its bookmark in Word
@@ -464,6 +477,8 @@ export interface ExportOptions {
   page?: Partial<PageSetup> | null;
   /** Bijoy (ANSI) Word file: Bangla in `bijoyFont` (SutonnyMJ), English in `englishFont`. */
   ansi?: { bijoyFont: string; englishFont: string } | null;
+  /** the author shown by a header/footer field */
+  author?: string;
 }
 
 /** Build the Word document for an editor JSON document. */
@@ -498,11 +513,62 @@ export function buildDocx(doc0: JSONContent, title: string, f: DocFormat = DEFAU
 
   const parts = pageNumberParts(page);
   const align = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT }[page.pageNumbers.align];
-  const footerChildren: ParagraphChild[] = [];
   const lbl = (s: string) => (opts.ansi ? toBijoy(s) : s);
-  if (parts.before) footerChildren.push(new TextRun(lbl(parts.before)));
-  footerChildren.push(new TextRun({ children: [PageNumber.CURRENT] }));
-  if (parts.between !== null) footerChildren.push(new TextRun(lbl(parts.between)), new TextRun({ children: [PageNumber.TOTAL_PAGES] }));
+  /** the page number's runs, made again for each footer (one docx object cannot sit in two places) */
+  const pnRuns = (): ParagraphChild[] => {
+    const r: ParagraphChild[] = [];
+    if (parts.before) r.push(new TextRun(lbl(parts.before)));
+    r.push(new TextRun({ children: [PageNumber.CURRENT] }));
+    if (parts.between !== null) r.push(new TextRun(lbl(parts.between)), new TextRun({ children: [PageNumber.TOTAL_PAGES] }));
+    return r;
+  };
+
+  // Insert → হেডার / ফুটার (decisions.md 175): Word's own headers and footers; the watermark rides in every header,
+  // the page number in every footer
+  const hf = legal && page.hf ? page.hf : null;
+  HFV = { title, author: opts.author ?? '', lang: page.lang };
+  const hfCtx: Ctx = { lang: page.lang, legal: false, counter: { n: 0 }, listInstance: { n: 0 }, textWidth: w - page.margins.left - page.margins.right };
+  const hfTabs = [{ type: TabStopType.CENTER, position: Math.round(hfCtx.textWidth / 2) }, { type: TabStopType.RIGHT, position: hfCtx.textWidth }];
+  const hfParas = (j: JSONContent | null | undefined): (Paragraph | Table)[] => {
+    if (!j || isEmptyHf(j)) return [];
+    const out: (Paragraph | Table)[] = [];
+    for (const n of j.content ?? []) {
+      if (n.type === 'paragraph') {
+        const tabbed = (n.content ?? []).some((c) => c.type === 'text' && (c.text ?? '').includes('\t'));
+        out.push(paragraph(n, hfCtx, { spacing: { after: 0 }, ...(tabbed ? { tabStops: hfTabs } : {}) }));
+      } else blocks([n], hfCtx, out);
+    }
+    return out;
+  };
+  const rule = (where: 'below' | 'above') => new Paragraph({ spacing: { after: 0, line: 120 }, border: { [where === 'below' ? 'bottom' : 'top']: { style: BorderStyle.SINGLE, size: 6, color: 'auto', space: 1 } }, children: [] });
+  const header = (j: JSONContent | null | undefined) => {
+    const ch = hfParas(j);
+    if (ch.length && hf?.headerLine) ch.push(rule('below'));
+    if (design.watermark) ch.unshift(new Paragraph({ children: [new TextRun(WATERMARK_MARK)] }));
+    return ch.length ? new Header({ children: ch }) : undefined;
+  };
+  const footer = (j: JSONContent | null | undefined) => {
+    const ch = hfParas(j);
+    if (ch.length && hf?.footerLine) ch.unshift(rule('above'));
+    if (page.pageNumbers.show) ch.push(new Paragraph({ alignment: align, children: pnRuns() }));
+    return ch.length ? new Footer({ children: ch }) : undefined;
+  };
+  const hfSections = () => {
+    const headers: Record<string, Header> = {}, footers: Record<string, Footer> = {};
+    const h0 = header(hf?.header), f0 = footer(hf?.footer);
+    if (h0) headers.default = h0;
+    if (f0) footers.default = f0;
+    if (hf?.diffFirst) {
+      // an empty first header still has to exist, or Word shows the default one
+      headers.first = header(hf.firstHeader) ?? new Header({ children: [new Paragraph({ children: [] })] });
+      footers.first = footer(hf.firstFooter) ?? new Footer({ children: [new Paragraph({ children: [] })] });
+    }
+    if (hf?.diffOddEven) {
+      headers.even = header(hf.evenHeader) ?? new Header({ children: [new Paragraph({ children: [] })] });
+      footers.even = footer(hf.evenFooter) ?? new Footer({ children: [new Paragraph({ children: [] })] });
+    }
+    return { headers: Object.keys(headers).length ? headers : undefined, footers: Object.keys(footers).length ? footers : undefined };
+  };
 
   const bullet = (lvl: number) => ({ level: lvl, format: LevelFormat.BULLET, text: ['•', '◦', '▪'][lvl], alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720 * (lvl + 1), hanging: 360 } } } });
   const decimal = (lvl: number) => ({ level: lvl, format: LevelFormat.DECIMAL, text: `%${lvl + 1}.`, alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720 * (lvl + 1), hanging: 360 } } } });
@@ -521,6 +587,7 @@ export function buildDocx(doc0: JSONContent, title: string, f: DocFormat = DEFAU
     pageBorderTop: pbSide, pageBorderRight: pbSide, pageBorderBottom: pbSide, pageBorderLeft: pbSide,
   } : undefined;
   return new Document({
+    ...(hf?.diffOddEven ? { evenAndOddHeaderAndFooters: true } : {}),
     title,
     creator: 'ProNotes',
     ...(design.pageColor ? { background: { color: design.pageColor } } : {}),
@@ -569,17 +636,18 @@ export function buildDocx(doc0: JSONContent, title: string, f: DocFormat = DEFAU
             : {
                 // docx swaps width and height itself for landscape, so it gets the portrait size
                 size: { width: page.width, height: page.height, orientation: page.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
-                margin: { ...page.margins, header: HEADER_DIST, footer: FOOTER_DIST },
+                margin: { ...page.margins, header: hf ? hf.headerDist ?? HF_HEADER_DIST : HEADER_DIST, footer: hf ? hf.footerDist ?? HF_FOOTER_DIST : FOOTER_DIST },
                 borders,
               },
+          // Insert → হেডার / ফুটার: a different first page (decisions.md 175)
+          ...(hf?.diffFirst ? { titlePage: true } : {}),
           // Layout → Line Numbers (decisions.md 156): Word's own numbering, 0.25" from the text
           ...(page.lineNumbers === 'page' || page.lineNumbers === 'continuous'
             ? { lineNumbers: { countBy: 1, distance: 360, restart: page.lineNumbers === 'page' ? LineNumberRestartFormat.NEW_PAGE : LineNumberRestartFormat.CONTINUOUS } }
             : {}),
         },
         // the watermark rides in the header, as in Word; the marker becomes Word's VML shape after packing
-        headers: design.watermark ? { default: new Header({ children: [new Paragraph({ children: [new TextRun(WATERMARK_MARK)] })] }) } : undefined,
-        footers: page.pageNumbers.show ? { default: new Footer({ children: [new Paragraph({ alignment: align, children: footerChildren })] }) } : undefined,
+        ...hfSections(),
         children: body,
       },
     ],

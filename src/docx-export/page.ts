@@ -2,6 +2,8 @@
  * Page setup of one document (paper, orientation, margins, document language, page numbers).
  * All lengths in twips (1440 = 1 inch), the unit Word uses.
  */
+import type { HeaderFooter } from '../editor/header-footer';
+
 export type PaperId = 'legal' | 'folio' | 'a4' | 'env-dl' | 'env-10' | 'env-c5' | 'custom';
 /** Direction of the text on the paper: normal, turned to read top → bottom, or bottom → top (envelopes fed narrow side first). */
 export type TextDir = 'lr' | 'tb' | 'bt';
@@ -26,6 +28,8 @@ export interface PageSetup {
   pageBorder?: 'single' | 'double' | 'thick' | 'dashed' | null;
   /** Layout → Line Numbers (decisions.md 156). Missing = none. */
   lineNumbers?: 'page' | 'continuous' | null;
+  /** Insert → হেডার / ফুটার (decisions.md 175). Missing = none (page numbers above still work). */
+  hf?: HeaderFooter | null;
 }
 
 const MM = 1440 / 25.4;

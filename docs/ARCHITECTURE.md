@@ -46,6 +46,7 @@ Supporting modules (no React, testable on their own):
 | `voice/`, `ai/` | voice typing rules (v8 golden), Gemini/Live voice, AI providers, prompts, name hiding (`anonymize.ts`) |
 | `docx-export/` | court-format `.docx` (page, styles, numbering, design, comments, bookmarks) |
 | `export/` | RTF `.doc`, `.txt`, `.md`, `.html`, `.png`, table model, file delivery |
+| `editor/header-footer.ts` | header/footer model (PageSetup.hf), fields, ready designs, drawing on the paper, print margin boxes (decisions 175); `app/HeaderFooterPanel.tsx` edits them. `editor/ansi-typing.ts` `ansiGuard` keeps an ANSI draft in Bijoy (176) |
 | `import/` | File → Open (decisions 174): `.docx`, `.doc` (Compound File reader), `.odt`, `.rtf`, `.md`, `.html` → drafts; PDF via pdf.js (loaded on demand); EPS previews (utif2); DXF → SVG. `app/FileViewer.tsx` shows PDFs and pictures |
 | `storage/` | IndexedDB (`db.ts`), backup file (`backup.ts`), Google Drive (`gdrive.ts`), downloads |
 | `i18n/` | the Bangla text is the key; `en.ts` holds English; `useT()` gives `t(key, vars)` and `lang` |

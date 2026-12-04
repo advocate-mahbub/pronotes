@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { fixNukta, type LayoutMap, type KmxKeyboard } from '../bornona-engine';
 import { editorExtensions, insertPlainText, textBeforeCaret, type BornonaConfig } from '../editor';
-import { bijoyRuns, convertBijoyPaste, runsToClipboardHtml, isBijoyFont, type Run } from '../bijoy';
+import { bijoyRuns, convertBijoyPaste, runsToClipboardHtml, isBijoyFont, toBijoy, type Run } from '../bijoy';
 import { VoiceController, VoiceDeduper, cleanVoice, decideVoice, detectVoiceEnv, voiceInsertText, toBanglaVoice, banglaScript } from '../voice';
 import { geminiRescript } from '../ai';
 import { voiceLang, type VoicePrefs } from './prefs-types';
@@ -17,7 +17,7 @@ import { FOOTER_DIST, digits, normalizePage, pageNumberParts, pageSize, type Pag
 import { designOf, themedFormat, pageBorderCss, PAGE_BORDER_FROM_TEXT_PT, PAGE_BORDER_WIDTH_PT } from '../docx-export/design';
 /** The page border's outer edge from the text: the gap plus its line (Design → Page Borders, decisions.md 155). */
 const pbOut = (b: keyof typeof PAGE_BORDER_WIDTH_PT) => `${PAGE_BORDER_FROM_TEXT_PT + PAGE_BORDER_WIDTH_PT[b]}pt`;
-import { listFootnotes, pageCount, relayout, spellKey, type PageLayout, } from '../editor';
+import { HF_FOOTER_DIST, HF_HEADER_DIST, hfFor, hfPrintCss, isEmptyHf, listFootnotes, pageCount, relayout, renderHf, spellKey, type HfValues, type PageLayout, } from '../editor';
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 import { Ruler } from './Ruler';
 import { BASE_BN, dictionarySize, inDictionary, learnTail, learnText, loadDictionary, type WordBank } from '../suggest';
@@ -31,6 +31,8 @@ import { craftApp } from '../craft/bridge';
 import type { ExportFormat, OutputMode } from './ShareMenu';
 import { FileTab, type FileActions } from './FileTab';
 import { CommentCard, commentAuthor } from './Comments';
+import { loadMyCard } from './SendBar';
+import { useHfEditor } from './HeaderFooterPanel';
 import { FootnoteCard } from './References';
 import { SpellCard, type ReviewExtras } from './ReviewTools';
 import type { MailExtras } from './MailTools';
@@ -153,6 +155,8 @@ export function Workspace(p: Props) {
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState('');
   const [convOpen, setConvOpen] = useState(false);
+  // the header/footer editor, while it has the focus, gets the on-screen keyboard (decisions.md 175)
+  const hfEd = useHfEditor();
   const [aiOpen, setAiOpen] = useState(false);
   const [aiTask, setAiTask] = useState<'to-en' | 'to-bn' | undefined>(undefined);
   // Review → বানান (decisions.md 168): on or off on this device; words ignored for this visit
@@ -240,6 +244,22 @@ export function Workspace(p: Props) {
     on: legal && !reflow && p.view.layout === 'print', zoom, pageW: geo.pw, pageH: geo.ph, mt: geo.mt, mb: geo.mb, ml: geo.ml, mr: geo.mr,
     footerDist: FOOTER_DIST / 15, gap: 24, footer: footerText, footerAlign: pg.pageNumbers.align,
     lineNumbers: pg.lineNumbers === 'page' || pg.lineNumbers === 'continuous' ? pg.lineNumbers : null, lang: pg.lang,
+    // Insert → হেডার / ফুটার (decisions.md 175)
+    ...(pg.hf && legal ? {
+      hf: (n: number, total: number) => {
+        const v: HfValues = { page: n, pages: total, title: p.doc.title, author: commentAuthor() || loadMyCard().name, lang: pg.lang };
+        // an ANSI draft: the header's Bangla in Bijoy too (decisions.md 176)
+        const font = p.ansiTyping ? (text: string) => (/[\u0980-\u09FF]/.test(text) ? { text: toBijoy(text), family: p.ansiFont || 'SutonnyMJ' } : { text }) : undefined;
+        const part = (which: 'header' | 'footer') => { const j = hfFor(pg.hf, which, n); return j && !isEmptyHf(j) ? renderHf(j, v, font) : null; };
+        const head = part('header'), foot = part('footer');
+        if (head && pg.hf!.headerLine) head.classList.add('hf-line');
+        if (foot && pg.hf!.footerLine) foot.classList.add('hf-line');
+        return { header: head, footer: foot };
+      },
+      hfSig: JSON.stringify([pg.hf, p.doc.title, p.ansiTyping]),
+      headerDist: (pg.hf.headerDist ?? HF_HEADER_DIST) / 15,
+      hfFooterDist: (pg.hf.footerDist ?? HF_FOOTER_DIST) / 15,
+    } : {}),
   };
   const cb = useRef(p);
   cb.current = p;
@@ -617,9 +637,14 @@ export function Workspace(p: Props) {
     // Line Numbers: the browser does not print into the page margins, so the left margin lends the
     // numbers 0.75" of the text box (as padding); the text keeps its place and width (decisions.md 156)
     const lnRoom = pg.lineNumbers === 'page' || pg.lineNumbers === 'continuous' ? Math.min(1080, Math.max(0, pg.margins.left - less)) : 0;
+    // Insert → হেডার / ফুটার (decisions.md 175): printed in the page's margin boxes, sharing the page-number box
+    const hfCss = pg.hf ? hfPrintCss(pg.hf, { title: p.doc.title, author: commentAuthor() || loadMyCard().name, lang: pg.lang }, '"Noto Sans Bengali", sans-serif',
+      pg.pageNumbers.show ? { box: pg.pageNumbers.align, content } : null,
+      p.ansiTyping ? (text: string) => (/[\u0980-\u09FF]/.test(text) ? { text: toBijoy(text), family: p.ansiFont || 'SutonnyMJ' } : { text, family: p.ansiFont || 'SutonnyMJ' }) : undefined) : null;
     el.textContent = `@page { size: ${inch(pwTw)} ${inch(phTw)}; margin: ${m(pg.margins.top)} ${m(pg.margins.right)} ${m(pg.margins.bottom)} ${m(pg.margins.left - lnRoom)};` +
       (pb ? ` padding: ${PAGE_BORDER_FROM_TEXT_PT}pt; border: ${pageBorderCss(pb)};` : '') +
-      (pg.pageNumbers.show ? ` ${box} { content: ${content}; font: 11pt "Noto Sans Bengali", sans-serif; vertical-align: top; padding-top: ${inch(pg.margins.bottom - FOOTER_DIST - less)}; }` : '') + ' }' +
+      (hfCss ? ' ' + hfCss.all : pg.pageNumbers.show ? ` ${box} { content: ${content}; font: 11pt "Noto Sans Bengali", sans-serif; vertical-align: top; padding-top: ${inch(pg.margins.bottom - FOOTER_DIST - less)}; }` : '') + ' }' +
+      (hfCss?.first ? ` @page :first { ${hfCss.first} }` : '') + (hfCss?.even ? ` @page :left { ${hfCss.even} }` : '') +
       (lnRoom ? ` @media print { html body .page.ln-on .page-body { padding-left: ${inch(lnRoom)} !important; } }` : '');
   }, [legal, layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -991,7 +1016,7 @@ export function Workspace(p: Props) {
               { id: 'split-phone', label: t('Split কিবোর্ড'), icon: KB_ICONS.split, row: 3, on: kbMode === 'splitPhone', act: () => setKbMode('splitPhone') },
             ];
           const kb = (
-            <OnScreenKeyboard compact={compact} onHide={() => setKbDown(true)} hideKey={!phoneKb} editor={editor} map={p.map} bangla={p.bangla} getConfig={getConfig} onToggleLanguage={p.onToggleLanguage}
+            <OnScreenKeyboard compact={compact} onHide={() => setKbDown(true)} hideKey={!phoneKb} editor={(hfEd as typeof editor) ?? editor} map={p.map} bangla={p.bangla} getConfig={getConfig} onToggleLanguage={p.onToggleLanguage}
               onWordDone={(before) => { if (learnTail(p.bank, before)) p.onBankChanged(); }} flash={flash}
               hand={phoneKb && !landscape && !float ? hand : null} setHand={phoneKb ? setHand : undefined} split={split} annaGap={annaGap} voicePunct={voicing && split} menuItems={items} live={live.available ? { on: live.on, toggle: live.toggle } : undefined} mic={voiceGap && voicing ? <span className="k" aria-hidden="true" /> : micSlot} voicing={voicing} gap={voiceGap} />
           );
