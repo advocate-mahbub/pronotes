@@ -115,9 +115,16 @@ function lineBoxes(dom: HTMLElement, skip: DOMRect[]): { top: number; bottom: nu
   return lines.sort((a, b) => a.top - b.top);
 }
 
+/** The page's zoom as drawn now: the set zoom, times a pinch still in progress. */
+export function liveZoom(el: HTMLElement, set: number): number {
+  const page = el.closest('.page');
+  const z = page ? parseFloat(getComputedStyle(page).zoom) : NaN;
+  return Number.isFinite(z) && z > 0 ? z : set || 1;
+}
+
 export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
-  const z = L.zoom || 1;
   const root = view.dom as HTMLElement;
+  const z = liveZoom(root, L.zoom);
   const rootRect = root.getBoundingClientRect();
   const pageLeft = rootRect.left;
   const origin = rootRect.top / z + L.mt;
@@ -135,10 +142,18 @@ export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
   let pageStart = 0;
   let pageEnd = contentH;
   let page = 1;
-  let pending = false;
+  // page breaks waiting for the next block; two in a row leave an empty page, as in Word
+  let pending = 0;
   let lastBottom = 0;
   const blockBreak = (pos: number, top: number) => {
     breaks.push({ pos, inline: false, blank: pageEnd - top, left: L.ml });
+    pageStart = top;
+    pageEnd = top + contentH;
+    page++;
+  };
+
+  const emptyPage = (pos: number, top: number) => {
+    breaks.push({ pos, inline: false, blank: contentH, left: L.ml });
     pageStart = top;
     pageEnd = top + contentH;
     page++;
@@ -150,14 +165,20 @@ export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
     const dom = view.nodeDOM(offset) as HTMLElement | null;
     if (!dom || !(dom instanceof HTMLElement)) continue;
     if (node.type.name === 'pageBreak') {
-      pending = true;
+      pending++;
       continue;
     }
     const r = dom.getBoundingClientRect();
     const top = unspace(r.top);
     const bottom = unspace(r.bottom);
-    if ((pending || node.attrs.breakBefore) && top > pageStart + 1) blockBreak(offset, top);
-    pending = false;
+    let want = pending + (node.attrs.breakBefore && !pending ? 1 : 0);
+    if (want && top > pageStart + 1) {
+      blockBreak(offset, top);
+      want--;
+    }
+    // the other breaks: whole empty pages (a break at the very top of a page, or one right after another)
+    for (; want > 0 && pending > 0; want--) emptyPage(offset, top);
+    pending = 0;
     let guard = 0;
     while (bottom > pageEnd + 0.5 && guard++ < 200) {
       const splittable = node.isTextblock && !node.attrs.keepLines && node.type.name !== 'heading';
@@ -189,13 +210,24 @@ export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
       const hit = view.posAtCoords({ left: line.left + 1, top: (line.top + line.bottom) / 2 });
       if (!hit) break;
       const cs = getComputedStyle(dom);
-      const contentLeft = (r.left - pageLeft) / z + parseFloat(cs.paddingLeft || '0') + L.ml;
+      // the page body's own padding is the left margin, so its left edge is the paper's edge: the spacer is
+      // pulled back by how far this block's text starts from it (decisions.md 160)
+      const contentLeft = (r.left - pageLeft) / z + parseFloat(cs.paddingLeft || '0') + parseFloat(cs.borderLeftWidth || '0');
       breaks.push({ pos: hit.pos, inline: true, blank: pageEnd - line.uTop, left: contentLeft });
       pageStart = line.uTop;
       pageEnd = line.uTop + contentH;
       page++;
     }
     lastBottom = Math.max(lastBottom, bottom);
+  }
+  // page breaks at the very end: Word starts a new (empty) page for each
+  if (pending) {
+    const end = view.state.doc.content.size;
+    for (let i = 0; i < pending; i++) {
+      breaks.push({ pos: end, inline: false, blank: i === 0 ? Math.max(0, pageEnd - lastBottom) : contentH, left: L.ml });
+      page++;
+    }
+    return { breaks, endBlank: contentH, pages: page };
   }
   return { breaks, endBlank: Math.max(0, pageEnd - lastBottom), pages: page };
 }
@@ -249,6 +281,8 @@ export const Pagination = Extension.create<Opts>({
           // a late fonts.ready / pn-relayout must not measure an editor that is already gone
           // (e.g. after switching to the Law Dictionary or the Apps workspace)
           let destroyed = false;
+          let lastSig = '';
+          let streak = 0;
           const run = () => {
             if (destroyed) return;
             const L = getLayout();
@@ -258,7 +292,15 @@ export const Pagination = Extension.create<Opts>({
               return;
             }
             const next = measure(view, L);
-            if (!same(cur, next)) view.dispatch(view.state.tr.setMeta(paginationKey, next).setMeta('addToHistory', false));
+            // the spacers are drawn from the layout too (paper width, margins, footer text and side):
+            // when only that changes, the breaks stay the same but the spacers must be drawn again
+            const sig = JSON.stringify([L.pageW, L.pageH, L.mt, L.mb, L.ml, L.mr, L.gap, L.footerDist, L.footerAlign, L.footer(1, 2), L.footer(2, 3)]);
+            const relook = sig !== lastSig;
+            lastSig = sig;
+            if (!relook && same(cur, next)) return;
+            // never chase our own spacers round and round: a few new layouts without an edit, then wait for one
+            if (++streak > 6 && !relook) return;
+            view.dispatch(view.state.tr.setMeta(paginationKey, next).setMeta('addToHistory', false));
           };
           const schedule = (delay = 120) => {
             if (destroyed) return;
@@ -266,13 +308,20 @@ export const Pagination = Extension.create<Opts>({
             cancelAnimationFrame(frame);
             timer = setTimeout(() => (frame = requestAnimationFrame(run)), delay);
           };
-          const onResize = () => schedule(200);
+          const onResize = () => { streak = 0; schedule(200); };
           window.addEventListener('resize', onResize);
           document.fonts?.ready.then(() => schedule(0));
-          (view.dom as HTMLElement).addEventListener('pn-relayout', () => schedule(0));
+          (view.dom as HTMLElement).addEventListener('pn-relayout', () => { streak = 0; schedule(0); });
+          // a picture that finishes loading, a table column dragged wider, a late font: the text moved
+          // without the document changing, so measure again (a measurement that finds nothing new stops here)
+          const onLoad = () => schedule();
+          (view.dom as HTMLElement).addEventListener('load', onLoad, true);
+          const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => schedule(150));
+          ro?.observe(view.dom);
           schedule(0);
           return {
             update(v, prev) {
+              if (v.state.doc !== prev.doc) streak = 0;
               if (v.state.doc !== prev.doc || paginationKey.getState(v.state)?.v === 0) schedule();
             },
             destroy() {
@@ -280,6 +329,8 @@ export const Pagination = Extension.create<Opts>({
               clearTimeout(timer);
               cancelAnimationFrame(frame);
               window.removeEventListener('resize', onResize);
+              (view.dom as HTMLElement).removeEventListener('load', onLoad, true);
+              ro?.disconnect();
             },
           };
         },

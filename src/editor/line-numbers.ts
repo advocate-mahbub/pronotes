@@ -13,7 +13,7 @@ import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
-import { paginationKey, type PageLayout } from './pagination';
+import { liveZoom, paginationKey, type PageLayout } from './pagination';
 
 export type LineNumberMode = 'page' | 'continuous';
 
@@ -82,8 +82,8 @@ function lineTops(dom: HTMLElement): number[] {
 }
 
 export function measureLines(view: EditorView, L: PageLayout): Block[] {
-  const z = L.zoom || 1;
   const body = view.dom as HTMLElement;
+  const z = liveZoom(body, L.zoom);
   const page = body.closest('.page') as HTMLElement | null;
   if (!page) return [];
   const pageTop = page.getBoundingClientRect().top;
