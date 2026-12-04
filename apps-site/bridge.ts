@@ -140,7 +140,8 @@ type FromHost = { pn: 'cfg'; cfg: BridgeConfig } | { pn: 'type'; text: string } 
   | { pn: 'move'; dx: number; dy: number; select: boolean } | { pn: 'osk'; on: boolean };
 export function fromHost(d: FromHost) {
   const el = current();
-  if (d.pn === 'cfg') { cfg = d.cfg; return; }
+  // the settings have come: the page types with ProNotes' layout from now (tests wait for this mark)
+  if (d.pn === 'cfg') { cfg = d.cfg; document.documentElement.dataset.pnBridge = 'ready'; return; }
   if (d.pn === 'osk') { oskOn = d.on; quietDeviceKeyboard(el); return; }
   if (!el) return;
   if (el instanceof HTMLElement && document.activeElement !== el) el.focus({ preventScroll: true });

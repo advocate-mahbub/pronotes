@@ -95,7 +95,9 @@ async function showList() {
       : h('span', { class: 'letter', style: `background:hsl(${hue(a.name)} 45% 42%)` }, [...a.name][0]?.toUpperCase() ?? '?');
     if (img instanceof HTMLImageElement) img.onerror = () => {
       const src = img.getAttribute('src') ?? '';
-      if (!img.dataset.retried && !navigator.serviceWorker?.controller) { img.dataset.retried = '1'; void controlled.then(() => { img.removeAttribute('src'); img.setAttribute('src', src); }, () => undefined); return; }
+      // the worker may not control the page yet, or may still be opening the app's files: try twice more, a moment apart
+      const tries = Number(img.dataset.retried || 0);
+      if (tries < 2) { img.dataset.retried = String(tries + 1); void controlled.then(() => new Promise((r) => setTimeout(r, 250 * (tries + 1)))).then(() => { img.removeAttribute('src'); img.setAttribute('src', src); }, () => undefined); return; }
       img.replaceWith(h('span', { class: 'letter', style: `background:hsl(${hue(a.name)} 45% 42%)` }, [...a.name][0]?.toUpperCase() ?? '?'));
     };
     const open = h('button', { class: 'tile', 'data-testid': 'apps-open-' + a.id, title: `${a.name} · ${size(a.size)} · ${a.files} ${T('ফাইল', 'files')}` }, h('span', { class: 'img' }, img), h('span', { class: 'name' }, a.name));

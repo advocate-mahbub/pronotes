@@ -23,3 +23,4 @@ export * from './bookmarks';
 export * from './footnotes';
 export * from './toc';
 export * from './authorities';
+export * from './drawing';

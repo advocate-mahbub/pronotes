@@ -40,6 +40,7 @@ test('add a zip app, run it offline from this device, type Bangla in it with the
   await runner.locator('[data-testid^="apps-open-"]').click();
   const app = runner.frameLocator('[data-testid="apps-frame"]');
   await expect(app.locator('#js')).toHaveText('script ran'); // its scripts and styles come from the zip
+  await expect(app.locator('html')).toHaveAttribute('data-pn-bridge', 'ready'); // ProNotes' settings have reached the app
   // ProNotes' layout and rules in the app's text box: ক ল জ; ্ twice = the fixed hasanta
   await app.locator('#t').click();
   for (const k of ['KeyK', 'KeyL', 'KeyJ', 'Space', 'KeyK', 'KeyH', 'KeyH']) await page.keyboard.press(k);
