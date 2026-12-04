@@ -1854,3 +1854,69 @@ body.read-mode .page-body { caret-color: transparent; }
 .help-panel { max-height: 65vh; overflow: auto; min-width: 280px; }
 @keyframes help-flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px #f9ab00; } }
 .help-flash { animation: help-flash .8s ease-in-out 3; border-radius: 8px; }
+
+/* Contacts like a phone's (decisions.md 173): name, the number under it, ✓/✗ for WhatsApp */
+.cb-avatar { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); color: var(--fg); font: 600 15px var(--f-sans); }
+.cb-text b { font-size: 15px; }
+.cb-phone { font-size: 14px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.cb-phone.none { color: #c5221f; font-size: 13px; }
+.cb-text small { font-size: 11.5px; }
+.cb-item .tb { min-width: 40px; min-height: 40px; font-size: 17px; }
+.wa-badge { flex: none; display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 4px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font: 700 14px var(--f-sans); color: var(--muted); }
+button.wa-badge { cursor: pointer; min-width: 40px; height: 36px; }
+.wa-badge.yes { color: #fff; background: #1e8e3e; border-color: #1e8e3e; }
+.wa-badge.no { color: #fff; background: #c5221f; border-color: #c5221f; }
+.cb.tall { flex: 1; min-height: 0; }
+.cb-list.tall { flex: 1; min-height: 200px; }
+.cb-filters { flex-wrap: wrap; }
+.cb-filters select { min-width: 9em; }
+
+/* the edit form: full width, big boxes, 16px text (iPhone does not zoom in) */
+.cs-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); }
+.cs-form label, .cs-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.cs-form input.sel, .cs-form select.sel { width: 100%; box-sizing: border-box; min-height: 44px; font-size: 16px; color: var(--fg); padding: 6px 10px; }
+.cs-multi { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cs-line { display: flex; gap: 4px; width: 100%; align-items: center; }
+.cs-line input { flex: 1; min-width: 0; }
+.cs-form .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.cs-form .row .btn { min-height: 44px; padding: 0 20px; }
+.cs-found { margin: 4px 0; font-weight: 600; }
+.cs-preview { margin: 0 0 6px; padding-left: 18px; font-size: 13px; }
+.cs-preview span { color: var(--muted); }
+.warn { color: #b06000; }
+.cs-mycard { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; }
+.cs-mycard summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; gap: 8px; }
+.cs-mycard .cs-form { border: 0; padding: 8px 0 0; }
+@media (min-width: 900px) { .cs-form { display: grid; grid-template-columns: 1fr 1fr; } .cs-form .sub-h, .cs-form .row, .cs-form > small { grid-column: 1 / -1; } }
+
+/* suggestions under the number / e-mail boxes float over the page */
+.send-suggest { position: fixed; top: auto; left: auto; z-index: 90; }
+.send-suggest .ss-line { display: flex; align-items: center; gap: 6px; width: 100%; }
+.send-suggest .ss-line .wa-badge { min-width: 22px; height: 22px; font-size: 12px; }
+.send-suggest .ss-num { font-size: 14px; font-variant-numeric: tabular-nums; }
+.send-btn.on { background: var(--accent-soft); border-color: var(--gold); }
+.send-queue-last { display: flex; align-items: center; gap: 6px; }
+.send-queue-last span { flex: 1; }
+
+/* the contacts panel on the right, like a side panel in Photoshop: the edge tab opens it */
+.contacts-edge { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 44; writing-mode: vertical-rl; padding: 14px 6px; border: 1px solid var(--line); border-right: 0; border-radius: 12px 0 0 12px; background: var(--sheet); color: var(--fg); font: 600 14px var(--f-sans); cursor: pointer; box-shadow: -2px 2px 12px rgba(0,0,0,.12); }
+.contacts-drawer { position: fixed; right: 8px; top: 72px; bottom: 8px; z-index: 44; width: min(380px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-glass, 14px); box-shadow: 0 10px 32px rgba(0,0,0,.18); }
+.contacts-drawer header { display: flex; align-items: center; gap: 8px; }
+.contacts-drawer header small { flex: 1; }
+.contacts-drawer .tb { min-width: 40px; min-height: 40px; font-size: 22px; }
+body.focus-mode .contacts-edge, body.focus-mode .contacts-drawer { display: none; }
+@media print { .contacts-edge, .contacts-drawer { display: none !important; } }
+/* the panel belongs to Mailings: away from it (or in Settings) it steps aside */
+body:not(:has([data-testid="panel-mailings"])) .contacts-edge, body:not(:has([data-testid="panel-mailings"])) .contacts-drawer,
+body:has([data-testid="settings-panel"]) .contacts-edge { display: none; }
+
+/* File → Open: PDF, drawings, EPS (decisions.md 174) */
+.fv-back { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: grid; place-items: center; padding: 12px; }
+.fv { width: min(980px, 100%); max-height: calc(100vh - 24px); display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--sheet); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 48px rgba(0,0,0,.25); }
+.fv header { display: flex; align-items: center; gap: 10px; }
+.fv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fv-actions .btn { min-height: 44px; }
+.fv-note { margin: 0; font-size: 13px; }
+.fv-body { overflow: auto; flex: 1; min-height: 200px; display: flex; flex-direction: column; align-items: center; gap: 12px; background: var(--bg); border-radius: 10px; padding: 12px; }
+.fv-body img { max-width: 100%; height: auto; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.15); }

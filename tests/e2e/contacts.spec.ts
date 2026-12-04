@@ -38,7 +38,7 @@ test('Settings → Contacts: lists named after their files, add by hand, groups;
   // by hand, in its own list
   await page.getByTestId('cs-add').click();
   await page.getByTestId('cs-name').fill('Nazma Akter');
-  await page.getByTestId('cs-phones').fill('01911-000005');
+  await page.getByTestId('cs-phone').fill('01911-000005');
   await page.getByTestId('cs-save').click();
   await expect(page.getByTestId('cs-summary')).toContainText('৩৩');
   await expect(page.getByTestId('cs-book-row')).toHaveCount(3);
@@ -53,7 +53,7 @@ test('Settings → Contacts: lists named after their files, add by hand, groups;
   // about five rows show; the rest come with scrolling
   const mgr = page.getByTestId('cb-manage');
   const rows = await mgr.getByTestId('cb-list').evaluate((e) => ({ h: e.clientHeight, all: e.scrollHeight }));
-  expect(rows.h).toBeLessThan(300);
+  expect(rows.h).toBeLessThan(360) // about five rows of 64 px (decisions.md 173);
   expect(rows.all).toBeGreaterThan(1500);
   // a group from a search: everyone named আলম
   await mgr.getByTestId('cb-search').fill('আলম');

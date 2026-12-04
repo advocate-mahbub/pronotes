@@ -26,7 +26,8 @@ main.tsx
      ├─ app/Workspace.tsx   one document: Ribbon + page + keyboard + voice + panels
      │    ├─ app/Ribbon.tsx         Word-style tabs (File … View, contextual Table/Picture); group()/btn() helpers
      │    ├─ app/FileTab.tsx        File backstage (new, open, info, save as, export, print, options)
-     │    ├─ app/SendBar.tsx        Mailings: recipients, WhatsApp/SMS/e-mail/apps/AI, the "one by one" queue
+     │    ├─ app/SendBar.tsx        Mailings: recipients, WhatsApp/SMS/e-mail/apps/AI, the "one by one" queue, the contacts panel, my card
+     │    ├─ app/ReviewTools.tsx, ViewTools.tsx, MailTools.tsx, HelpTools.tsx   Review, View, Mailings, Help (decisions 166–172)
      │    ├─ app/OnScreenKeyboard.tsx, FloatingKeyboard.tsx, SuggestionBar.tsx, MicKey.tsx, LiveVoice.tsx
      │    └─ editor/ (Tiptap)       the document itself
      ├─ app/ChartWorkspace.tsx  title charts (src/chart)
@@ -45,6 +46,7 @@ Supporting modules (no React, testable on their own):
 | `voice/`, `ai/` | voice typing rules (v8 golden), Gemini/Live voice, AI providers, prompts, name hiding (`anonymize.ts`) |
 | `docx-export/` | court-format `.docx` (page, styles, numbering, design, comments, bookmarks) |
 | `export/` | RTF `.doc`, `.txt`, `.md`, `.html`, `.png`, table model, file delivery |
+| `import/` | File → Open (decisions 174): `.docx`, `.doc` (Compound File reader), `.odt`, `.rtf`, `.md`, `.html` → drafts; PDF via pdf.js (loaded on demand); EPS previews (utif2); DXF → SVG. `app/FileViewer.tsx` shows PDFs and pictures |
 | `storage/` | IndexedDB (`db.ts`), backup file (`backup.ts`), Google Drive (`gdrive.ts`), downloads |
 | `i18n/` | the Bangla text is the key; `en.ts` holds English; `useT()` gives `t(key, vars)` and `lang` |
 | `chart/`, `inheritance/`, `hissa/` | title chart engine; inheritance and hissa calculators |

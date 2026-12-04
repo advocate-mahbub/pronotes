@@ -114,3 +114,36 @@ describe('a numbered paragraph always hangs (decisions.md 158)', () => {
     expect(paragraphStyleCss({ pstyle: 'normal', indL: 0, first: 0 } as never)).toContain('text-indent:0px');
   });
 });
+
+describe('Contacts, phone-style (decisions.md 173)', () => {
+  it('reads semicolon CSVs, Outlook columns and .vcf files; writes .vcf', async () => {
+    const { parseContactsFile, toVcf, parseVcf } = await import('../../src/app/contacts');
+    expect(parseContactsFile('a.csv', 'Name;Mobile\nRahim;01711-000001\n')[0].phones).toEqual(['01711-000001']);
+    const ol = parseContactsFile('o.csv', 'First Name,Last Name,E-mail Address,Mobile Phone,Home Phone\nKarim,Mia,k@example.com,01811-000003,02-9000000\n')[0];
+    expect(ol).toEqual({ name: 'Karim Mia', phones: ['01811-000003', '02-9000000'], emails: ['k@example.com'] });
+    const vcf = 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Uddin;Rahim;;;\r\nFN:Rahim Uddin\r\nORG:Acme\\, Ltd\r\nTEL;TYPE=CELL:+8801711000001\r\nitem1.EMAIL;TYPE=INTERNET:R@Example.com\r\nPHOTO;ENCODING=b:AAAA\r\nEND:VCARD\r\n';
+    const v = parseContactsFile('x.vcf', vcf)[0];
+    expect(v).toEqual({ name: 'Rahim Uddin', company: 'Acme, Ltd', phones: ['+8801711000001'], emails: ['r@example.com'] });
+    expect(parseVcf(toVcf([{ ...v, company: v.company }]))[0]).toEqual(v);
+  });
+  it('WhatsApp ✓/✗/?: a landline is ✗, a mobile is ? until marked', async () => {
+    const { waState, maybeWhatsApp, contactByPhone } = await import('../../src/app/contacts');
+    expect(maybeWhatsApp('০১৭১১-০০০০০১')).toBe(true);
+    expect(maybeWhatsApp('+880 1711 000001')).toBe(true);
+    expect(maybeWhatsApp('02-9000000')).toBe(false);
+    expect(maybeWhatsApp('+44 20 7946 0000')).toBe(true);
+    expect(waState({ phones: [] })).toBe('none');
+    expect(waState({ phones: ['01711000001'] })).toBe('unknown');
+    expect(waState({ phones: ['01711000001'], wa: 'no' })).toBe('no');
+    expect(waState({ phones: ['031-600000'] })).toBe('no');
+    const list = withIds(parseContactsCsv(CSV));
+    expect(contactByPhone(list, '01711000001')?.name).toBe('Rahim Uddin');
+  });
+  it('a name already listed with no number gets the number from a later file', async () => {
+    await initContacts();
+    await addContacts([{ name: 'Rahim', phones: [], emails: [] }], 'b');
+    await addContacts([{ name: 'Rahim', phones: ['01711000001'], emails: [] }], 'b');
+    expect(contactData().contacts).toHaveLength(1);
+    expect(contactData().contacts[0].phones).toEqual(['01711000001']);
+  });
+});
