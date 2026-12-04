@@ -5,7 +5,7 @@
  * indents, line spacing, keep options …) are written in Word's own units. Plain notes get simple styles.
  */
 import {
-  AlignmentType, BookmarkEnd, BookmarkStart, BorderStyle, bookmarkUniqueNumericId, CommentRangeEnd, CommentRangeStart, CommentReference, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, InternalHyperlink, Header, ImageRun, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
+  AlignmentType, BookmarkEnd, BookmarkStart, BorderStyle, bookmarkUniqueNumericId, CommentRangeEnd, CommentRangeStart, CommentReference, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, InternalHyperlink, LeaderType, TabStopType, Header, ImageRun, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
   Tab, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType, HeightRule, ShadingType, VerticalAlignTable, type IParagraphOptions, type IRunOptions, type ParagraphChild,
 } from 'docx';
 import JSZip from 'jszip';
@@ -17,6 +17,8 @@ import { STYLE_TWIPS, type ParagraphStyle } from '../editor/legal-format';
 import { DEFAULT_FORMAT, NOTE_FONT, NOTE_SIZE, type DocFormat } from './format';
 import { DEFAULT_PAGE, FOOTER_DIST, HEADER_DIST, NOTE_PAGE, normalizePage, pageNumberParts, pageSize, paraNumber, physicalPage, type PageSetup } from './page';
 import { listLabel } from '../editor/list-styles';
+import { tocHeadingsJson } from '../editor/toc';
+import { tocLines } from '../export/text';
 
 export { DEFAULT_FORMAT, type DocFormat };
 export * from './page';
@@ -100,6 +102,30 @@ let ANSI: { bijoyFont: string; englishFont: string } | null = null;
 /** Insert → Comment (decisions.md 159): Word's own comments, while one draft is written out. */
 interface CommentsCtx { num: Map<string, number>; open: Set<string>; last: Map<string, JSONContent>; list: { id: number; author: string; initials: string; date?: Date; resolved?: boolean; children: Paragraph[] }[] }
 let COMMENTS: CommentsCtx | null = null;
+
+/**
+ * References → সূচিপত্র (decisions.md 163): Word gets the contents as last shown (no field to update), each
+ * entry a link to its heading, which carries a bookmark; the page number at the right after dots.
+ */
+const TOC_MARK = '\u0000toc';
+function withTocAnchors(doc: JSONContent): JSONContent {
+  const toc = (doc.content ?? []).find((n) => n.type === 'toc');
+  if (!toc) return doc;
+  const marked = new Set(tocHeadingsJson(doc, Number(toc.attrs?.levels ?? 3)).map((h) => h.index));
+  let k = 0;
+  const mark = (n: JSONContent, name: string): JSONContent => (n.type === 'text' ? { ...n, marks: [...(n.marks ?? []), { type: 'bookmark', attrs: { name } }] } : { ...n, content: (n.content ?? []).map((c) => mark(c, name)) });
+  return { ...doc, content: (doc.content ?? []).map((n, i) => (marked.has(i) ? mark(n, TOC_MARK + k++) : n)) };
+}
+function tocParagraphs(n: JSONContent, ctx: Ctx): Paragraph[] {
+  const tab = [{ type: TabStopType.RIGHT, position: Math.round(ctx.textWidth), leader: LeaderType.DOT }];
+  const out = [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: runs([{ type: 'text', text: n.attrs?.lang === 'en' ? 'Contents' : 'সূচিপত্র', marks: [{ type: 'bold' }] }]) })];
+  tocLines(n).forEach((e, i) => {
+    const anchor = BOOKMARKS?.word.get(TOC_MARK + i);
+    const kids = [...runs([{ type: 'text', text: e.text }]), ...(e.page ? [new TextRun({ children: [new Tab()] }), ...runs([{ type: 'text', text: e.page }])] : [])];
+    out.push(new Paragraph({ indent: { left: (e.level - 1) * 360 }, tabStops: tab, spacing: { after: 60 }, children: anchor ? [new InternalHyperlink({ anchor, children: kids })] : kids }));
+  });
+  return out;
+}
 
 /** Insert → Bookmark (decisions.md 159): Word's bookmarks, named PN_1, PN_2 … (Word's names take no spaces). */
 interface BookmarksCtx { word: Map<string, string>; id: Map<string, number>; open: Set<string>; last: Map<string, JSONContent> }
@@ -363,6 +389,9 @@ function blocks(nodes: JSONContent[], ctx: Ctx, body: (Paragraph | Table)[], dep
       case 'pageBreak':
         body.push(new Paragraph({ children: [new PageBreak()] }));
         break;
+      case 'toc':
+        body.push(...tocParagraphs(n, ctx));
+        break;
       case 'image': {
         const pic = picture(n, ctx);
         if (pic) body.push(pic);
@@ -408,7 +437,8 @@ export interface ExportOptions {
 }
 
 /** Build the Word document for an editor JSON document. */
-export function buildDocx(doc: JSONContent, title: string, f: DocFormat = DEFAULT_FORMAT, opts: ExportOptions = {}): Document {
+export function buildDocx(doc0: JSONContent, title: string, f: DocFormat = DEFAULT_FORMAT, opts: ExportOptions = {}): Document {
+  const doc = withTocAnchors(doc0);
   const legal = (opts.kind ?? 'legal') !== 'note';
   const page = normalizePage(opts.page, legal ? DEFAULT_PAGE : NOTE_PAGE);
   const { w } = pageSize(page);

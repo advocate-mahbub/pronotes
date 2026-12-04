@@ -8,6 +8,7 @@ import type { Editor } from '@tiptap/core';
 import { footnoteAt, listFootnotes, noteNumber } from '../editor';
 import { num, useT } from '../i18n';
 import { BnTextarea, type BnProps } from './BnInput';
+import { Popover } from './ui';
 
 type Btn = (label: React.ReactNode, title: string, on: boolean, run: () => void, id: string) => React.ReactNode;
 type Group = (label: string, children: React.ReactNode, id?: string) => React.ReactNode;
@@ -17,6 +18,8 @@ export const openFootnoteCard = (ed: Editor) => (ed.view.dom as HTMLElement).dis
 
 export function referencesTab({ ed, btn, group, t, lang }: { ed: Editor; btn: Btn; group: Group; t: (s: string, v?: Record<string, string | number>) => string; lang: 'bn' | 'en' }) {
   const all = listFootnotes(ed.state.doc);
+  let hasToc = false;
+  ed.state.doc.forEach((n) => { if (n.type.name === 'toc') hasToc = true; });
   const go = (dir: 1 | -1) => {
     if (!all.length) return;
     const at = ed.state.selection.from;
@@ -33,6 +36,30 @@ export function referencesTab({ ed, btn, group, t, lang }: { ed: Editor; btn: Bt
           {btn('▶', t('পরের ফুটনোট'), false, () => go(1), 'fn-next')}
         </>
       ), 'g-footnotes')}
+      {group(t('সূচিপত্র'), (
+        <>
+          <Popover label={<span className="dz-lbl">☰ {t('সূচিপত্র')} ▾</span>} title={t('সূচিপত্র: শিরোনামগুলো, পাতা নম্বরসহ; সব সময় হালনাগাদ, চাপলে সেই শিরোনামে যায়')} testid="toc-menu" className="tb wide">
+            {(close) => (
+              <div className="menu" data-testid="toc-menu-list">
+                {([[3, true, 'তিন স্তর, পাতা নম্বরসহ'], [2, true, 'দুই স্তর, পাতা নম্বরসহ'], [1, true, 'শুধু প্রধান শিরোনাম, পাতা নম্বরসহ'], [3, false, 'তিন স্তর, পাতা নম্বর ছাড়া']] as const).map(([levels, pages, label]) => (
+                  <button key={label} type="button" data-testid={`toc-insert-${levels}${pages ? '' : '-nopage'}`}
+                    onClick={() => { ed.chain().focus().removeToc().insertToc({ levels, pages }).run(); close(); }}>{t(label)}</button>
+                ))}
+                {hasToc && <button type="button" className="danger" data-testid="toc-remove" onClick={() => { ed.chain().focus().removeToc().run(); close(); }}>{t('সূচিপত্র মুছুন')}</button>}
+              </div>
+            )}
+          </Popover>
+          <Popover label={<span className="dz-lbl">{t('অ্যাড টেক্সট')} ▾</span>} title={t('অ্যাড টেক্সট: এই প্যারাগ্রাফ সূচিপত্রে কোন স্তরে থাকবে')} testid="toc-level" className="tb wide">
+            {(close) => (
+              <div className="menu" data-testid="toc-level-list">
+                {([[1, 'স্তর ১'], [2, 'স্তর ২'], [3, 'স্তর ৩'], [0, 'সূচিপত্রে নয়'], [null, 'স্টাইল অনুযায়ী']] as const).map(([lv, label]) => (
+                  <button key={label} type="button" data-testid={'toc-level-' + (lv ?? 'auto')} onClick={() => { ed.chain().focus().setTocLevel(lv).run(); close(); }}>{t(label)}</button>
+                ))}
+              </div>
+            )}
+          </Popover>
+        </>
+      ), 'g-toc')}
     </>
   );
 }

@@ -1761,3 +1761,16 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .fn-card { top: 380px; border-left-color: var(--accent); }
 .fn-card .fn-text { width: 100%; min-height: 72px; font: inherit; font-size: 16px; padding: 6px; resize: vertical; box-sizing: border-box; }
 @media (max-width: 760px) { .fn-card { top: auto; } }
+
+/* References → সূচিপত্র (decisions.md 163) */
+.page-body .toc { margin: 0 0 12pt; text-indent: 0; text-align: left; user-select: none; }
+.page-body .toc-title { text-align: center; font-weight: 700; margin-bottom: 6pt; }
+.page-body .toc-line { display: flex; align-items: baseline; gap: 4px; cursor: pointer; border-radius: 4px; }
+.page-body .toc-line:hover { background: var(--accent-soft); }
+.page-body .toc-line[data-level="2"] { padding-left: 24px; }
+.page-body .toc-line[data-level="3"] { padding-left: 48px; }
+.page-body .toc-dots { flex: 1; border-bottom: 2px dotted currentColor; opacity: .5; transform: translateY(-4px); min-width: 12px; }
+.page-body .toc[data-pages="false"] .toc-dots { visibility: hidden; }
+.page-body .toc-empty { color: var(--muted); text-align: center; font-size: .9em; }
+.page-body .toc.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+@media print { .page-body .toc-line:hover { background: none; } .page-body .toc-empty { display: none; } }

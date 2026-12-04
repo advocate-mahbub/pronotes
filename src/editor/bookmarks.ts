@@ -48,7 +48,7 @@ const BN = '০১২৩৪৫৬৭৮৯';
 const num = (n: number, lang: 'bn' | 'en' | undefined) => (lang === 'en' ? String(n) : String(n).replace(/\d/g, (d) => BN[Number(d)]));
 
 /** The page a position is on, from the page breaks the page view measured (1 when pages are off). */
-function pageOf(state: EditorState, pos: number): number {
+export function pageOf(state: EditorState, pos: number): number {
   const breaks = paginationKey.getState(state)?.breaks ?? [];
   let p = 1;
   for (const b of breaks) if (b.pos <= pos) p++;
