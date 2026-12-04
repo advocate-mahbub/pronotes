@@ -15,6 +15,12 @@ export interface TextOptions {
 }
 
 /** Text of a node; text typed in Bijoy (ANSI typing) comes back as Unicode. */
+const TOA_KINDS: [string, [string, string]][] = [['case', ['মামলা', 'Cases']], ['statute', ['আইন ও বিধি', 'Statutes']], ['other', ['অন্যান্য', 'Other authorities']]];
+/** a table of authorities' entries, by kind */
+export const toaGroups = (n: JSONContent): { title: [string, string]; items: { text: string; pages: string }[] }[] => {
+  const all = tocLines(n) as unknown as { kind: string; text: string; pages: string }[];
+  return TOA_KINDS.map(([k, title]) => ({ title, items: all.filter((e) => e.kind === k) })).filter((g) => g.items.length);
+};
 export const tocLines = (n: JSONContent): { level: number; text: string; page: string }[] => {
   try { const v = JSON.parse(String(n.attrs?.entries ?? '[]')); return Array.isArray(v) ? v : []; } catch { return []; }
 };
@@ -99,6 +105,16 @@ function walk(nodes: JSONContent[], o: TextOptions, md: boolean, out: string[], 
       case 'pageBreak':
         out.push(md ? '\n---\n' : '\f');
         break;
+      case 'toa': {
+        // References → অথরিটির তালিকা (decisions.md 164): by kind, as it was last shown
+        const en = n.attrs?.lang === 'en';
+        out.push((md ? '**' : '') + (en ? 'Table of Authorities' : 'অথরিটির তালিকা') + (md ? '**' : ''));
+        for (const g of toaGroups(n)) {
+          out.push((md ? '*' : '') + (en ? g.title[1] : g.title[0]) + (md ? '*' : ''));
+          for (const e of g.items) out.push((md ? '- ' : '  ') + e.text + (e.pages ? (md ? ' — ' : '\t') + e.pages : ''));
+        }
+        break;
+      }
       case 'toc': {
         // References → সূচিপত্র (decisions.md 163): the contents as it was last shown
         const entries = tocLines(n);

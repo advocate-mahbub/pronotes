@@ -22,3 +22,4 @@ export * from './comments';
 export * from './bookmarks';
 export * from './footnotes';
 export * from './toc';
+export * from './authorities';

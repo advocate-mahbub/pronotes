@@ -18,6 +18,7 @@ import { Comment } from './comments';
 import { Bookmark, Xref } from './bookmarks';
 import { Footnote } from './footnotes';
 import { Toc, TocLevel } from './toc';
+import { Authority, Toa } from './authorities';
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
@@ -92,6 +93,8 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     Comment,
     Bookmark,
     TocLevel,
+    Authority,
+    Toa.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     Toc.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     Footnote.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     Xref.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),

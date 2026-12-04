@@ -18,7 +18,7 @@ import { DEFAULT_FORMAT, NOTE_FONT, NOTE_SIZE, type DocFormat } from './format';
 import { DEFAULT_PAGE, FOOTER_DIST, HEADER_DIST, NOTE_PAGE, normalizePage, pageNumberParts, pageSize, paraNumber, physicalPage, type PageSetup } from './page';
 import { listLabel } from '../editor/list-styles';
 import { tocHeadingsJson } from '../editor/toc';
-import { tocLines } from '../export/text';
+import { toaGroups, tocLines } from '../export/text';
 
 export { DEFAULT_FORMAT, type DocFormat };
 export * from './page';
@@ -124,6 +124,18 @@ function tocParagraphs(n: JSONContent, ctx: Ctx): Paragraph[] {
     const kids = [...runs([{ type: 'text', text: e.text }]), ...(e.page ? [new TextRun({ children: [new Tab()] }), ...runs([{ type: 'text', text: e.page }])] : [])];
     out.push(new Paragraph({ indent: { left: (e.level - 1) * 360 }, tabStops: tab, spacing: { after: 60 }, children: anchor ? [new InternalHyperlink({ anchor, children: kids })] : kids }));
   });
+  return out;
+}
+
+/** References → অথরিটির তালিকা (decisions.md 164): by kind, as last shown, the pages at the right after dots. */
+function toaParagraphs(n: JSONContent, ctx: Ctx): Paragraph[] {
+  const en = n.attrs?.lang === 'en';
+  const tab = [{ type: TabStopType.RIGHT, position: Math.round(ctx.textWidth), leader: LeaderType.DOT }];
+  const out = [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: runs([{ type: 'text', text: en ? 'Table of Authorities' : 'অথরিটির তালিকা', marks: [{ type: 'bold' }] }]) })];
+  for (const g of toaGroups(n)) {
+    out.push(new Paragraph({ spacing: { before: 120, after: 60 }, children: runs([{ type: 'text', text: en ? g.title[1] : g.title[0], marks: [{ type: 'bold' }] }]) }));
+    for (const e of g.items) out.push(new Paragraph({ indent: { left: 360, hanging: 360 }, tabStops: tab, spacing: { after: 60 }, children: [...runs([{ type: 'text', text: e.text }]), ...(e.pages ? [new TextRun({ children: [new Tab()] }), ...runs([{ type: 'text', text: e.pages }])] : [])] }));
+  }
   return out;
 }
 
@@ -391,6 +403,9 @@ function blocks(nodes: JSONContent[], ctx: Ctx, body: (Paragraph | Table)[], dep
         break;
       case 'toc':
         body.push(...tocParagraphs(n, ctx));
+        break;
+      case 'toa':
+        body.push(...toaParagraphs(n, ctx));
         break;
       case 'image': {
         const pic = picture(n, ctx);
