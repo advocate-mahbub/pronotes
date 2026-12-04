@@ -210,7 +210,13 @@ function paragraph(n: JSONContent, ctx: Ctx, extra: Partial<IParagraphOptions> =
       children.unshift(new TextRun({ children: [own(paraNumber(ctx.counter.n, ctx.lang)), new Tab()] }));
     }
   } else style = 'PNNote';
-  return new Paragraph({ style, ...paragraphOptions(a), ...extra, children });
+  let opts = paragraphOptions(a);
+  // a numbered paragraph always hangs, as on the page (decisions.md 158): its own indent adds to the hanging one
+  if (ctx.legal && a.pstyle === 'numbered' && (a.indL != null || a.first != null)) {
+    const right = (opts.indent as { right?: number } | undefined)?.right;
+    opts = { ...opts, indent: { left: STYLE_TWIPS.hanging + (Number(a.indL) || 0), hanging: STYLE_TWIPS.hanging, ...(right != null ? { right } : {}) } };
+  }
+  return new Paragraph({ style, ...opts, ...extra, children });
 }
 
 function heading(n: JSONContent): Paragraph {

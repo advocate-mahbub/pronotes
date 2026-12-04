@@ -193,6 +193,9 @@ export function Workspace(p: Props) {
   const setPhoneFloat = (v: boolean) => { setPhoneFloat0(v); save('kb.phoneFloat', v); };
   // the split keyboard's gap may hold the anna-ganda signs (Settings → কিবোর্ড)
   const annaGap = load('kb.splitAnna', false);
+  // the iPad strip's voice buttons: right (beside 🎙) or left (decisions.md 158)
+  const [voiceSide, setVoiceSide0] = useState<'left' | 'right'>(() => (load<string>('kb.voiceSide', 'right') === 'left' ? 'left' : 'right'));
+  const setVoiceSide = (v: 'left' | 'right') => { setVoiceSide0(v); save('kb.voiceSide', v); };
   const landscape = useLandscape();
   // the phone keyboard also for a phone turned sideways (wide, but short)
   const shortTouch = useShortTouch();
@@ -895,18 +898,19 @@ export function Workspace(p: Props) {
           const float = phoneKb ? phoneFloat : kbMode === 'float';
           const split = !float && (phoneKb ? landscape && splitLand : kbMode === 'splitPhone');
           const compact = phoneKb || float || kbMode === 'splitPhone';
-          // iPad split/floating (decisions.md 83): the strip's middle is voice — a tap starts it (held: the second
-          // mode, as on 🎙); while it runs, its controls and the words being heard sit there instead of at 🎙
+          // iPad split/floating (decisions.md 83, changed by 158): no long voice bar. The strip's middle stays empty and
+          // takes no touch; 🎙 sits at its side as on the phone, and while voice runs only its three buttons show
+          // there, at the side the owner chose (⇆ moves them); the words heard are on the page, not repeated here
           const voiceGap = compact && !phoneKb ? (
-            voicing && floatRec ? <div className="kb-gap" data-testid="kb-voice-gap" aria-hidden="true" /> : voicing ? (
-              <div className="kb-gap on" data-testid="kb-voice-gap" onPointerDown={(e) => e.preventDefault()}>
-                <VoiceControls live={live} ai={aiv} />
-                {live.heard && <span className="kb-heard" data-testid="kb-heard">{live.heard.length > 60 ? "…" + live.heard.slice(-60) : live.heard}</span>}
-              </div>
-            ) : tapAct ? (
-              <MicKey onTap={tapAct} onHold={holdAct} disabled={p.ansiTyping && !liveOk} className="kb-gap" testid="kb-voice-gap"
-                label={holdAct ? t('ভয়েস: চাপলে Live, চেপে ধরলে রেকর্ড করে লেখা') : t('ভয়েস টাইপিং')}><span aria-hidden="true" /></MicKey>
-            ) : null
+            <div className={'kb-gap slim side-' + voiceSide + (voicing ? ' on' : '')} data-testid="kb-voice-gap" aria-hidden={voicing && !floatRec ? undefined : true}>
+              {voicing && !floatRec && (
+                <span className="kb-vc" onPointerDown={(e) => e.preventDefault()}>
+                  <VoiceControls live={live} ai={aiv} />
+                  <button type="button" className="vc-b side" data-testid="kb-voice-side" aria-label={t('বাটনগুলো অন্য পাশে নিন')} title={t('বাটনগুলো অন্য পাশে নিন')}
+                    onClick={() => setVoiceSide(voiceSide === 'right' ? 'left' : 'right')}>⇆</button>
+                </span>
+              )}
+            </div>
           ) : undefined;
           // 🌐 held (decisions.md 97): the iPhone's left / full / right, then floating (and split where it fits)
           const items: KbMenuItem[] = phoneKb
@@ -930,7 +934,7 @@ export function Workspace(p: Props) {
           const kb = (
             <OnScreenKeyboard compact={compact} onHide={() => setKbDown(true)} hideKey={!phoneKb} editor={editor} map={p.map} bangla={p.bangla} getConfig={getConfig} onToggleLanguage={p.onToggleLanguage}
               onWordDone={(before) => { if (learnTail(p.bank, before)) p.onBankChanged(); }} flash={flash}
-              hand={phoneKb && !landscape && !float ? hand : null} setHand={phoneKb ? setHand : undefined} split={split} annaGap={annaGap} menuItems={items} live={live.available ? { on: live.on, toggle: live.toggle } : undefined} mic={voiceGap && voicing ? <span className="k" aria-hidden="true" /> : micSlot} voicing={voicing} gap={voiceGap} />
+              hand={phoneKb && !landscape && !float ? hand : null} setHand={phoneKb ? setHand : undefined} split={split} annaGap={annaGap} voicePunct={voicing && split} menuItems={items} live={live.available ? { on: live.on, toggle: live.toggle } : undefined} mic={voiceGap && voicing ? <span className="k" aria-hidden="true" /> : micSlot} voicing={voicing} gap={voiceGap} />
           );
           if (float) return <FloatingKeyboard phone={phoneKb} onDock={() => (phoneKb ? setPhoneFloat(false) : setKbMode('dock'))}>{kb}</FloatingKeyboard>;
           return <LiftableKeyboard landscape={landscape} phone={phoneKb} edgeToEdge={split && !phoneKb}>{kb}</LiftableKeyboard>;

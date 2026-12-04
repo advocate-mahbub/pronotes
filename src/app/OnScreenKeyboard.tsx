@@ -62,6 +62,8 @@ interface Props {
   voicing?: boolean;
   /** Split keyboard: the anna-ganda signs in the gap between the halves (Settings → কিবোর্ড; decisions.md 97). */
   annaGap?: boolean;
+  /** while voice runs on a split keyboard: । , ? ↵ in the middle, to press while speaking (decisions.md 158) */
+  voicePunct?: boolean;
 }
 
 /**
@@ -72,6 +74,8 @@ export const KbEdgeContext = createContext<'left' | 'right' | null>(null);
 /** The keypad's rows with the three digit columns on the right: the sign columns first. */
 export const digitsRight = (rows: string[][]) => rows.map((r) => (r.length === 6 && !r.some((c) => c.startsWith('#Pad')) ? [...r.slice(3), ...r.slice(0, 3)] : r));
 /** ৴৵৶ in the split keyboard's gap: four annas a row, then the ganda mark and ৹. */
+/** the split keyboard's middle while voice runs: the marks speech does not give well, and a new line */
+const VOICE_GAP: string[][] = [['Txt:\u0964'], ['Txt:,'], ['Txt:?'], ['#Enter']];
 const ANNA_GAP: string[][] = [['Anna:1', 'Anna:2', 'Anna:3', 'Anna:4'], ['Anna:5', 'Anna:6', 'Anna:7', 'Anna:8'], ['Anna:9', 'Anna:10', 'Anna:11', 'Anna:12'], ['Anna:13', 'Anna:14', 'Anna:15', 'Anna:16'], ['Txt:\u09FB', 'Txt:\u09F9']];
 
 /** Fired on window with detail true/false while the space bar moves the caret. */
@@ -164,7 +168,7 @@ interface Touch {
  * left = the word; two spaces = "। "; slide from #+= to a mark and lift = that mark, back to letters;
  * ⇧ twice = Shift lock; long-press the language key = one-handed (phones) or floating (iPad).
  */
-export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, onToggleLanguage, onWordDone, flash, onHide, hideKey = true, compact, hand, setHand, split, menuItems, live, mic, voicing, gap, annaGap }: Props) {
+export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, onToggleLanguage, onWordDone, flash, onHide, hideKey = true, compact, hand, setHand, split, menuItems, live, mic, voicing, gap, annaGap, voicePunct }: Props) {
   const { t } = useT();
   const edge = useContext(KbEdgeContext) ?? (hand === 'right' ? 'right' : hand === 'left' ? 'left' : null);
   // 🌐 held: English / বাংলা and the keyboard's positions; the finger slides to one and lifts, or taps one
@@ -719,7 +723,8 @@ export function OnScreenKeyboard({ editor: ed, target, map, bangla, getConfig, o
     return (
       <div className={'kb-row split' + (last ? ' bottom' : '')} key={rk}>
         <div className="half">{l.map(keyEl)}</div>
-        {annaGap && !pad && ANNA_GAP[ri] ? <div className="gap anna-gap" data-testid={'kb-anna-gap-' + ri}>{ANNA_GAP[ri].map(keyEl)}</div> : <div className="gap" aria-hidden="true" />}
+        {voicePunct && !pad && VOICE_GAP[ri] ? <div className="gap voice-gap" data-testid={'kb-voice-punct-' + ri}>{VOICE_GAP[ri].map(keyEl)}</div>
+          : annaGap && !pad && ANNA_GAP[ri] ? <div className="gap anna-gap" data-testid={'kb-anna-gap-' + ri}>{ANNA_GAP[ri].map(keyEl)}</div> : <div className="gap" aria-hidden="true" />}
         <div className="half">{r.map(keyEl)}{last && !compact && hideEl}</div>
       </div>
     );

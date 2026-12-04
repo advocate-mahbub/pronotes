@@ -1488,8 +1488,9 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .settings input.look-range.hue { -webkit-appearance: none; appearance: none; height: 14px; border-radius: 7px; align-self: center;
   background: linear-gradient(90deg, hsl(0 70% 50%), hsl(60 70% 50%), hsl(120 70% 45%), hsl(180 70% 45%), hsl(240 70% 55%), hsl(300 70% 50%), hsl(360 70% 50%)); }
 /* the send buttons (decisions.md 150), in the ribbon's Mailings tab (decisions.md 151): finger-sized */
-.ribbon .send-to { width: 9.5em; min-height: 40px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line, #ccc); font: inherit; }
-.ribbon .send-btn { min-height: 40px; padding: 4px 12px; border-radius: 12px; border: 1px solid var(--line, #ccc); background: var(--btn, #fff); color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.ribbon .send-to { width: 10em; min-height: 40px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line, #ccc); font: inherit; background: var(--bg); color: var(--fg); }
+/* themed, so dark mode keeps dark buttons (decisions.md 158) */
+.ribbon .send-btn { min-height: 40px; padding: 4px 12px; border-radius: 12px; border: 1px solid var(--line, #ccc); background: var(--key, var(--bg)); color: var(--fg); font: inherit; white-space: nowrap; cursor: pointer; }
 .ribbon .send-btn:active { transform: scale(0.97); }
 
 /* Word for iPad (decisions.md 151): finger-sized ribbon on a touch screen — tabs and buttons at least 44px */
@@ -1624,3 +1625,25 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .pop .link-form .sel { min-height: 44px; font-size: 16px; }
 .pop .link-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .ribbon .pic-size { display: inline-flex; align-items: center; min-width: 64px; justify-content: center; font-size: 13px; color: var(--muted); }
+
+/* iPad split/floating strip (decisions.md 158): no long voice bar — the middle takes no touch; the three
+   voice buttons sit compact at the chosen side; ⇆ moves them */
+.kb-strip.with-gap .kb-gap.slim { display: flex; align-items: center; pointer-events: none; background: transparent; cursor: default; padding: 0; }
+.kb-strip.with-gap .kb-gap.slim.side-right { justify-content: flex-end; }
+.kb-strip.with-gap .kb-gap.slim.side-left { justify-content: flex-start; }
+.kb-strip.with-gap .kb-gap.slim .kb-vc { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 22px; background: var(--key-2); }
+.kb-strip.with-gap .kb-gap.slim .vc-b.side { width: 32px; height: 32px; font-size: 14px; opacity: .8; }
+/* the split keyboard's middle while voice runs: । , ? ↵ */
+.kb-row.split .gap.voice-gap { display: flex; justify-content: center; align-items: stretch; gap: 6px; }
+.kb-row.split .gap.voice-gap .k { flex: 0 0 64px; font-size: 22px; }
+
+/* Mailings (decisions.md 158): contacts under the To fields; the other apps and the AI chats in menus */
+.ribbon .send-field { position: relative; display: inline-flex; }
+.send-suggest { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 260px; max-height: 320px; overflow-y: auto; padding: 4px;
+  background: var(--sheet); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.send-suggest button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 44px; padding: 4px 10px; border: 0; background: none; color: inherit; text-align: start; border-radius: 6px; cursor: pointer; }
+.send-suggest button:hover { background: var(--accent-soft); }
+.send-suggest small { color: var(--muted); font-size: 12px; }
+.pop .send-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; min-width: 260px; }
+.pop .send-item { min-height: 44px; text-align: start; white-space: nowrap; }
+.pop .menu-note { margin: 2px 4px 6px; font-size: 13px; color: var(--muted); max-width: 280px; }
