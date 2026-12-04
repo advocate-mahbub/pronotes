@@ -146,6 +146,14 @@ function paragraphOptions(a: Record<string, unknown> = {}): Partial<IParagraphOp
   if (a.keepLines) o.keepLines = true;
   if (a.breakBefore) o.pageBreakBefore = true;
   if (a.widow === false) o.widowControl = false;
+  // Home → Borders and Shading (decisions.md 154): Word's ½ pt single line, 1 pt from the text
+  const side = { style: BorderStyle.SINGLE, size: 4, space: 1, color: 'auto' };
+  const b = String(a.border ?? '');
+  if (b === 'box') o.border = { top: side, bottom: side, left: { ...side, space: 4 }, right: { ...side, space: 4 } };
+  else if (b === 'top') o.border = { top: side };
+  else if (b === 'bottom') o.border = { bottom: side };
+  else if (b === 'topbottom') o.border = { top: side, bottom: side };
+  if (typeof a.shade === 'string' && /^[0-9A-Fa-f]{6}$/.test(a.shade)) o.shading = { type: ShadingType.CLEAR, color: 'auto', fill: a.shade.toUpperCase() };
   return o as Partial<IParagraphOptions>;
 }
 

@@ -8,7 +8,7 @@ import { newDocument } from './file-tab';
 
 const editor = (p: Page) => p.getByTestId('editor');
 
-const HOME_FRONT = ['paste-menu', 'cut', 'copy', 'painter', 'pstyle', 'sort', 'font', 'size', 'grow', 'shrink', 'bold', 'italic', 'underline', 'color', 'highlight', 'align', 'line', 'outdent', 'indent', 'more'];
+const HOME_FRONT = ['paste-menu', 'cut', 'copy', 'painter', 'pstyle', 'sort', 'multilevel', 'borders', 'font', 'size', 'grow', 'shrink', 'bold', 'italic', 'underline', 'color', 'highlight', 'align', 'line', 'outdent', 'indent', 'more'];
 const HOME_MORE_OR_FRONT = ['strike', 'sup', 'sub', 'case', 'clear-format', 'font-panel', 'sp-before', 'sp-after', 'marks', 'para-panel', 'select-all'];
 const HOME_IN_MORE = ['find-open', 'replace-open'];
 const LEGAL_TABS: Record<string, string[]> = {

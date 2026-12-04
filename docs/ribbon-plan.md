@@ -128,3 +128,4 @@ Track Changes, Compare, Comments, Citation/Bibliography/Index, Shape, Equation, 
 - ধাপ ১খ হয়েছে: ফাইল ট্যাব (decisions.md 152)।
 
 - ধাপ ২ক হয়েছে: হোমের ক্লিপবোর্ড, সর্ট, স্টাইল গ্যালারি, ডিকটেট, আর রিবনের নাম (decisions.md 153)।
+- ধাপ ২খ হয়েছে: মাল্টিলেভেল লিস্ট, বর্ডার ও শেডিং (decisions.md 154)।
