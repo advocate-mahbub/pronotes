@@ -15,6 +15,8 @@ import { useT } from '../i18n';
 import { Popover } from './ui';
 import { copySelection, cutSelection, pasteClipboard } from './clipboard-actions';
 import { LinkMenu, PictureButton, pictureTab } from './InsertTools';
+import { NewComment, ReviewComments } from './Comments';
+import { BookmarkMenu, XrefMenu } from './Bookmarks';
 import { NumberField } from './NumberField';
 import { LIST_STYLES } from '../editor/list-styles';
 import { TableInsertMenu, TableDesignTools, TableLayoutTools } from './TableRibbon';
@@ -75,6 +77,8 @@ interface Props {
   onLawDictionary?: () => void;
   /** The Mailings tab's send buttons (decisions.md 150, 151). */
   mailings?: ReactNode;
+  /** Comments shown on the page (Review → কমেন্ট, decisions.md 159). */
+  comments?: { shown: boolean; setShown: (v: boolean) => void };
   /** Home → Dictate: the page's 🎙, shown here while Home is open (decisions.md 153). */
   dictate?: ReactNode;
   /** Told whether Home's Dictate is on screen, so the floating 🎙 steps aside. */
@@ -608,7 +612,8 @@ export function Ribbon(p: Props) {
       ))}
       {group(t('পেজ'), btn(t('পেজ ব্রেক'), t('নতুন পাতা (Ctrl/⌘+Enter)'), false, () => chain().setPageBreak().run(), 'page-break'))}
       {group(t('ইলাস্ট্রেশন'), <PictureButton ed={ed} textWidth={textWidth} say={p.say} />, 'g-illustrations')}
-      {group(t('লিংক'), <LinkMenu ed={ed} say={p.say} />, 'g-links')}
+      {group(t('লিংক'), <><LinkMenu ed={ed} say={p.say} /><BookmarkMenu ed={ed} say={p.say} /><XrefMenu ed={ed} say={p.say} /></>, 'g-links')}
+      {group(t('কমেন্ট'), <NewComment ed={ed} say={p.say} />, 'g-comments')}
       {legal && headerFooter}
       {group(t('টেক্সট'), (
         <>
@@ -642,6 +647,7 @@ export function Ribbon(p: Props) {
           {btn(t('ওয়ার্ড কাউন্ট'), t('শব্দ ও অক্ষর গণনা'), false, p.onWordCount, 'word-count')}
         </>
       ))}
+      {p.comments && group(t('কমেন্ট'), <ReviewComments ed={ed} shown={p.comments.shown} setShown={p.comments.setShown} say={p.say} btn={btn} />, 'g-review-comments')}
       {group(t('বাংলা'), btn('Converter', t('Converter: ইউনিকোড ⇄ বিজয়'), p.converterOpen, p.onConverter, 'bijoy-toggle'))}
       {group(t('অ্যাসিস্ট্যান্ট'), (
         <>

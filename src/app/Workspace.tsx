@@ -28,6 +28,7 @@ import { FindBar, FontPanel, PageSetupSheet, ParagraphPanel, WordCount } from '.
 import { craftApp } from '../craft/bridge';
 import type { ExportFormat, OutputMode } from './ShareMenu';
 import { FileTab, type FileActions } from './FileTab';
+import { CommentCard } from './Comments';
 import { SendBar } from './SendBar';
 import { deliver, MIME } from '../export/deliver';
 import { tr } from '../i18n';
@@ -737,6 +738,9 @@ export function Workspace(p: Props) {
   // File tab (152) and Home → Dictate (153): kept above the early return, as hooks must be
   const [fileOpen, setFileOpen] = useState(false);
   const [dictateSpot, setDictateSpot] = useState(false);
+  // Review → কমেন্ট দেখান/লুকান (decisions.md 159)
+  const [commentsShown, setCommentsShown0] = useState(() => load('commentsShown', true));
+  const setCommentsShown = (v: boolean) => { setCommentsShown0(v); save('commentsShown', v); };
   if (!editor) return null;
   /** the note's text to send (decisions.md 150): the selection, or all of it; Bijoy typing as Unicode */
   const sendText = () => {
@@ -775,12 +779,13 @@ export function Workspace(p: Props) {
       <Ribbon page={pg} onPage={p.onPage} onPageSheet={() => setPanel('page')} view={p.view} setView={p.setView} pages={pages} zoomPct={Math.round(zoom * 100)}
         editor={editor} kind={kind} fonts={p.fonts} fontLists={p.fontLists} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} defaultFont={kind === 'note' ? NOTE_FONT : dfmt.font} defaultSize={kind === 'note' ? NOTE_SIZE : dfmt.size} bangla={p.bangla}
         start={p.toolbarExtra} end={p.toolbarRight} onFile={p.file ? () => setFileOpen(true) : undefined}
-        dictate={liveFloat ? null : floatMic} onDictateSpot={setDictateSpot}
+        dictate={liveFloat ? null : floatMic} onDictateSpot={setDictateSpot} comments={{ shown: commentsShown, setShown: setCommentsShown }}
         mailings={<SendBar text={sendText} subject={title} say={(m, v) => p.say(m, v)} />}
         onFind={(replace) => setFind({ replace })} onConverter={() => setConvOpen((v) => !v)} converterOpen={convOpen}
         onAi={() => setAiOpen((v) => !v)} aiOpen={aiOpen} say={(m, v) => p.say(m, v)}
         onWordCount={() => setPanel('wc')} onFontPanel={() => setPanel('font')} onParagraphPanel={() => setPanel('para')} onLawDictionary={p.onLawDictionary} />
       {backstage}
+      {editor && <CommentCard ed={editor as Editor} show={commentsShown} />}
       {find && <FindBar editor={editor} showReplace={find.replace} getConfig={getConfig} onToggleLanguage={toggleLang}
         onClose={() => { setFind(null); editor.commands.focus(); }} />}
       {panel === 'font' && <FontPanel editor={editor} onClose={() => setPanel(null)} />}
@@ -803,7 +808,7 @@ export function Workspace(p: Props) {
         {legal && !reflow && p.view.ruler && (
           <div className="ruler-wrap"><Ruler editor={editor} pageW={geo.pw} ml={geo.ml} mr={geo.mr} zoom={zoom} unit={p.view.rulerUnit} legal={legal} /></div>
         )}
-        <div className={'page ' + kind + (reflow ? ' phone' : '') + (legal && !reflow && p.view.layout === 'print' ? ' print-layout' : '') + (legal && p.view.grid.on && p.view.grid.tables ? ' grid-tables' : '') + (layoutRef.current.on && layoutRef.current.lineNumbers ? ' ln-on' : '')}
+        <div className={'page ' + kind + (reflow ? ' phone' : '') + (legal && !reflow && p.view.layout === 'print' ? ' print-layout' : '') + (legal && p.view.grid.on && p.view.grid.tables ? ' grid-tables' : '') + (layoutRef.current.on && layoutRef.current.lineNumbers ? ' ln-on' : '') + (commentsShown ? '' : ' cmts-hidden')}
           data-kind={kind} data-lang={legal ? pg.lang : undefined} data-testid="page" ref={pageRef}
           style={legal && design.pageColor ? { background: '#' + design.pageColor } : undefined}>
           {legal && !reflow && p.view.layout === 'print' && (design.watermark || design.pageBorder) && (

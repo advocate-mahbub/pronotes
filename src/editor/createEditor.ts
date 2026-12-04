@@ -14,6 +14,8 @@ import { SortLines } from './sort-lines';
 import { Multilevel } from './multilevel';
 import { LineNumbers } from './line-numbers';
 import { Picture } from './picture';
+import { Comment } from './comments';
+import { Bookmark, Xref } from './bookmarks';
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
@@ -85,6 +87,9 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     FindReplace,
     SortLines,
     Picture,
+    Comment,
+    Bookmark,
+    Xref.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     Multilevel,
     SelectionMark,
     FormattingMarks,

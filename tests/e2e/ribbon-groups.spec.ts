@@ -13,10 +13,10 @@ const HOME_MORE_OR_FRONT = ['strike', 'sup', 'sub', 'case', 'clear-format', 'fon
 const HOME_IN_MORE = ['find-open', 'replace-open'];
 const LEGAL_TABS: Record<string, string[]> = {
   // Word's order and places (decisions.md 151): page numbers in Insert, the document's language in Review
-  insert: ['table-add', 'page-break', 'picture-add', 'link', 'page-numbers', 'symbols', 'date'],
+  insert: ['table-add', 'page-break', 'picture-add', 'link', 'comment-add', 'page-numbers', 'symbols', 'date'],
   design: ['theme-menu', 'watermark-menu', 'pagecolor-menu', 'pageborder-menu'],
   layout: ['paper', 'portrait', 'landscape', 'text-dir', 'margins', 'line-numbers', 'page-setup'],
-  review: ['tools-find', 'word-count', 'bijoy-toggle', 'ai', 'tools-dictionary', 'doc-lang'],
+  review: ['tools-find', 'word-count', 'comment-next', 'bijoy-toggle', 'ai', 'tools-dictionary', 'doc-lang'],
   mailings: ['send-contacts', 'send-whatsapp', 'send-more', 'send-ai'], // the number and e-mail fields sit just before (decisions.md 158)
   view: ['layout-print', 'layout-web', 'ruler-toggle', 'grid-toggle', 'grid-opts', 'zoom-out', 'zoom', 'zoom-in', 'zoom-100'],
 };

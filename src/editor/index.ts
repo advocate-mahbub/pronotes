@@ -18,3 +18,5 @@ export * from './sort-lines';
 export * from './multilevel';
 export * from './line-numbers';
 export * from './picture';
+export * from './comments';
+export * from './bookmarks';
