@@ -10,7 +10,7 @@ code fits together) and [`decisions.md`](decisions.md) (every product decision, 
 > মালিক merge করেন। অন্য কেউ (বা অন্য AI) কাজ ধরতে চাইলে এই ফাইল, `AGENTS.md`, `docs/ARCHITECTURE.md` আর
 > `docs/decisions.md`-এর শেষের সারিগুলো পড়ে শুরু করবেন। নিচে "Next work" অংশে পরের কাজের তালিকা আছে।
 
-Last updated: 2026-12-04 (decisions up to **163**).
+Last updated: 2026-12-04 (decisions up to **164**).
 
 ---
 
@@ -70,7 +70,7 @@ Grouped by area; the number is the decision row in `docs/decisions.md` where the
 | Area | Built | Decisions |
 |---|---|---|
 | Keyboard engine | Bornona, Avro/OpenBangla/Keyman import, Bijoy ANSI typing, iPhone/iPad-style on-screen keyboards (phone, split, floating), anna-ganda keypad, gestures | 29, 36, 51, 60–62, 70, 72–74, 76, 79, 83, 84, 88, 89, 97–102, 106, 112 |
-| Editor | Tiptap 3; legal paragraph styles (১। numbered, party, title …), tables (16-point spec), find/replace, Word shortcuts, multilevel lists, borders/shading, pictures, links, comments, bookmarks, cross-references, footnotes, table of contents | 18, 20, 22, 23, 27, 48, 64, 153, 154, 157, 159, 162, 163 |
+| Editor | Tiptap 3; legal paragraph styles (১। numbered, party, title …), tables (16-point spec), find/replace, Word shortcuts, multilevel lists, borders/shading, pictures, links, comments, bookmarks, cross-references, footnotes, table of contents, table of authorities (finds BD law-report citations and statutes) | 18, 20, 22, 23, 27, 48, 64, 153, 154, 157, 159, 162–164 |
 | Ribbon (Word order) | File, Home, Insert, Design, Layout, References, Mailings, Review, View; contextual Table/Picture tabs | 151–159, 162, `ribbon-plan.md` |
 | Page | Page setup (Legal/Folio/A4/custom), Print Layout with live page breaks, ruler, gridlines, zoom/pinch, line numbers, watermark, page colour/border | 24–26, 28, 66, 155, 156, 160 |
 | Export | `.docx` (court format, Word comments/bookmarks), `.doc` (RTF), Bijoy `.docx`, `.txt`, `.md`, `.html`, `.png`, PDF via print | 17, 30–35, 49 |
@@ -83,16 +83,15 @@ Grouped by area; the number is the decision row in `docs/decisions.md` where the
 
 Ribbon plan (see [`ribbon-plan.md`](ribbon-plan.md)):
 
-1. **References tab:** footnotes (162) and table of contents (163) done; next 5গ table of authorities (auto-detect BD law reports and statutes + manual marking).
-2. **Draw tab.**
-3. **Review tab:** track changes, compare, read aloud, spell check, translate, restrict editing.
-4. Rest of **View**; **Mailings** mail merge and envelope; **Help**.
-5. Insert: text box, shapes, Arrange; picture drag-resize and text wrap; charts and SmartArt.
-6. **Open .docx** files.
-7. Handwriting input (Google's web handwriting service).
-8. WordCraft: notify only on new versions.
-9. **Columns and section breaks** — a separate project with a new page engine (owner's choice, decision 156).
-10. The remaining label renames outside the ribbon (show the owner the list first).
+1. **Draw tab.** (The References tab is done: footnotes 162, table of contents 163, table of authorities 164.)
+2. **Review tab:** track changes, compare, read aloud, spell check, translate, restrict editing.
+3. Rest of **View**; **Mailings** mail merge and envelope; **Help**.
+4. Insert: text box, shapes, Arrange; picture drag-resize and text wrap; charts and SmartArt.
+5. **Open .docx** files.
+6. Handwriting input (Google's web handwriting service).
+7. WordCraft: notify only on new versions.
+8. **Columns and section breaks** — a separate project with a new page engine (owner's choice, decision 156).
+9. The remaining label renames outside the ribbon (show the owner the list first).
 
 Older open items: the meaning of the SCBA star mark, one unified lawyers' directory, Sylhet/Narayanganj bar adapters,
 the judge-court cause list.

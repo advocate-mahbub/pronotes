@@ -5,7 +5,7 @@
  * English runs in an English font.
  */
 import type { JSONContent } from '@tiptap/core';
-import { tocLines } from './text';
+import { toaGroups, tocLines } from './text';
 import { bijoyRuns, toBijoy, isBijoyFont } from '../bijoy';
 import { DEFAULT_FORMAT, NOTE_FONT, NOTE_SIZE, type DocFormat } from '../docx-export/format';
 import { DEFAULT_PAGE, FOOTER_DIST, HEADER_DIST, NOTE_PAGE, normalizePage, pageNumberParts, pageSize, paraNumber, physicalPage, type PageSetup } from '../docx-export/page';
@@ -241,6 +241,16 @@ function blocks(nodes: JSONContent[], c: Ctx, depth = 0): string {
       case 'pageBreak':
         out += '\\pard\\plain\\page\\par\n';
         break;
+      case 'toa': {
+        // References → অথরিটির তালিকা (decisions.md 164)
+        const right = Math.round(c.textWidth), en = n.attrs?.lang === 'en';
+        out += '\\pard\\plain\\qc\\b ' + plainRun(en ? 'Table of Authorities' : 'অথরিটির তালিকা', c) + '\\b0\\par\n';
+        for (const g of toaGroups(n)) {
+          out += '\\pard\\plain\\sb120\\b ' + plainRun(en ? g.title[1] : g.title[0], c) + '\\b0\\par\n';
+          for (const e of g.items) out += `\\pard\\plain\\li360\\fi-360\\tqr\\tldot\\tx${right} ` + plainRun(e.text, c) + (e.pages ? '\\tab ' + plainRun(e.pages, c) : '') + '\\par\n';
+        }
+        break;
+      }
       case 'toc': {
         // References → সূচিপত্র (decisions.md 163): the contents as it was last shown, the page numbers at the right
         const right = Math.round(c.textWidth);

@@ -1774,3 +1774,16 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .page-body .toc-empty { color: var(--muted); text-align: center; font-size: .9em; }
 .page-body .toc.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 @media print { .page-body .toc-line:hover { background: none; } .page-body .toc-empty { display: none; } }
+
+/* References → অথরিটির তালিকা (decisions.md 164) */
+.page-body .toa .toa-kind { font-weight: 700; margin: 8pt 0 2pt; }
+.page-body .toa .toc-line { padding-left: 24px; text-indent: -24px; }
+.page-body .auth-mark { text-decoration: underline dotted rgba(0, 90, 200, .55); text-underline-offset: 3px; }
+@media print { .page-body .auth-mark { text-decoration: none; } }
+.pop .toa-menu { min-width: min(380px, 90vw); }
+.toa-found { max-height: 50vh; overflow-y: auto; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.toa-found .toa-kind { display: block; margin: 6px 0 2px; font-size: 13px; color: var(--muted); }
+.toa-row { display: flex; align-items: center; gap: 4px; min-height: 40px; }
+.toa-row label { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; }
+.toa-row label span { overflow: hidden; text-overflow: ellipsis; }
+.toa-row input { width: 20px; height: 20px; flex: 0 0 auto; }
