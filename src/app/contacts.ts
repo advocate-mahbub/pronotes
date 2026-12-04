@@ -9,7 +9,11 @@
 import { useSyncExternalStore } from 'react';
 import { getMeta, setMeta } from '../storage/db';
 
-export interface Contact { id: string; name: string; company?: string; phones: string[]; emails: string[]; book: string }
+export interface Contact {
+  id: string; name: string; company?: string; phones: string[]; emails: string[]; book: string;
+  /** WhatsApp on the first number, as the owner marked it (decisions.md 173): nothing = not known yet */
+  wa?: 'yes' | 'no';
+}
 export interface ContactGroup { id: string; name: string; members: string[] }
 export interface ContactData { contacts: Contact[]; groups: ContactGroup[] }
 /** a person read from a file, before it has a place */
@@ -23,18 +27,26 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toStri
 
 // ---------- reading files ----------
 
-/** RFC 4180 CSV: quotes, doubled quotes, commas and line breaks inside quotes. */
+/** The separator a CSV uses: a comma, or a semicolon or a tab (Excel in some languages saves those). */
+function sepOf(s: string): string {
+  const first = s.split(/\r?\n/, 1)[0] ?? '';
+  const n = (c: string) => first.split(c).length - 1;
+  return n(';') > n(',') && n(';') >= n('\t') ? ';' : n('\t') > n(',') ? '\t' : ',';
+}
+
+/** RFC 4180 CSV: quotes, doubled quotes, separators and line breaks inside quotes. */
 export function parseCsvRows(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], cell = '', q = false;
   const s = text.replace(/^﻿/, '');
+  const sep = sepOf(s);
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) {
       if (c === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; }
       else cell += c;
     } else if (c === '"') q = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === sep) { row.push(cell); cell = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && s[i + 1] === '\n') i++;
       row.push(cell); cell = '';
@@ -65,7 +77,10 @@ export function parseContactsCsv(text: string): ContactInput[] {
   const cols = (re: RegExp) => head.map((h, i) => (re.test(h) ? i : -1)).filter((i) => i >= 0);
   const notPerson = /(father|mother|husband|পিতা|মাতা|স্বামী|nid|জাতীয়|reg|সদস্য নং|member no|roll|serial|ক্রম)/;
   let phoneCols = cols(/^phone \d+ - value$/);
+  // Outlook's export (Google offers it too): Mobile Phone, Primary Phone, Home Phone …
+  if (!phoneCols.length) phoneCols = cols(/^(mobile|primary|home|business|other|car|company main|assistant'?s?|radio|callback|pager)( phone)?( \d)?$/);
   let mailCols = cols(/^e-mail \d+ - value$/);
+  if (!mailCols.length) mailCols = cols(/^e-mail( \d)? address$/);
   // any other table: a heading that says number / mobile / phone / মোবাইল / ফোন, or e-mail / ইমেইল
   if (!phoneCols.length) phoneCols = cols(/(phone|mobile|cell|contact|number|whatsapp|মোবাইল|ফোন|নম্বর|নাম্বার)/).filter((i) => !notPerson.test(head[i]) && !/mail/.test(head[i]));
   if (!mailCols.length) mailCols = cols(/(e-?mail|ইমেইল|ই-মেইল)/);
@@ -157,6 +172,7 @@ function clean(v: unknown): ContactData {
   const contacts: Contact[] = (Array.isArray(o.contacts) ? o.contacts : []).filter((c) => c && typeof c.name === 'string').map((c) => ({
     id: str(c.id) || newId(), name: c.name, ...(str(c.company) ? { company: str(c.company) } : {}),
     phones: (Array.isArray(c.phones) ? c.phones : []).map(String), emails: (Array.isArray(c.emails) ? c.emails : []).map(String), book: str(c.book) || MY_BOOK,
+    ...(c.wa === 'yes' || c.wa === 'no' ? { wa: c.wa } : {}),
   }));
   const ids = new Set(contacts.map((c) => c.id));
   const groups = (Array.isArray(o.groups) ? o.groups : []).filter((g) => g && typeof g.name === 'string').map((g) => ({
@@ -165,19 +181,85 @@ function clean(v: unknown): ContactData {
   return { contacts, groups };
 }
 
+/** A number with WhatsApp possible: a Bangladesh mobile (01[3-9]…, with or without 880), or a number abroad with its
+ * country code. A landline (02 …, 031 …) cannot have it. */
+export function maybeWhatsApp(phone: string): boolean {
+  const d = local(digitsOf(phone));
+  if (/^01[3-9]\d{8}$/.test(d)) return true;
+  if (/^0/.test(d)) return false;
+  return latinDigits(phone).trim().startsWith('+') || d.startsWith('00') ? d.length >= 8 : false;
+}
+/** ✓ marked, ✗ marked or a landline, ? not known yet, '' no number at all */
+export type WaState = 'yes' | 'no' | 'unknown' | 'none';
+export function waState(c: Pick<Contact, 'phones' | 'wa'>): WaState {
+  if (!c.phones.length) return 'none';
+  if (c.wa) return c.wa;
+  return maybeWhatsApp(c.phones[0]) ? 'unknown' : 'no';
+}
+/** The contact a number belongs to (any of their numbers, in any form). */
+export function contactByPhone(list: Contact[], phone: string): Contact | undefined {
+  const d = local(digitsOf(phone));
+  return d ? list.find((c) => c.phones.some((p) => local(digitsOf(p)) === d)) : undefined;
+}
+
+// ---------- vCard (.vcf): what phones and Google Contacts read and write ----------
+
+const unVcf = (v: string) => v.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+/** People from a .vcf file (one or many cards): FN or N, ORG, TEL, EMAIL. Photos, addresses, birthdays are not read. */
+export function parseVcf(text: string): ContactInput[] {
+  const out: ContactInput[] = [];
+  // folded lines (a line starting with a space continues the one before)
+  const lines = text.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+  let cur: { fn: string; n: string; org: string; phones: string[]; emails: string[] } | null = null;
+  for (const line of lines) {
+    const i = line.indexOf(':');
+    if (i < 0) continue;
+    const key = line.slice(0, i).toUpperCase(), val = line.slice(i + 1);
+    const name = key.split(';')[0].replace(/^ITEM\d+\./, '');
+    if (name === 'BEGIN' && /vcard/i.test(val)) cur = { fn: '', n: '', org: '', phones: [], emails: [] };
+    else if (!cur) continue;
+    else if (name === 'END') {
+      const nm = cur.fn || cur.n || cur.org || cur.phones[0] || cur.emails[0] || '';
+      if (nm) out.push({ name: nm, ...(cur.org && cur.org !== nm ? { company: cur.org } : {}), phones: [...new Set(cur.phones)], emails: [...new Set(cur.emails)] });
+      cur = null;
+    } else if (name === 'FN') cur.fn = unVcf(val);
+    else if (name === 'N') cur.n = val.split(';').slice(0, 3).reverse().map(unVcf).filter(Boolean).join(' ');
+    else if (name === 'ORG') cur.org = unVcf(val.split(';')[0]);
+    else if (name === 'TEL') { const p = unVcf(val.replace(/^tel:/i, '')); if (digitsOf(p).length >= 5) cur.phones.push(p); }
+    else if (name === 'EMAIL') { const e = unVcf(val.replace(/^mailto:/i, '')).toLowerCase(); if (e.includes('@')) cur.emails.push(e); }
+  }
+  return out;
+}
+const vEsc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+/** One vCard 3.0 for each person, to save into a phone's contacts (so WhatsApp shows their names). */
+export function toVcf(list: Pick<Contact, 'name' | 'company' | 'phones' | 'emails'>[]): string {
+  return list.map((c) => [
+    'BEGIN:VCARD', 'VERSION:3.0', `FN:${vEsc(c.name)}`, `N:${vEsc(c.name)};;;;`,
+    ...(c.company ? [`ORG:${vEsc(c.company)}`] : []),
+    ...c.phones.map((p, i) => `TEL;TYPE=${i ? 'VOICE' : 'CELL'}:${latinDigits(p).replace(/[^\d+]/g, '')}`),
+    ...c.emails.map((e) => `EMAIL;TYPE=INTERNET:${e}`),
+    'END:VCARD',
+  ].join('\r\n')).join('\r\n') + '\r\n';
+}
+/** A file the owner chose: a vCard or a CSV. */
+export const parseContactsFile = (name: string, text: string): ContactInput[] =>
+  /\.vcf$/i.test(name) || /^\s*BEGIN:VCARD/i.test(text) ? parseVcf(text) : parseContactsCsv(text);
+
 const personKey = (c: { name: string; phones: string[]; emails: string[] }) => c.name.trim().toLowerCase() + '|' + (c.phones[0] ? local(digitsOf(c.phones[0])) : c.emails[0] ?? '');
 
 /** People added to a list; the same name with the same first number in that list is one person. */
 function merge(add: ContactInput[], book: string): number {
   const contacts = [...data.contacts];
   const at = new Map<string, number>();
-  contacts.forEach((c, i) => { if (c.book === book) at.set(personKey(c), i); });
+  const bare = new Map<string, number>(); // the same name with no number or e-mail yet: the new ones fill it in
+  contacts.forEach((c, i) => { if (c.book === book) { at.set(personKey(c), i); if (!c.phones.length && !c.emails.length) bare.set(c.name.trim().toLowerCase(), i); } });
   let n = 0;
   for (const a of add) {
     const k = personKey(a);
-    const i = at.get(k);
+    const i = at.get(k) ?? bare.get(a.name.trim().toLowerCase());
     if (i !== undefined) {
       const o = contacts[i];
+      bare.delete(o.name.trim().toLowerCase());
       contacts[i] = { ...o, phones: [...new Set([...o.phones, ...a.phones])], emails: [...new Set([...o.emails, ...a.emails])], ...(o.company || a.company ? { company: o.company || a.company } : {}) };
       continue;
     }

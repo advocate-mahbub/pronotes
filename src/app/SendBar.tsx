@@ -6,11 +6,13 @@
  * it where the app takes it; where it does not, the text is copied first, to paste there. Nothing is sent by
  * ProNotes itself: the app opened sends it, when you press its Send.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { num, useT } from '../i18n';
 import { Popover } from './ui';
-import { findContacts, latinDigits, useContacts, type Contact } from './contacts';
+import { contactByPhone, findContacts, latinDigits, toVcf, updateContact, useContacts, waState, type Contact } from './contacts';
+import { WaBadge } from './ContactPicker';
+import { load, save } from './prefs';
 import { ContactBrowser, expandPick } from './ContactPicker';
 
 export interface Target { id: string; name: string; icon: string; /** the app takes no text in a link: copy, then open */ copy?: boolean }
@@ -127,6 +129,25 @@ function storeQueue(q: Queue | null) {
   try { if (q) localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); else localStorage.removeItem(QUEUE_KEY); } catch { /* this visit only */ }
 }
 
+/** Where a list under a box goes on the page (fixed, so nothing around cuts it off). */
+function floatUnder(el: HTMLElement | null): React.CSSProperties | undefined {
+  if (!el) return undefined;
+  const r = el.getBoundingClientRect();
+  const w = Math.min(Math.max(r.width, 300), window.innerWidth - 16);
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+  const below = window.innerHeight - r.bottom;
+  return below > 220 || below > r.top
+    ? { position: 'fixed', top: r.bottom + 4, left, width: w, maxHeight: Math.min(360, below - 12) }
+    : { position: 'fixed', bottom: window.innerHeight - r.top + 4, left, width: w, maxHeight: Math.min(360, r.top - 12) };
+}
+
+/** The owner's own card (Settings → কন্টাক্টস): added to a message so people can save the number (decisions.md 173). */
+export interface MyCard { name: string; phone: string; email: string; company: string }
+export const loadMyCard = (): MyCard => ({ name: '', phone: '', email: '', company: '', ...load<Partial<MyCard>>('myCard', {}) });
+export const saveMyCard = (c: MyCard) => save('myCard', c);
+export const cardLines = (c: MyCard, t: (s: string) => string) =>
+  c.name || c.phone ? `\n\n— ${[c.name, c.company].filter(Boolean).join(', ')}${c.phone ? '\n' + c.phone : ''}${c.email ? '\n' + c.email : ''}\n${t('(নম্বরটা সেভ করে রাখুন)')}` : '';
+
 /** A field that holds several numbers or e-mails as chips, with suggestions from the contacts as you type. */
 function RcptField({ kind, list, setList, contacts, onPerson, testid, placeholder, title }: {
   kind: 'phone' | 'mail'; list: Rcpt[]; setList: (r: Rcpt[]) => void; contacts: Contact[]; onPerson: (c: Contact, phone?: string) => void;
@@ -135,6 +156,7 @@ function RcptField({ kind, list, setList, contacts, onPerson, testid, placeholde
   const { t } = useT();
   const [typed, setTyped] = useState('');
   const [open, setOpen] = useState(false);
+  const inp = useRef<HTMLInputElement>(null);
   const found = useMemo(() => (open && typed.trim() ? findContacts(contacts, typed, 40) : []), [contacts, typed, open]);
   const commit = () => {
     const parts = typed.split(/[,;\n]+/).map((x) => x.trim()).filter((x) => (kind === 'phone' ? looksPhone(x) : looksMail(x)));
@@ -162,20 +184,23 @@ function RcptField({ kind, list, setList, contacts, onPerson, testid, placeholde
           )}
         </Popover>
       )}
-      <input className={'send-to' + (kind === 'mail' ? ' mail' : '')} type={kind === 'mail' ? 'email' : 'text'} inputMode={kind === 'mail' ? 'email' : 'text'} autoComplete="off" data-testid={testid}
+      <input ref={inp} className={'send-to' + (kind === 'mail' ? ' mail' : '')} type={kind === 'mail' ? 'email' : 'text'} inputMode={kind === 'mail' ? 'email' : 'text'} autoComplete="off" data-testid={testid}
         value={typed} placeholder={list.length ? '' : placeholder} title={title}
         onChange={(e) => { setTyped(e.target.value); setOpen(true); }}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commit(); } else if (e.key === 'Backspace' && !typed && list.length) setList(list.slice(0, -1)); }}
+        onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); return; } if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commit(); } else if (e.key === 'Backspace' && !typed && list.length) setList(list.slice(0, -1)); }}
         onBlur={() => setTimeout(() => { setOpen(false); commit(); }, 150)} />
-      {found.length > 0 && (
-        <div className="send-suggest" role="listbox" data-testid="send-suggest">
+      {found.length > 0 && createPortal(
+        // over the page, under the box: the ribbon row would cut a list inside it off (decisions.md 173)
+        <div className="send-suggest" role="listbox" data-testid="send-suggest" style={floatUnder(inp.current)}>
           {found.flatMap((c) => (kind === 'phone' && c.phones.length ? c.phones : [undefined]).map((ph, i) => (
             <button key={c.id + i} type="button" role="option" aria-selected={false} data-testid="send-suggest-item" onPointerDown={keep}
               onClick={() => { onPerson(c, ph); setTyped(''); setOpen(false); }}>
-              <b>{c.name}</b><small>{[ph ?? c.phones[0], c.emails[0], c.company].filter(Boolean).join(' · ')}</small>
+              <span className="ss-line"><b>{c.name}</b>{kind === 'phone' && <WaBadge c={c} />}</span>
+              <span className="ss-num">{kind === 'phone' ? (ph ?? c.emails[0] ?? t('নম্বর নেই')) : (c.emails[0] ?? t('ইমেইল নেই'))}</span>
+              {c.company && <small>{c.company}</small>}
             </button>
           )))}
-        </div>
+        </div>, document.body,
       )}
     </span>
   );
@@ -187,10 +212,32 @@ export function SendBar({ text, subject, say }: Props) {
   const [phones, setPhones] = useState<Rcpt[]>([]);
   const [mails, setMails] = useState<Rcpt[]>([]);
   const [queue, setQueue0] = useState<Queue | null>(() => loadQueue());
+  const [withCard, setWithCard0] = useState<boolean>(() => load('device.sendCard', false));
+  const setWithCard = (v: boolean) => { setWithCard0(v); save('device.sendCard', v); };
+  const [drawer, setDrawer0] = useState<boolean>(() => load('device.contactsDrawer', false));
+  const setDrawer = (v: boolean) => { setDrawer0(v); save('device.contactsDrawer', v); };
+  /** the WhatsApp chat opened last, to mark ✓ or ✗ */
+  const [last, setLast] = useState<Rcpt | null>(null);
   const setQueue = (q: Queue | null) => { setQueue0(q); storeQueue(q); };
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const copy = async (s: string) => { try { await navigator.clipboard.writeText(s); return true; } catch { return false; } };
-  const body = () => { const s = text().trim(); if (!s) say('পাঠানোর মতো লেখা নেই'); return s; };
+  const body = () => {
+    const s = text().trim();
+    if (!s) { say('পাঠানোর মতো লেখা নেই'); return s; }
+    return withCard ? s + cardLines(loadMyCard(), t) : s;
+  };
+  /** people on WhatsApp: those marked ✗ (or with a landline) are left out */
+  const onWhatsApp = (list: Rcpt[]) => {
+    const keep = list.filter((r) => { const c = contactByPhone(contacts, r.value); return waState({ phones: [r.value], wa: c?.wa }) !== 'no'; });
+    if (keep.length < list.length) say('{n} জন বাদ গেল: WhatsApp নেই (✗)', { n: num(list.length - keep.length, lang) });
+    return keep;
+  };
+  const mark = async (r: Rcpt, wa: 'yes' | 'no') => {
+    const c = contactByPhone(contacts, r.value);
+    if (!c) return say('এই নম্বরটা কন্টাক্টে নেই, তাই চিহ্ন রাখা গেল না');
+    await updateContact({ ...c, wa });
+    say(wa === 'yes' ? '{n}: WhatsApp ✓' : '{n}: WhatsApp নেই ✗ — পরের বার বাদ যাবে', { n: c.name });
+  };
   /** a person picked from the suggestions or the list: their number and e-mail */
   const person = (c: Contact, phone?: string) => {
     const ph = phone ?? c.phones[0];
@@ -216,9 +263,12 @@ export function SendBar({ text, subject, say }: Props) {
       const ok = await copy(s);
       if (ok) say('লেখা কপি হয়েছে; {app}-এ চেপে ধরে Paste করুন', { app: x.name }); else say('কপি করা গেল না');
     }
-    const nums = numbers();
+    const all = numbers();
+    const nums = x.id === 'whatsapp' ? onWhatsApp(all) : all;
     const adds = addresses();
+    if (x.id === 'whatsapp' && !nums.length && all.length) return;
     if (x.id === 'whatsapp' && nums.length > 1) return startQueue('whatsapp', nums, s);
+    if (x.id === 'whatsapp' && nums.length === 1) setLast(nums[0]);
     if ((x.id === 'email' || x.id === 'gmail') && adds.length > MAIL_BATCH) {
       const parts: Rcpt[] = [];
       for (let i = 0; i < adds.length; i += MAIL_BATCH) parts.push({ name: `${i + 1}–${Math.min(adds.length, i + MAIL_BATCH)}`, value: adds.slice(i, i + MAIL_BATCH).map((r) => r.value).join(',') });
@@ -230,6 +280,7 @@ export function SendBar({ text, subject, say }: Props) {
     if (!queue) return;
     const r = queue.items[queue.at];
     go(queue.kind === 'whatsapp' ? linkFor('whatsapp', queue.text, r.value) : linkFor(queue.kind, queue.text, '', queue.subject, r.value));
+    if (queue.kind === 'whatsapp') setLast(r);
     const at = queue.at + 1;
     if (at >= queue.items.length) { setQueue(null); say('তালিকার সবাইকে খোলা হয়েছে'); } else setQueue({ ...queue, at });
   };
@@ -292,13 +343,65 @@ export function SendBar({ text, subject, say }: Props) {
           </div>
         )}
       </Popover>
+      <button type="button" className={'send-btn' + (withCard ? ' on' : '')} aria-pressed={withCard} data-testid="send-card" onPointerDown={keep}
+        title={t('আমার কার্ড: মেসেজের শেষে আপনার নাম-নম্বর, যেন প্রাপক সেভ করে রাখেন (সেটিংস → কন্টাক্টস-এ লিখুন)')}
+        onClick={() => { if (!withCard && !loadMyCard().phone && !loadMyCard().name) say('আগে সেটিংস → অ্যাপ → কন্টাক্টস → আমার কার্ড-এ নাম আর নম্বর লিখুন'); setWithCard(!withCard); }}>🪪 {t('আমার কার্ড')}</button>
+      {canShare && (
+        <button type="button" className="send-btn" data-testid="send-card-file" onPointerDown={keep} title={t('আমার কার্ড (.vcf) শেয়ার: WhatsApp বা অন্য অ্যাপে পাঠালে প্রাপক এক চাপে সেভ করতে পারেন')}
+          onClick={() => {
+            const c = loadMyCard();
+            if (!c.name && !c.phone) return say('আগে সেটিংস → অ্যাপ → কন্টাক্টস → আমার কার্ড-এ নাম আর নম্বর লিখুন');
+            const f = new File([toVcf([{ name: c.name || c.phone, company: c.company || undefined, phones: c.phone ? [c.phone] : [], emails: c.email ? [c.email] : [] }])], (c.name || 'card') + '.vcf', { type: 'text/vcard' });
+            void navigator.share({ files: [f], title: c.name }).catch(() => undefined);
+          }}>⤴ {t('কার্ড ফাইল')}</button>
+      )}
+      <button type="button" className={'send-btn' + (drawer ? ' on' : '')} aria-pressed={drawer} data-testid="send-drawer-toggle" onPointerDown={keep}
+        title={t('ডান পাশে কন্টাক্টের প্যানেল')} onClick={() => setDrawer(!drawer)}>▤ {t('প্যানেল')}</button>
+      {createPortal(
+        drawer ? (
+          <aside className="contacts-drawer glass" data-testid="contacts-drawer" aria-label={t('কন্টাক্ট')}>
+            <header>
+              <b>👥 {t('কন্টাক্ট')}</b>
+              <small className="muted">{t('বেছে “যোগ করুন” চাপলে প্রাপকের ঘরে যায়')}</small>
+              <button type="button" className="tb" data-testid="contacts-drawer-close" aria-label={t('বন্ধ')} title={t('বন্ধ')} onClick={() => setDrawer(false)}>›</button>
+            </header>
+            <ContactBrowser mode="pick" tall onPick={(p) => {
+              const people = expandPick(p, contacts);
+              setPhones((l) => addTo(l, people.filter((c) => c.phones[0]).map((c) => ({ name: c.name, value: c.phones[0] }))));
+              setMails((l) => addTo(l, people.filter((c) => c.emails[0]).map((c) => ({ name: c.name, value: c.emails[0] }))));
+              say('{n} জন যোগ হলো', { n: String(people.length) });
+            }} />
+          </aside>
+        ) : (
+          <button type="button" className="contacts-edge" data-testid="contacts-edge" title={t('কন্টাক্টের প্যানেল খুলুন')} aria-label={t('কন্টাক্টের প্যানেল খুলুন')} onClick={() => setDrawer(true)}><span aria-hidden="true">👥</span> {t('কন্টাক্ট')}</button>
+        ),
+        document.body,
+      )}
+      {last && !queue && createPortal(
+        <aside className="send-queue" data-testid="send-mark" aria-live="polite">
+          <p>{t('{n}-এর WhatsApp খুলেছে — পৌঁছাল?', { n: last.name || last.value })}</p>
+          <div className="row">
+            <button type="button" className="btn small" data-testid="send-mark-yes" onClick={() => { void mark(last, 'yes'); setLast(null); }}>✓ {t('আছে')}</button>
+            <button type="button" className="btn small" data-testid="send-mark-no" onClick={() => { void mark(last, 'no'); setLast(null); }}>✗ {t('WhatsApp নেই')}</button>
+            <button type="button" className="btn small" onClick={() => setLast(null)}>{t('পরে')}</button>
+          </div>
+        </aside>,
+        document.body,
+      )}
       {queue && next && createPortal(
         <aside className="send-queue" data-testid="send-queue" aria-live="polite">
           <header>
             <b>{queue.kind === 'whatsapp' ? 'WhatsApp' : queue.kind === 'gmail' ? 'Gmail' : t('ইমেইল')}</b>
             <span data-testid="send-queue-count">{num(queue.at + 1, lang)}/{num(queue.items.length, lang)}</span>
           </header>
-          <p data-testid="send-queue-next"><b>{next.name || next.value}</b>{next.name && queue.kind === 'whatsapp' ? <small> {next.value}</small> : null}</p>
+          {queue.kind === 'whatsapp' && last && (
+            <p className="send-queue-last" data-testid="send-queue-last">
+              <span>{t('আগের জন')}: <b>{last.name || last.value}</b></span>
+              <button type="button" className="tb" data-testid="send-mark-yes" title={t('WhatsApp আছে')} aria-label={t('WhatsApp আছে')} onClick={() => { void mark(last, 'yes'); setLast(null); }}>✓</button>
+              <button type="button" className="tb" data-testid="send-mark-no" title={t('WhatsApp নেই: পরের বার বাদ যাবে')} aria-label={t('WhatsApp নেই')} onClick={() => { void mark(last, 'no'); setLast(null); }}>✗</button>
+            </p>
+          )}
+          <p data-testid="send-queue-next"><span className="muted">{t('এবার')}:</span> <b>{next.name || next.value}</b>{next.name && queue.kind === 'whatsapp' ? <small> {next.value}</small> : null}</p>
           <div className="row">
             <button type="button" className="btn small primary" data-testid="send-queue-open" onClick={openNext}>▶ {t('খুলুন')}</button>
             <button type="button" className="btn small" data-testid="send-queue-skip" onClick={() => { const at = queue.at + 1; if (at >= queue.items.length) setQueue(null); else setQueue({ ...queue, at }); }}>⏭ {t('বাদ')}</button>

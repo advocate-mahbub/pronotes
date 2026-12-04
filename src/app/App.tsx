@@ -1214,9 +1214,9 @@ export function App() {
         <button type="button" className={'tb' + (craftOpen ? ' on' : '')} title={t('অ্যাপস: Word, PDF, Sheet, Slides')} aria-label={t('অ্যাপস: Word, PDF, Sheet, Slides')} data-testid="craft-toggle" onClick={() => { if (!craftOpen) rememberCaret(); setLawDictionaryOpen(false); setCraftOpen((v) => !v); }}>▦</button>
         <button type="button" className="tb theme" data-testid="theme" data-theme-mode={theme} title={t(themeLabel[theme])} aria-label={t(themeLabel[theme])}
           onClick={() => setTheme(themeNext[theme])}>{THEME_ICON[theme]}</button>
-        {/* with a draft open, Settings is File → অপশনস (decisions.md 152) */}
-        {(!textDoc || craftOpen || lawDictionaryOpen || settingsOpen) && <button type="button" className={'tb' + (settingsOpen ? ' on' : '')} title={t('সেটিংস')} aria-label={t('সেটিংস')} data-testid="settings"
-          onClick={() => setSettingsOpen((v) => !v)}>⚙</button>}
+        {/* ⚙ always (decisions.md 173, the owner's request; File → অপশনস opens the same Settings) */}
+        <button type="button" className={'tb settings-btn' + (settingsOpen ? ' on' : '')} title={t('সেটিংস')} aria-label={t('সেটিংস')} data-testid="settings"
+          onClick={() => setSettingsOpen((v) => !v)}>⚙</button>
         <button type="button" className="tb top-fold" title={t('উপরের বার গুটিয়ে রাখুন')} aria-label={t('উপরের বার গুটিয়ে রাখুন')} data-testid="top-collapse"
           onPointerDown={(e) => e.preventDefault()} onClick={() => setTopMin(true)}>⌃</button>
       </header>

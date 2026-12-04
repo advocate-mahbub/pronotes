@@ -8,7 +8,7 @@ test('File tab: one place for New, Info, Save As, Print, Export, Close and Optio
   await expect(page.getByTestId('tab-file')).toBeVisible();
   // moved, not copied (decisions.md 152)
   await expect(page.getByTestId('share')).toHaveCount(0);
-  await expect(page.getByTestId('settings')).toHaveCount(0);
+  await expect(page.getByTestId('settings')).toBeVisible(); // ⚙ back at the top (decisions.md 173)
   await expect(page.getByTestId('new-doc')).toHaveCount(0);
 
   await openFile(page, 'home');
