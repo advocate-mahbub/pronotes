@@ -31,6 +31,8 @@ export interface ParagraphFormat {
   border: ParaBorder | null;
   /** Home → Shading: the paragraph's background, hex without '#'. */
   shade: string | null;
+  /** Layout → Line Numbers → suppress for this paragraph (decisions.md 156). */
+  noLineNum: boolean;
 }
 
 export type ParaBorder = 'box' | 'top' | 'bottom' | 'topbottom';
@@ -140,14 +142,14 @@ export function indentEach(state: EditorState, tr: Transaction, dispatch: ((tr: 
   return changed;
 }
 
-const P_ATTRS: (keyof ParagraphFormat)[] = ['indL', 'indR', 'first', 'spBefore', 'spAfter', 'lineRule', 'lineVal', 'keepNext', 'keepLines', 'breakBefore', 'widow', 'border', 'shade'];
+const P_ATTRS: (keyof ParagraphFormat)[] = ['indL', 'indR', 'first', 'spBefore', 'spAfter', 'lineRule', 'lineVal', 'keepNext', 'keepLines', 'breakBefore', 'widow', 'border', 'shade', 'noLineNum'];
 const TEXT_ATTRS: (keyof ParagraphFormat)[] = ['lineRule', 'border', 'shade'];
 
 export const ParagraphFormatting = Extension.create({
   name: 'paragraphFormat',
   addGlobalAttributes() {
     const attr = (key: keyof ParagraphFormat) => {
-      const isBool = ['keepNext', 'keepLines', 'breakBefore', 'widow'].includes(key);
+      const isBool = ['keepNext', 'keepLines', 'breakBefore', 'widow', 'noLineNum'].includes(key);
       const dflt = key === 'widow' ? true : isBool ? false : null;
       return {
         default: dflt,

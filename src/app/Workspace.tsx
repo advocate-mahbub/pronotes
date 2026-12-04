@@ -224,6 +224,7 @@ export function Workspace(p: Props) {
   layoutRef.current = {
     on: legal && !reflow && p.view.layout === 'print', zoom, pageW: geo.pw, pageH: geo.ph, mt: geo.mt, mb: geo.mb, ml: geo.ml, mr: geo.mr,
     footerDist: FOOTER_DIST / 15, gap: 24, footer: footerText, footerAlign: pg.pageNumbers.align,
+    lineNumbers: pg.lineNumbers === 'page' || pg.lineNumbers === 'continuous' ? pg.lineNumbers : null, lang: pg.lang,
   };
   const cb = useRef(p);
   cb.current = p;
@@ -591,9 +592,13 @@ export function Workspace(p: Props) {
     const pb = design.pageBorder;
     const less = pb ? (PAGE_BORDER_FROM_TEXT_PT + PAGE_BORDER_WIDTH_PT[pb]) * 20 : 0;
     const m = (tw: number) => inch(Math.max(0, tw - less));
-    el.textContent = `@page { size: ${inch(pwTw)} ${inch(phTw)}; margin: ${m(pg.margins.top)} ${m(pg.margins.right)} ${m(pg.margins.bottom)} ${m(pg.margins.left)};` +
+    // Line Numbers: the browser does not print into the page margins, so the left margin lends the
+    // numbers 0.75" of the text box (as padding); the text keeps its place and width (decisions.md 156)
+    const lnRoom = pg.lineNumbers === 'page' || pg.lineNumbers === 'continuous' ? Math.min(1080, Math.max(0, pg.margins.left - less)) : 0;
+    el.textContent = `@page { size: ${inch(pwTw)} ${inch(phTw)}; margin: ${m(pg.margins.top)} ${m(pg.margins.right)} ${m(pg.margins.bottom)} ${m(pg.margins.left - lnRoom)};` +
       (pb ? ` padding: ${PAGE_BORDER_FROM_TEXT_PT}pt; border: ${pageBorderCss(pb)};` : '') +
-      (pg.pageNumbers.show ? ` ${box} { content: ${content}; font: 11pt "Noto Sans Bengali", sans-serif; vertical-align: top; padding-top: ${inch(pg.margins.bottom - FOOTER_DIST - less)}; }` : '') + ' }';
+      (pg.pageNumbers.show ? ` ${box} { content: ${content}; font: 11pt "Noto Sans Bengali", sans-serif; vertical-align: top; padding-top: ${inch(pg.margins.bottom - FOOTER_DIST - less)}; }` : '') + ' }' +
+      (lnRoom ? ` @media print { html body .page.ln-on .page-body { padding-left: ${inch(lnRoom)} !important; } }` : '');
   }, [legal, layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Make a file in one format and save it or share it. Large converters are loaded on first use. */
@@ -795,7 +800,7 @@ export function Workspace(p: Props) {
         {legal && !reflow && p.view.ruler && (
           <div className="ruler-wrap"><Ruler editor={editor} pageW={geo.pw} ml={geo.ml} mr={geo.mr} zoom={zoom} unit={p.view.rulerUnit} legal={legal} /></div>
         )}
-        <div className={'page ' + kind + (reflow ? ' phone' : '') + (legal && !reflow && p.view.layout === 'print' ? ' print-layout' : '') + (legal && p.view.grid.on && p.view.grid.tables ? ' grid-tables' : '')}
+        <div className={'page ' + kind + (reflow ? ' phone' : '') + (legal && !reflow && p.view.layout === 'print' ? ' print-layout' : '') + (legal && p.view.grid.on && p.view.grid.tables ? ' grid-tables' : '') + (layoutRef.current.on && layoutRef.current.lineNumbers ? ' ln-on' : '')}
           data-kind={kind} data-lang={legal ? pg.lang : undefined} data-testid="page" ref={pageRef}
           style={legal && design.pageColor ? { background: '#' + design.pageColor } : undefined}>
           {legal && !reflow && p.view.layout === 'print' && (design.watermark || design.pageBorder) && (

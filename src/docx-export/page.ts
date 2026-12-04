@@ -24,6 +24,8 @@ export interface PageSetup {
   watermark?: { text: string } | null;
   pageColor?: string | null;
   pageBorder?: 'single' | 'double' | 'thick' | 'dashed' | null;
+  /** Layout → Line Numbers (decisions.md 156). Missing = none. */
+  lineNumbers?: 'page' | 'continuous' | null;
 }
 
 const MM = 1440 / 25.4;

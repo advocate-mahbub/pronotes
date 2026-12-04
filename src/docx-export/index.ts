@@ -5,7 +5,7 @@
  * indents, line spacing, keep options …) are written in Word's own units. Plain notes get simple styles.
  */
 import {
-  AlignmentType, BorderStyle, Document, Footer, Header, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
+  AlignmentType, BorderStyle, Document, Footer, Header, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
   Tab, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType, HeightRule, ShadingType, VerticalAlignTable, type IParagraphOptions, type IRunOptions, type ParagraphChild,
 } from 'docx';
 import JSZip from 'jszip';
@@ -146,6 +146,7 @@ function paragraphOptions(a: Record<string, unknown> = {}): Partial<IParagraphOp
   }
   if (Object.keys(sp).length) o.spacing = sp;
   if (a.keepNext) o.keepNext = true;
+  if (a.noLineNum === true) o.suppressLineNumbers = true;
   if (a.keepLines) o.keepLines = true;
   if (a.breakBefore) o.pageBreakBefore = true;
   if (a.widow === false) o.widowControl = false;
@@ -386,6 +387,10 @@ export function buildDocx(doc: JSONContent, title: string, f: DocFormat = DEFAUL
                 margin: { ...page.margins, header: HEADER_DIST, footer: FOOTER_DIST },
                 borders,
               },
+          // Layout → Line Numbers (decisions.md 156): Word's own numbering, 0.25" from the text
+          ...(page.lineNumbers === 'page' || page.lineNumbers === 'continuous'
+            ? { lineNumbers: { countBy: 1, distance: 360, restart: page.lineNumbers === 'page' ? LineNumberRestartFormat.NEW_PAGE : LineNumberRestartFormat.CONTINUOUS } }
+            : {}),
         },
         // the watermark rides in the header, as in Word; the marker becomes Word's VML shape after packing
         headers: design.watermark ? { default: new Header({ children: [new Paragraph({ children: [new TextRun(WATERMARK_MARK)] })] }) } : undefined,

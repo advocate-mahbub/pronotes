@@ -28,6 +28,9 @@ export interface PageLayout {
   /** Footer text for page n of total ('' = no page numbers). */
   footer: (n: number, total: number) => string;
   footerAlign: 'left' | 'center' | 'right';
+  /** Layout → Line Numbers (decisions.md 156), and the digits they are written in. */
+  lineNumbers?: 'page' | 'continuous' | null;
+  lang?: 'bn' | 'en';
 }
 
 export interface PageBreakInfo {
