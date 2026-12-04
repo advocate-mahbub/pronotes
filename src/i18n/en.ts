@@ -1519,4 +1519,12 @@ export const EN: Record<string, string> = {
   "কন্টাক্ট, তালিকা আর গ্রুপ এই ডিভাইসের ব্যাকআপ ফাইলে আর আপনার নিজের Google Drive-এর ব্যাকআপে যাবে, তাই অন্য ডিভাইসে ফেরত আনা যায়। বন্ধ থাকলে কন্টাক্ট শুধু এই ডিভাইসেই থাকে। ফাইলটা কাউকে দিলে কন্টাক্টও তার কাছে যায়।": "Contacts, lists and groups go into this device's backup file and your own Google Drive backup, so another device can bring them back. Off: contacts stay on this device only. Whoever gets the file gets the contacts too.",
   "কন্টাক্ট বদলানো হলো": "Contact changed",
   "কন্টাক্ট যোগ হলো": "Contact added",
+  "ফুটনোট": "Footnote",
+  "ফুটনোট ইনসার্ট": "Insert footnote",
+  "ফুটনোট ইনসার্ট (Ctrl+Alt+F): ক্যারেটে নম্বর, নোট পাতার নিচে": "Insert footnote (Ctrl+Alt+F): a number at the caret, the note at the foot of the page",
+  "আগের ফুটনোট": "Previous footnote",
+  "পরের ফুটনোট": "Next footnote",
+  "ফুটনোটের লেখা…": "Footnote text…",
+  "ফুটনোট মুছুন": "Delete footnote",
+  "রেফারেন্স": "References",
 };

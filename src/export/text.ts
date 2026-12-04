@@ -15,7 +15,18 @@ export interface TextOptions {
 }
 
 /** Text of a node; text typed in Bijoy (ANSI typing) comes back as Unicode. */
-const textOf = (n: JSONContent): string => n.type === 'xref' ? String(n.attrs?.label ?? '') : (n.text && isBijoyFont(nodeFont(n as never)) ? fixNukta(toUnicode(n.text)) : n.text ?? '');
+/** footnotes met while writing (decisions.md 162): the number in the text, the notes at the end */
+let NOTES: string[] | null = null;
+let NOTE_MD = false;
+let NOTE_LANG: DocLang = 'bn';
+const noteMark = (n: number) => (NOTE_MD ? `[^${n}]` : '[' + (NOTE_LANG === 'en' ? String(n) : String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)])) + ']');
+function footnote(n: JSONContent): string {
+  if (!NOTES) return '';
+  NOTES.push(String(n.attrs?.text ?? ''));
+  return noteMark(NOTES.length);
+}
+const notesAtEnd = (sep: string) => (NOTES?.length ? sep + NOTES.map((t, i) => (NOTE_MD ? `[^${i + 1}]: ` : noteMark(i + 1) + ' ') + t).join(sep) : '');
+const textOf = (n: JSONContent): string => n.type === 'footnote' ? footnote(n) : n.type === 'xref' ? String(n.attrs?.label ?? '') : (n.text && isBijoyFont(nodeFont(n as never)) ? fixNukta(toUnicode(n.text)) : n.text ?? '');
 const inline = (nodes: JSONContent[] = []) => nodes.map((n) => (n.type === 'hardBreak' ? '\n' : textOf(n))).join('');
 
 /** Markdown for the inline content with bold/italic/strike/sup/sub. */
@@ -23,6 +34,7 @@ function inlineMd(nodes: JSONContent[] = []): string {
   return nodes
     .map((n) => {
       if (n.type === 'hardBreak') return '  \n';
+      if (n.type === 'footnote') return textOf(n);
       let s = textOf(n).replace(/([\\`*_[\]#|<>~])/g, '\\$1');
       if (!s.trim()) return s;
       const marks = new Set((n.marks || []).map((m) => m.type));
@@ -90,13 +102,19 @@ function walk(nodes: JSONContent[], o: TextOptions, md: boolean, out: string[], 
 /** Plain text, Windows line endings (Notepad on older Windows shows \n-only files on one line). */
 export function toPlainText(doc: JSONContent, o: TextOptions): string {
   const out: string[] = [];
-  walk(doc.content || [], o, false, out, { n: 0 });
-  return out.join('\r\n');
+  NOTES = []; NOTE_MD = false; NOTE_LANG = o.lang;
+  try {
+    walk(doc.content || [], o, false, out, { n: 0 });
+    return out.join('\r\n') + notesAtEnd('\r\n');
+  } finally { NOTES = null; }
 }
 
 export function toMarkdown(doc: JSONContent, title: string, o: TextOptions): string {
   const out: string[] = [];
-  walk(doc.content || [], o, true, out, { n: 0 });
-  // paragraphs need a blank line between them in Markdown
-  return ('# ' + title + '\n\n' + out.join('\n\n')).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  NOTES = []; NOTE_MD = true; NOTE_LANG = o.lang;
+  try {
+    walk(doc.content || [], o, true, out, { n: 0 });
+    // paragraphs need a blank line between them in Markdown
+    return ('# ' + title + '\n\n' + out.join('\n\n') + notesAtEnd('\n\n')).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  } finally { NOTES = null; }
 }

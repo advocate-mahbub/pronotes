@@ -16,6 +16,7 @@ import { LineNumbers } from './line-numbers';
 import { Picture } from './picture';
 import { Comment } from './comments';
 import { Bookmark, Xref } from './bookmarks';
+import { Footnote } from './footnotes';
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
@@ -89,6 +90,7 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     Picture,
     Comment,
     Bookmark,
+    Footnote.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     Xref.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     Multilevel,
     SelectionMark,

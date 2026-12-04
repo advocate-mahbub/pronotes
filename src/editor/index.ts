@@ -20,3 +20,4 @@ export * from './line-numbers';
 export * from './picture';
 export * from './comments';
 export * from './bookmarks';
+export * from './footnotes';

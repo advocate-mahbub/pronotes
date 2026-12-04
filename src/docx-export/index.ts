@@ -5,7 +5,7 @@
  * indents, line spacing, keep options …) are written in Word's own units. Plain notes get simple styles.
  */
 import {
-  AlignmentType, BookmarkEnd, BookmarkStart, BorderStyle, bookmarkUniqueNumericId, CommentRangeEnd, CommentRangeStart, CommentReference, Document, ExternalHyperlink, Footer, InternalHyperlink, Header, ImageRun, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
+  AlignmentType, BookmarkEnd, BookmarkStart, BorderStyle, bookmarkUniqueNumericId, CommentRangeEnd, CommentRangeStart, CommentReference, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, InternalHyperlink, Header, ImageRun, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
   Tab, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType, HeightRule, ShadingType, VerticalAlignTable, type IParagraphOptions, type IRunOptions, type ParagraphChild,
 } from 'docx';
 import JSZip from 'jszip';
@@ -193,6 +193,11 @@ function runs(nodes: JSONContent[] = []): ParagraphChild[] {
     const before = prev;
     prev = n.type === 'text' ? n.text ?? '' : '';
     if (n.type === 'hardBreak') out.push(new TextRun({ break: 1 }));
+    else if (n.type === 'footnote') {
+      // References → Footnote (decisions.md 162): Word's own footnote (Word numbers it 1, 2, 3)
+      const lines = String(n.attrs?.text ?? '').split('\n');
+      out.push(new FootnoteReferenceRun({ children: lines.map((l) => new Paragraph({ children: l ? runs([{ type: 'text', text: l }]) : [] })) }));
+    }
     else if (n.type === 'xref') {
       // a cross-reference: what it shows now, a link to its bookmark in Word
       const label = String(n.attrs?.label ?? '');
