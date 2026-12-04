@@ -1676,3 +1676,60 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .pop .bkm-go { flex: 1; text-align: left; min-height: 40px; background: none; border: 0; color: var(--fg); padding: 4px 6px; border-radius: 6px; }
 .pop .bkm-go:hover { background: var(--hover, rgba(0,0,0,.05)); }
 .pop .bkm-go small { color: var(--muted); }
+
+/* Contacts (decisions.md 161): the list in Mailings → 👥 and in Settings */
+.cb { display: flex; flex-direction: column; gap: 6px; min-width: min(340px, 86vw); }
+.pop .cb-menu { min-width: min(360px, 90vw); }
+.pop:has(.cb-menu) { max-width: min(400px, calc(100vw - 16px)); }
+.cb-tabs { display: flex; gap: 4px; }
+.cb-tabs button, .pop .cb .cb-tabs button { flex: 1; text-align: center; min-height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: 600 14px var(--f-sans); cursor: pointer; }
+.cb-tabs button[aria-selected="true"], .pop .cb .cb-tabs button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--gold); }
+.cb-search, .cb-filters { display: flex; gap: 4px; align-items: center; }
+.cb-search input { flex: 1; min-width: 0; min-height: 42px; font-size: 16px; }
+.cb-search select, .cb-filters select { min-height: 42px; font-size: 14px; max-width: 46%; }
+.cb-filters select { flex: 1; max-width: none; }
+.cb-filters .chip { min-height: 34px; padding: 2px 10px; font-size: 13px; }
+.cb-letters { display: flex; gap: 2px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.cb-letter, .pop .cb .cb-letter { flex: 0 0 auto; padding: 0 6px; text-align: center; min-width: 32px; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: 600 14px var(--f-sans); cursor: pointer; }
+.cb-letter.on, .pop .cb .cb-letter.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.cb-list { overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.cb-row { position: absolute; left: 0; right: 0; }
+.cb-item { display: flex; align-items: center; gap: 2px; height: 100%; padding: 0 4px; border-bottom: 1px solid var(--line); }
+.cb-item.on { background: var(--accent-soft); }
+.pop .cb .cb-pick, .cb .cb-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 6px; border: 0; background: none; color: var(--fg); text-align: left; cursor: pointer; }
+.cb-check { font-size: 18px; }
+.cb-text { display: flex; flex-direction: column; min-width: 0; }
+.cb-text b, .cb-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb-text small { color: var(--muted); font-size: 12px; }
+.cb-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cb-count { flex: 1; color: var(--muted); font-size: 13px; }
+.pop .cb .btn, .cb .btn { min-height: 38px; padding: 0 12px; text-align: center; border: 1px solid var(--line); background: var(--bg); }
+.pop .cb .btn.primary, .cb .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pop .cb .btn:disabled { opacity: .5; }
+.cb-name { display: flex; gap: 4px; }
+.cb-name input { flex: 1; min-width: 0; min-height: 40px; font-size: 16px; }
+.cb-empty { padding: 12px 4px; }
+.cs { display: flex; flex-direction: column; gap: 8px; }
+.cs-form, .cs-import { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.cs-form label, .cs-import label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+.cs-form .sel, .cs-import .sel { min-height: 42px; font-size: 16px; }
+.cs-books { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cs-books li { display: flex; align-items: center; gap: 4px; min-height: 40px; }
+.cs-books li > span { flex: 1; }
+.cs-msg { margin: 0; color: var(--accent); }
+.btn.danger { color: #fff; background: #c62828; border-color: #c62828; }
+/* the number and e-mail fields hold several people as chips */
+.ribbon .send-field { align-items: center; gap: 2px; flex-wrap: nowrap; }
+.rcpt { display: inline-flex; align-items: center; gap: 2px; max-width: 9em; min-height: 32px; padding: 0 2px 0 8px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcpt > button { border: 0; background: none; color: inherit; min-width: 26px; min-height: 26px; cursor: pointer; }
+.tb.rcpt.more, .rcpt.more { padding: 0 8px; cursor: pointer; font-weight: 600; }
+.send-suggest { max-height: 252px; }
+.pop .rcpt-all { max-height: 50vh; overflow-y: auto; }
+.rcpt-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; }
+.rcpt-line small { color: var(--muted); }
+/* several WhatsApp chats opened one after another */
+.send-queue { position: fixed; right: 16px; bottom: 96px; z-index: 45; width: min(320px, 90vw); display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  background: var(--sheet); color: var(--fg); border: 1px solid var(--line); border-left: 4px solid #25d366; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.send-queue header { display: flex; justify-content: space-between; }
+.send-queue p { margin: 0; }
+.send-queue small { font-size: 12px; line-height: 1.4; }

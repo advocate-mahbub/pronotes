@@ -14,6 +14,7 @@ import { KEEP_CHOICES, type DriveBackup } from '../storage/gdrive';
 import type { BackupLast } from './backup-status';
 import type { VoiceModes } from './voice-modes';
 import { NumberField } from './NumberField';
+import { ContactsSettings } from './ContactsSettings';
 import { FontSample } from './FontSample';
 import { loadQuotePrefs, saveQuotePrefs, quoteList, type Quote, type QuotePrefs } from './font-quotes';
 import { PALETTES, KB_THEMES, KB_H_MIN, KB_H_MAX, KB_LIFT_MIN, KB_LIFT_MAX, KB_CLEAR_MAX, LOOK_STYLES, applyPalette, loadPalette, loadKbLook, saveKbLook, loadLook, saveLook, colorsOf, contrast, textOn, loadKbHeight, saveKbHeight, loadKbLift, saveKbLift, type Palette, type KbLook, type KbColors, type Look } from './look';
@@ -589,6 +590,8 @@ export function Settings(p: Props) {
   const setConvertAsk = (v: boolean) => { setConvertAsk0(v); save('fontConvertAsk', v); };
   // "ফন্টও রাখুন" (decisions.md 82): off by default, remembered on this device
   const [withFonts, setWithFonts0] = useState<boolean>(() => load('device.backupFonts', false));
+  const [withContacts, setWithContacts0] = useState<boolean>(() => load('device.backupContacts', false));
+  const setWithContacts = (v: boolean) => { setWithContacts0(v); save('device.backupContacts', v); };
   const setWithFonts = (v: boolean) => { setWithFonts0(v); save('device.backupFonts', v); };
   // the imported Oxford law data in backups: off by default, on this device (decisions.md 92)
   const [withOxford, setWithOxford0] = useState<boolean>(() => load('device.backupOxford', false));
@@ -948,6 +951,9 @@ export function Settings(p: Props) {
             </div>
             <p className="note">{t('তালিকায় নেই? ফন্ট ফাইল যোগ করুন')} — <button type="button" className="linkbtn" data-testid="app-font-add" onClick={() => { save('device.fold.own-fonts', true); setTab('font'); }}>{t('ফন্ট ও বিজয়')}</button></p>
           </Group>
+          <Group title={t('কন্টাক্টস')} fold={{ id: 'contacts' }} info="নিজের কন্টাক্ট: হাতে যোগ করুন, বা CSV ফাইল থেকে (Google Contacts-এর বা যেকোনো তালিকা) — প্রতিটা ফাইল নিজের নামে আলাদা তালিকা হয়, যেমন “ঢাকা বার”। যত খুশি রাখা যায়; ব্যক্তিদের নিয়ে গ্রুপ বানানো যায়। মেইলিং → 👥 থেকে একজন, অনেকজন বা পুরো গ্রুপ বেছে মেসেজ পাঠানো যায়। শুধু এই ডিভাইসে থাকে; ব্যাকআপ (Drive সহ) নিতে চাইলে ব্যাকআপে “কন্টাক্টও রাখুন” চালু করুন।">
+            <ContactsSettings />
+          </Group>
           <Group title={t('ব্যাকআপ')} info="সব ড্রাফট (ট্র্যাশসহ), শেখা শব্দ, নিজের লেআউট, ভয়েসের সংশোধন আর সেটিংস একটা ফাইলে (ফন্ট ফাইল বাদে)। দুই জায়গায় রাখা যায়: এই ডিভাইসে (iPad-এ Files বা iCloud Drive) আর আপনার নিজের Google Drive-এর “ProNotes Backups” ফোল্ডারে। Drive-এ Gemini key কখনো যায় না। ফেরত আনলে একই ড্রাফট আলাদা কপি হয় না: যেটা পরে বদলানো হয়েছে সেটা থাকে, অন্যটা ড্রাফটের ভার্সন-ইতিহাসে রাখা হয়, তাই কিছু হারায় না।" fold={{ id: 'backup', summary: !p.backupInfo.last.drive && !p.backupInfo.last.device ? t('এখনো কোনো ব্যাকআপ নেওয়া হয়নি')
             : t('শেষ ব্যাকআপ') + ': ' + formatDateTime(Math.max(p.backupInfo.last.drive ?? 0, p.backupInfo.last.device ?? 0), p.uiLang) }}>
             <p className="backup-status muted" data-testid="backup-status">
@@ -967,6 +973,7 @@ export function Settings(p: Props) {
                 : <button type="button" className="btn" data-testid="drive-connect" onClick={p.drive.onConnect}>☁ {t('Google দিয়ে যুক্ত করুন')}</button>)}
             </div>
             <Check testid="backup-fonts" checked={withFonts} onChange={setWithFonts} label={t('ফন্টও রাখুন')} info="নিজের যোগ করা ফন্ট ফাইলগুলোও এই ডিভাইসের ব্যাকআপ ফাইলে যায়, তাই Google Drive ছাড়াও নতুন ডিভাইসে ফন্টসহ সব ফেরত আসে। ফাইল বড় হয় (প্রতিটা ফন্ট ০.৫–২ MB)। ফাইলটা কাউকে দিলে ফন্টও তার কাছে যায় — SutonnyOMJ-এর মতো লাইসেন্সের ফন্ট থাকলে খেয়াল রাখবেন। Drive-এর ব্যাকআপে ফন্ট যায় না, কারণ ফন্ট আলাদা “ProNotes Fonts” ফোল্ডারে থাকে।" />
+            <Check testid="backup-contacts" checked={withContacts} onChange={setWithContacts} label={t('কন্টাক্টও রাখুন')} info="কন্টাক্ট, তালিকা আর গ্রুপ এই ডিভাইসের ব্যাকআপ ফাইলে আর আপনার নিজের Google Drive-এর ব্যাকআপে যাবে, তাই অন্য ডিভাইসে ফেরত আনা যায়। বন্ধ থাকলে কন্টাক্ট শুধু এই ডিভাইসেই থাকে। ফাইলটা কাউকে দিলে কন্টাক্টও তার কাছে যায়।" />
             <Check testid="backup-oxford" checked={withOxford} onChange={setWithOxford} label={t('Oxford ডিকশনারির ডেটাও রাখুন')} info="আমদানি করা Oxford আইনের ডেটা বড়, আর অন্যকে দেওয়ার জিনিস নয় — তাই ডিফল্টে ব্যাকআপে যায় না; দরকার হলে Drive-এ রাখা ZIP থেকে আবার আনা যায়। আপনার নিজের শব্দ, বাংলা অর্থ আর সম্পর্ক সবসময় ব্যাকআপে যায়। Drive-এর ব্যাকআপেও একই নিয়ম।" />
             {p.ai.key && (
               <Check testid="backup-key" checked={withKey} onChange={setWithKey} label={t('Gemini key-ও ব্যাকআপে')} info="শুধু এই ডিভাইসের ফাইলে Gemini key-ও রাখুন (ফাইলটা তখন পাসওয়ার্ডের মতো গোপনে রাখবেন)। Drive-এ key যায় না।" />

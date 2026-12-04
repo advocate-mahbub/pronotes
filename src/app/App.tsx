@@ -653,7 +653,7 @@ export function App() {
 
   const backup = async (withKey = false, withFonts = false) => {
     try {
-      const f = await exportAll(prefs(), new Date(), withKey && geminiKey ? geminiKey : undefined, withFonts, load('device.backupOxford', false));
+      const f = await exportAll(prefs(), new Date(), withKey && geminiKey ? geminiKey : undefined, withFonts, load('device.backupOxford', false), load('device.backupContacts', false));
       const ok = await saveFile(backupFileName(), new Blob([JSON.stringify(f)], { type: 'application/json' }));
       if (ok) { markBackup('device'); say(f.fonts?.length ? '{n}টা ড্রাফট, শব্দভান্ডার আর {f}টা ফন্টের ব্যাকআপ তৈরি হয়েছে' : '{n}টা ড্রাফট আর শব্দভান্ডারের ব্যাকআপ তৈরি হয়েছে', { n: f.docs.length, f: f.fonts?.length ?? 0 }); }
     } catch {
@@ -705,7 +705,7 @@ export function App() {
     setDriveBusy(true);
     try {
       await flushAll();
-      const f = await exportAll(prefs(), new Date(), undefined, false, load('device.backupOxford', false));
+      const f = await exportAll(prefs(), new Date(), undefined, false, load('device.backupOxford', false), load('device.backupContacts', false));
       await uploadBackup(tk, driveBackupName(), JSON.stringify(f), undefined, thisDevice);
       // only after the new one is safely in Drive: the oldest beyond the chosen number go to the Trash
       const gone = await pruneBackups(tk, driveKeep, undefined, thisDevice).catch(() => 0); // only this device's own
