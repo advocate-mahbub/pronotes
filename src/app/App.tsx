@@ -1135,6 +1135,10 @@ export function App() {
       const d = await createDoc(name.replace(/\.(txt|md)$/i, '') || tr('নতুন ড্রাফট'), content as Doc['content'], text, Date.now(), 'legal');
       await refresh(); await open(d.id); say('ফাইলটা নতুন ড্রাফট হয়ে খুলল');
     },
+    onCreate: async (title, content) => {
+      const d = await createDoc(title, content as Doc['content'], '', Date.now(), current.kind === 'note' ? 'note' : 'legal');
+      await refresh(); await open(d.id);
+    },
     onShowList: () => setSideOpen(true),
     onSaveNow: async () => { await flushAll(); say('এই ডিভাইসে সেভ হয়েছে'); },
     onDriveBackup: driveEnabled() && driveConnected ? () => void driveBackup() : undefined,

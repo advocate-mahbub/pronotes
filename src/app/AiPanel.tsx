@@ -23,6 +23,8 @@ interface Props {
   setPrivateWords: (w: string[]) => void;
   onOpenSettings: () => void;
   onClose?: () => void;
+  /** Review → অনুবাদ opens the assistant on a translation (decisions.md 169) */
+  initialTask?: Task;
 }
 
 type Step = 'prepare' | 'answer';
@@ -30,7 +32,7 @@ type Step = 'prepare' | 'answer';
 export function AiPanel(p: Props) {
   const { t } = useT();
   const { editor, say } = p;
-  const [task, setTask] = useState<Task>('polish');
+  const [task, setTask] = useState<Task>(p.initialTask ?? 'polish');
   const [custom, setCustom] = useState('');
   const [source, setSource] = useState(() => selectedOrAll(editor.view));
   const [off, setOff] = useState<Set<string>>(new Set());

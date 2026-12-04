@@ -19,6 +19,7 @@ import { NewComment, ReviewComments } from './Comments';
 import { BookmarkMenu, XrefMenu } from './Bookmarks';
 import { referencesTab } from './References';
 import { DrawTab, initDrawPrefs } from './DrawTab';
+import { ReviewTools, type ReviewExtras } from './ReviewTools';
 import { setDraw } from '../editor/drawing';
 import { NumberField } from './NumberField';
 import { LIST_STYLES } from '../editor/list-styles';
@@ -82,6 +83,8 @@ interface Props {
   mailings?: ReactNode;
   /** Comments shown on the page (Review → কমেন্ট, decisions.md 159). */
   comments?: { shown: boolean; setShown: (v: boolean) => void };
+  /** Review: Track Changes, Compare, spelling, Read Aloud, Translate, Restrict Editing (decisions.md 166–169) */
+  rx?: ReviewExtras;
   /** Home → Dictate: the page's 🎙, shown here while Home is open (decisions.md 153). */
   dictate?: ReactNode;
   /** Told whether Home's Dictate is on screen, so the floating 🎙 steps aside. */
@@ -656,6 +659,7 @@ export function Ribbon(p: Props) {
           {btn(t('ওয়ার্ড কাউন্ট'), t('শব্দ ও অক্ষর গণনা'), false, p.onWordCount, 'word-count')}
         </>
       ))}
+      {p.rx && <ReviewTools ed={ed} btn={btn} group={group} rx={p.rx} say={p.say} />}
       {p.comments && group(t('কমেন্ট'), <ReviewComments ed={ed} shown={p.comments.shown} setShown={p.comments.setShown} say={p.say} btn={btn} />, 'g-review-comments')}
       {group(t('বাংলা'), btn('Converter', t('Converter: ইউনিকোড ⇄ বিজয়'), p.converterOpen, p.onConverter, 'bijoy-toggle'))}
       {group(t('অ্যাসিস্ট্যান্ট'), (

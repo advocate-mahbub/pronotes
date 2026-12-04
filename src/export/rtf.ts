@@ -82,6 +82,8 @@ const HIGHLIGHT: Record<string, string> = { '#fff59d': 'FFFF00', '#c5e1a5': '00F
 const prevText = (a: JSONContent[], i: number) => (i > 0 && a[i - 1].type === 'text' ? a[i - 1].text ?? '' : '');
 
 function run(n: JSONContent, c: Ctx, extra = '', prev = ''): string {
+  // Review → Track Changes (decisions.md 166): the .doc has the text as it would be after accepting every change
+  if (n.marks?.some((m) => m.type === 'deletion')) return '';
   // References → Footnote (decisions.md 162): Word's own footnote, numbered by Word
   if (n.type === 'footnote') return '{\\super\\chftn}{\\footnote\\pard\\plain\\fs20{\\super\\chftn} ' + String(n.attrs?.text ?? '').split('\n').map((l) => run({ type: 'text', text: l }, c)).join('\\par ') + '}';
   let fmt = '';

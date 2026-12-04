@@ -1805,3 +1805,21 @@ html.dark .page-body .drawing, [data-theme="dark"] .page-body .drawing { backgro
 .pop .draw-colors { display: grid; grid-template-columns: repeat(4, 44px); gap: 8px; padding: 8px; }
 .pop .draw-colors .draw-chip { width: 44px; height: 44px; min-height: 44px; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
 .pop .draw-colors .draw-chip.on { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Review → Track Changes (decisions.md 166) */
+.page-body ins.tc-ins { text-decoration: underline; text-decoration-color: var(--tc); text-decoration-thickness: 2px; color: var(--tc); background: color-mix(in srgb, var(--tc) 8%, transparent); }
+.page-body del.tc-del { text-decoration: line-through; text-decoration-color: var(--tc); text-decoration-thickness: 2px; color: var(--tc); opacity: .85; }
+/* the final text: insertions as plain text, deletions gone */
+body.tc-final .page-body ins.tc-ins { text-decoration: none; color: inherit; background: none; }
+body.tc-final .page-body del.tc-del { display: none; }
+/* the original: deletions as plain text, insertions gone */
+body.tc-original .page-body del.tc-del { text-decoration: none; color: inherit; opacity: 1; }
+body.tc-original .page-body ins.tc-ins { display: none; }
+@media print { .page-body ins.tc-ins, .page-body del.tc-del { color: inherit !important; background: none !important; } }
+.tc-badge { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #c62828; color: #fff; font-size: 11px; }
+
+/* Review → spelling (decisions.md 168) */
+.page-body .spell-err { text-decoration: underline wavy #d93025; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.spell-card .spell-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.protect-mode { display: flex; gap: 6px; align-items: center; }
+.compare-menu { max-height: 60vh; overflow: auto; }

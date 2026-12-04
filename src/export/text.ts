@@ -36,7 +36,9 @@ function footnote(n: JSONContent): string {
   return noteMark(NOTES.length);
 }
 const notesAtEnd = (sep: string) => (NOTES?.length ? sep + NOTES.map((t, i) => (NOTE_MD ? `[^${i + 1}]: ` : noteMark(i + 1) + ' ') + t).join(sep) : '');
-const textOf = (n: JSONContent): string => n.type === 'footnote' ? footnote(n) : n.type === 'xref' ? String(n.attrs?.label ?? '') : (n.text && isBijoyFont(nodeFont(n as never)) ? fixNukta(toUnicode(n.text)) : n.text ?? '');
+/** Review → Track Changes (decisions.md 166): plain text has the text as it would be after accepting every change */
+const struck = (n: JSONContent) => !!n.marks?.some((m) => m.type === 'deletion');
+const textOf = (n: JSONContent): string => struck(n) ? '' : n.type === 'footnote' ? footnote(n) : n.type === 'xref' ? String(n.attrs?.label ?? '') : (n.text && isBijoyFont(nodeFont(n as never)) ? fixNukta(toUnicode(n.text)) : n.text ?? '');
 const inline = (nodes: JSONContent[] = []) => nodes.map((n) => (n.type === 'hardBreak' ? '\n' : textOf(n))).join('');
 
 /** Markdown for the inline content with bold/italic/strike/sup/sub. */
