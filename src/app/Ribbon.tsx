@@ -18,6 +18,8 @@ import { LinkMenu, PictureButton, pictureTab } from './InsertTools';
 import { NewComment, ReviewComments } from './Comments';
 import { BookmarkMenu, XrefMenu } from './Bookmarks';
 import { referencesTab } from './References';
+import { DrawTab, initDrawPrefs } from './DrawTab';
+import { setDraw } from '../editor/drawing';
 import { NumberField } from './NumberField';
 import { LIST_STYLES } from '../editor/list-styles';
 import { TableInsertMenu, TableDesignTools, TableLayoutTools } from './TableRibbon';
@@ -34,7 +36,7 @@ const TEXT_DIRS: { id: TextDir; label: string; note: string }[] = [
 ];
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 
-export type RibbonTab = 'home' | 'insert' | 'design' | 'layout' | 'references' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table' | 'picture';
+export type RibbonTab = 'home' | 'insert' | 'draw' | 'design' | 'layout' | 'references' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table' | 'picture';
 
 interface Props {
   editor: Editor;
@@ -139,6 +141,12 @@ export function Ribbon(p: Props) {
   const onPicture = ed.isActive('image');
   // a note opens on Mailings, so its send buttons are in front (decisions.md 151)
   const [tab, setTab] = useState<RibbonTab>(() => (p.kind === 'note' && p.mailings ? 'mailings' : 'home'));
+  // Draw tab (decisions.md 165): the tool is put down when the tab is left; the grid is this device's choice
+  const [drawGrid, setDrawGrid0] = useState<boolean>(() => load('device.drawGrid', false));
+  const setDrawGrid = (v: boolean) => { setDrawGrid0(v); save('device.drawGrid', v); };
+  useEffect(() => { initDrawPrefs(); }, []);
+  useEffect(() => { if (tab !== 'draw') setDraw({ tool: null }); }, [tab]);
+  useEffect(() => { document.body.classList.toggle('draw-grid', drawGrid); }, [drawGrid]);
   const [collapsed, setCollapsed] = useState(() => load('ribbonCollapsed', false));
   useEffect(() => save('ribbonCollapsed', collapsed), [collapsed]);
   const dictateShown = Boolean(p.dictate) && !collapsed && tab === 'home';
@@ -876,8 +884,8 @@ export function Ribbon(p: Props) {
 
   // Word's order; File opens the backstage (152); Draw, Design, References and Help come with their own tools (decisions.md 151)
   const tabs: [RibbonTab, string][] = legal
-    ? [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['design', 'ডিজাইন'], ['layout', 'লেআউট'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ'], ['view', 'ভিউ']]
-    : [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ']];
+    ? [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['draw', 'ড্র'], ['design', 'ডিজাইন'], ['layout', 'লেআউট'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ'], ['view', 'ভিউ']]
+    : [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['draw', 'ড্র'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ']];
   if (!p.mailings) tabs.splice(tabs.findIndex(([id]) => id === 'mailings'), 1);
   if (inTable) tabs.push(['tdesign', 'টেবিল ডিজাইন'], ['table', 'টেবিল লেআউট']);
   if (onPicture) tabs.push(['picture', 'পিকচার ফরম্যাট']);
@@ -914,7 +922,7 @@ export function Ribbon(p: Props) {
       </div>
       {!collapsed && (
         <div className="ribbon-body" role="tabpanel" data-testid={'panel-' + tab}>
-          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'design' ? designTab : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'references' ? referencesTab({ ed, btn, group, t, lang }) : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : tab === 'picture' ? pictureTab({ ed, textWidth, say: p.say, group, t }) : table}</div>
+          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'design' ? designTab : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'references' ? referencesTab({ ed, btn, group, t, lang }) : tab === 'draw' ? <DrawTab ed={ed} btn={btn} group={group} t={t} say={p.say} grid={drawGrid} setGrid={setDrawGrid} /> : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : tab === 'picture' ? pictureTab({ ed, textWidth, say: p.say, group, t }) : table}</div>
         </div>
       )}
     </nav>

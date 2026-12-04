@@ -18,6 +18,7 @@ import { DEFAULT_FORMAT, NOTE_FONT, NOTE_SIZE, type DocFormat } from './format';
 import { DEFAULT_PAGE, FOOTER_DIST, HEADER_DIST, NOTE_PAGE, normalizePage, pageNumberParts, pageSize, paraNumber, physicalPage, type PageSetup } from './page';
 import { listLabel } from '../editor/list-styles';
 import { tocHeadingsJson } from '../editor/toc';
+import { drawingPng } from '../editor/drawing';
 import { toaGroups, tocLines } from '../export/text';
 
 export { DEFAULT_FORMAT, type DocFormat };
@@ -584,7 +585,21 @@ async function withWatermark(buf: ArrayBuffer | Uint8Array, opts: ExportOptions 
   }
   return zip.generateAsync({ type: 'uint8array' });
 }
-export const docxBlob = async (doc: JSONContent, title: string, f?: DocFormat, opts?: ExportOptions): Promise<Blob> => {
+/** Draw tab (decisions.md 165): each drawing box goes into Word as a picture of its strokes. Browser only. */
+async function drawingsAsPictures(doc: JSONContent): Promise<JSONContent> {
+  if (!JSON.stringify(doc).includes('"drawing"')) return doc;
+  const walk = async (n: JSONContent): Promise<JSONContent> => {
+    if (n.type === 'drawing') {
+      const a = n.attrs as { w: number; h: number; strokes: string };
+      const src = await drawingPng(a);
+      return src ? { type: 'image', attrs: { src, natW: a.w, natH: a.h, width: null, align: 'center', alt: 'drawing' } } : n;
+    }
+    return n.content ? { ...n, content: await Promise.all(n.content.map(walk)) } : n;
+  };
+  return walk(doc);
+}
+export const docxBlob = async (doc0: JSONContent, title: string, f?: DocFormat, opts?: ExportOptions): Promise<Blob> => {
+  const doc = await drawingsAsPictures(doc0);
   const file = buildDocx(doc, title, f, opts);
   if (!(opts?.page && designOf(opts.page).watermark)) return Packer.toBlob(file);
   // in the browser: an ArrayBuffer (Packer.toBuffer needs Node's Buffer)

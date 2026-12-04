@@ -55,7 +55,7 @@ test('English menu: not one Bangla letter or digit in Settings (every tab, every
   await look('page');
   // every ribbon tab of a legal draft, and the share menu
   await pickStyle(page, 'numbered').catch(() => {});
-  for (const id of ['home', 'insert', 'design', 'layout', 'references', 'mailings', 'review', 'view']) {
+  for (const id of ['home', 'insert', 'draw', 'design', 'layout', 'references', 'mailings', 'review', 'view']) {
     const tabBtn = page.getByTestId('tab-' + id);
     if (!(await tabBtn.count())) continue;
     await tabBtn.click();

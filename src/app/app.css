@@ -1787,3 +1787,21 @@ body:has(.kb-strip.down) .mic, body:has(.kb-strip.down) .live-mic { bottom: calc
 .toa-row label { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; }
 .toa-row label span { overflow: hidden; text-overflow: ellipsis; }
 .toa-row input { width: 20px; height: 20px; flex: 0 0 auto; }
+
+/* Draw tab (decisions.md 165): the drawing box */
+.page-body .drawing { position: relative; margin: 6pt 0; border: 1px dashed color-mix(in srgb, var(--fg) 25%, transparent); border-radius: 4px; background: #fff; text-indent: 0; user-select: none; -webkit-user-select: none; }
+.page-body .drawing svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.page-body .drawing svg path.hl { mix-blend-mode: multiply; }
+.page-body .drawing.inking { cursor: crosshair; touch-action: none; border-color: var(--accent); }
+.page-body .drawing.inking[data-tool="eraser"] { cursor: cell; }
+.page-body .drawing.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drawing-grip { position: absolute; right: -6px; bottom: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; cursor: ns-resize; touch-action: none; display: none; }
+.page-body .drawing.ProseMirror-selectednode .drawing-grip { display: block; }
+body.draw-grid .page-body .drawing { background-image: linear-gradient(rgba(30, 111, 217, .12) 1px, transparent 1px), linear-gradient(90deg, rgba(30, 111, 217, .12) 1px, transparent 1px); background-size: 20px 20px; }
+html.dark .page-body .drawing, [data-theme="dark"] .page-body .drawing { background-color: #fff; }
+@media print { .page-body .drawing { border: 0 !important; background-image: none !important; } .drawing-grip { display: none !important; } }
+.draw-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); vertical-align: -2px; }
+.draw-line { display: inline-block; width: 18px; background: currentColor; border-radius: 4px; vertical-align: middle; }
+.pop .draw-colors { display: grid; grid-template-columns: repeat(4, 44px); gap: 8px; padding: 8px; }
+.pop .draw-colors .draw-chip { width: 44px; height: 44px; min-height: 44px; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
+.pop .draw-colors .draw-chip.on { outline: 3px solid var(--accent); outline-offset: 2px; }
