@@ -7,6 +7,14 @@ import { DEFAULT_PAGE, NOTE_PAGE, normalizePage, pageSize, type PageSetup } from
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/** References → Footnote (decisions.md 162): the notes, numbered as in the text, after the body. */
+function notesHtml(body: string, lang: string): string {
+  const notes = [...body.matchAll(/<sup[^>]*data-footnote="([^"]*)"/g)].map((m) => m[1]);
+  if (!notes.length) return '';
+  const n = (i: number) => (lang === 'bn' ? String(i).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]) : String(i));
+  return '\n<section class="footnotes"><hr>' + notes.map((t, i) => `<p><sup>${n(i + 1)}</sup> ${t.replace(/\n/g, '<br>')}</p>`).join('') + '</section>';
+}
+
 export function toHtmlDocument(bodyHtml: string, title: string, f: DocFormat = DEFAULT_FORMAT, o: { kind?: string; page?: Partial<PageSetup> | null } = {}): string {
   const legal = (o.kind ?? 'legal') !== 'note';
   const page = normalizePage(o.page, legal ? DEFAULT_PAGE : NOTE_PAGE);
@@ -30,6 +38,9 @@ p[data-pstyle="numbered"]::before { counter-increment: pn; content: ${counter}; 
 p[data-pstyle="heading"] { text-align: center; font-weight: 700; }
 p[data-pstyle="title"] { text-align: center; font-weight: 700; font-size: ${f.titleSize}pt; }
 p[data-pstyle="party"] { margin-left: 2.278in; } p[data-pstyle="party2"] { margin-left: 2.556in; } p[data-pstyle="right"] { text-align: right; }` : ''}
+body { counter-reset: pn fn; }
+sup.fn::after { counter-increment: fn; content: ${page.lang === 'bn' ? 'counter(fn, bengali)' : 'counter(fn)'}; }
+.footnotes { margin-top: 24pt; font-size: 10pt; line-height: 1.3; } .footnotes hr { width: 2in; margin: 0 0 4pt; border: 0; border-top: 1px solid #000; } .footnotes p { margin: 0; text-indent: 0; text-align: left; }
 h1, h2, h3 { line-height: 1.35; margin: 12pt 0 6pt; } h1 { font-size: 1.6em; } h2 { font-size: 1.3em; } h3 { font-size: 1.12em; }
 table { --tb-w: 1px; --tb-c: #000; --tb-pad: 6pt; border-collapse: collapse; width: 100%; margin: 6pt 0; }
 td, th { border: var(--tb-w) solid var(--tb-c); padding: 2pt var(--tb-pad); vertical-align: top; }
@@ -63,7 +74,7 @@ div[data-page-break] { border-top: 1px dashed #999; margin: 12pt 0; }
 <style>${css}</style>
 </head>
 <body>
-${bodyHtml}
+${bodyHtml}${notesHtml(bodyHtml, page.lang)}
 </body>
 </html>
 `;

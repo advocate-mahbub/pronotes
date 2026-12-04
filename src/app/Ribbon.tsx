@@ -17,6 +17,7 @@ import { copySelection, cutSelection, pasteClipboard } from './clipboard-actions
 import { LinkMenu, PictureButton, pictureTab } from './InsertTools';
 import { NewComment, ReviewComments } from './Comments';
 import { BookmarkMenu, XrefMenu } from './Bookmarks';
+import { referencesTab } from './References';
 import { NumberField } from './NumberField';
 import { LIST_STYLES } from '../editor/list-styles';
 import { TableInsertMenu, TableDesignTools, TableLayoutTools } from './TableRibbon';
@@ -33,7 +34,7 @@ const TEXT_DIRS: { id: TextDir; label: string; note: string }[] = [
 ];
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 
-export type RibbonTab = 'home' | 'insert' | 'design' | 'layout' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table' | 'picture';
+export type RibbonTab = 'home' | 'insert' | 'design' | 'layout' | 'references' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table' | 'picture';
 
 interface Props {
   editor: Editor;
@@ -875,8 +876,8 @@ export function Ribbon(p: Props) {
 
   // Word's order; File opens the backstage (152); Draw, Design, References and Help come with their own tools (decisions.md 151)
   const tabs: [RibbonTab, string][] = legal
-    ? [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['design', 'ডিজাইন'], ['layout', 'লেআউট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং'], ['view', 'ভিউ']]
-    : [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['review', 'রিভিউ'], ['mailings', 'মেইলিং']];
+    ? [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['design', 'ডিজাইন'], ['layout', 'লেআউট'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ'], ['view', 'ভিউ']]
+    : [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ']];
   if (!p.mailings) tabs.splice(tabs.findIndex(([id]) => id === 'mailings'), 1);
   if (inTable) tabs.push(['tdesign', 'টেবিল ডিজাইন'], ['table', 'টেবিল লেআউট']);
   if (onPicture) tabs.push(['picture', 'পিকচার ফরম্যাট']);
@@ -913,7 +914,7 @@ export function Ribbon(p: Props) {
       </div>
       {!collapsed && (
         <div className="ribbon-body" role="tabpanel" data-testid={'panel-' + tab}>
-          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'design' ? designTab : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : tab === 'picture' ? pictureTab({ ed, textWidth, say: p.say, group, t }) : table}</div>
+          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'design' ? designTab : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'references' ? referencesTab({ ed, btn, group, t, lang }) : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : tab === 'picture' ? pictureTab({ ed, textWidth, say: p.say, group, t }) : table}</div>
         </div>
       )}
     </nav>

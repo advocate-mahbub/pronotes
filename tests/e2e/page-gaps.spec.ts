@@ -7,7 +7,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { newDocument } from './file-tab';
 
-const T = 'তৃতীয় চতুর্থ পক্ষ করছে কি ওই যে কি কয় জরিপের যার নাম তার কাছ থেকে জমি লিখে দিছে পাওয়ার নিয়ে আসছে পাওয়ার নিয়ে নিছে আমি আবার কোর্টে গিয়ে দেখি ওয়েদার হইছে কয় জমির মালিক আমি আরে কিরে কাহিনী কি? প্রতিদিন বদলায় কইত্তে? ';
+const T = 'তৃতীয় চতুর্থ পক্ষ করছে কি ওই যে কি কয় জরিপের যার নাম তার কাছ থেকে জমি লিখে দিছে পাওয়ার নিয়ে আসছে পাওয়ার নিয়ে নিছে আমি আবার কোর্টে গিয়ে দেখি ওয়েদার হইছে কয় জমির মালিক আমি আরে কিরে কাহিনী কি? প্রতিদিন বদলায় কইত্তে? ';
 const pb = '<div data-page-break></div>';
 const p = (style: string, n: number) => `<p data-pstyle="${style}">${T.repeat(n)}</p>`;
 
@@ -57,6 +57,8 @@ const DOCS: Record<string, string> = {
   'a numbered list': `<ol>${Array.from({ length: 10 }, () => `<li><p>${T.repeat(2)}</p></li>`).join('')}</ol>` + p('normal', 6),
   'a table': p('normal', 4) + `<table><tbody>${Array.from({ length: 25 }, (_, i) => `<tr><td><p>${i}</p></td><td><p>${T.slice(0, 60)}</p></td></tr>`).join('')}</tbody></table>` + p('normal', 6),
   'one paragraph over five pages': p('normal', 40),
+  // decisions.md 162: footnotes take room at the foot of their page
+  'footnotes inside long paragraphs': Array.from({ length: 6 }, (_, i) => `<p data-pstyle="${i % 2 ? 'numbered' : 'normal'}">${T.repeat(3)}<sup data-footnote="${'note ' + i + ' '.repeat(1) + T.slice(0, 40 + i * 30)}" class="fn"></sup>${T.repeat(2)}</p>`).join(''),
 };
 
 for (const [name, html] of Object.entries(DOCS)) {

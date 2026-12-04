@@ -17,7 +17,7 @@ import { FOOTER_DIST, digits, normalizePage, pageNumberParts, pageSize, type Pag
 import { designOf, themedFormat, pageBorderCss, PAGE_BORDER_FROM_TEXT_PT, PAGE_BORDER_WIDTH_PT } from '../docx-export/design';
 /** The page border's outer edge from the text: the gap plus its line (Design → Page Borders, decisions.md 155). */
 const pbOut = (b: keyof typeof PAGE_BORDER_WIDTH_PT) => `${PAGE_BORDER_FROM_TEXT_PT + PAGE_BORDER_WIDTH_PT[b]}pt`;
-import { pageCount, relayout, type PageLayout, } from '../editor';
+import { listFootnotes, pageCount, relayout, type PageLayout, } from '../editor';
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 import { Ruler } from './Ruler';
 import { learnTail, learnText, type WordBank } from '../suggest';
@@ -29,6 +29,7 @@ import { craftApp } from '../craft/bridge';
 import type { ExportFormat, OutputMode } from './ShareMenu';
 import { FileTab, type FileActions } from './FileTab';
 import { CommentCard } from './Comments';
+import { FootnoteCard } from './References';
 import { SendBar } from './SendBar';
 import { deliver, MIME } from '../export/deliver';
 import { tr } from '../i18n';
@@ -555,10 +556,12 @@ export function Workspace(p: Props) {
     if (editor) relayout(editor.view);
   }, [editor, layoutKey]);
   const [pages, setPages] = useState(1);
+  // References → Footnote: printing then follows the screen's pages (decisions.md 162)
+  const [hasNotes, setHasNotes] = useState(false);
   const pageRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!editor) return;
-    const up = () => setPages(pageCount(editor.state));
+    const up = () => { setPages(pageCount(editor.state)); setHasNotes(listFootnotes(editor.state.doc).length > 0); };
     editor.on('transaction', up);
     return () => {
       editor.off('transaction', up);
@@ -786,6 +789,7 @@ export function Workspace(p: Props) {
         onWordCount={() => setPanel('wc')} onFontPanel={() => setPanel('font')} onParagraphPanel={() => setPanel('para')} onLawDictionary={p.onLawDictionary} />
       {backstage}
       {editor && <CommentCard ed={editor as Editor} show={commentsShown} />}
+      {editor && <FootnoteCard ed={editor as Editor} bn={{ cfg: getConfig, toggle: toggleLang }} lang={legal ? pg.lang : undefined} />}
       {find && <FindBar editor={editor} showReplace={find.replace} getConfig={getConfig} onToggleLanguage={toggleLang}
         onClose={() => { setFind(null); editor.commands.focus(); }} />}
       {panel === 'font' && <FontPanel editor={editor} onClose={() => setPanel(null)} />}
@@ -808,7 +812,7 @@ export function Workspace(p: Props) {
         {legal && !reflow && p.view.ruler && (
           <div className="ruler-wrap"><Ruler editor={editor} pageW={geo.pw} ml={geo.ml} mr={geo.mr} zoom={zoom} unit={p.view.rulerUnit} legal={legal} /></div>
         )}
-        <div className={'page ' + kind + (reflow ? ' phone' : '') + (legal && !reflow && p.view.layout === 'print' ? ' print-layout' : '') + (legal && p.view.grid.on && p.view.grid.tables ? ' grid-tables' : '') + (layoutRef.current.on && layoutRef.current.lineNumbers ? ' ln-on' : '') + (commentsShown ? '' : ' cmts-hidden')}
+        <div className={'page ' + kind + (reflow ? ' phone' : '') + (legal && !reflow && p.view.layout === 'print' ? ' print-layout' : '') + (legal && p.view.grid.on && p.view.grid.tables ? ' grid-tables' : '') + (layoutRef.current.on && layoutRef.current.lineNumbers ? ' ln-on' : '') + (layoutRef.current.on && hasNotes ? ' fn-on' : '') + (commentsShown ? '' : ' cmts-hidden')}
           data-kind={kind} data-lang={legal ? pg.lang : undefined} data-testid="page" ref={pageRef}
           style={legal && design.pageColor ? { background: '#' + design.pageColor } : undefined}>
           {legal && !reflow && p.view.layout === 'print' && (design.watermark || design.pageBorder) && (

@@ -10,6 +10,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { listFootnotes, notesBlock } from './footnotes';
 
 export interface PageLayout {
   on: boolean;
@@ -41,12 +42,17 @@ export interface PageBreakInfo {
   blank: number;
   /** Left offset of the spacer relative to the page edge, px (negative margin). */
   left: number;
+  /** The footnotes of the page this spacer ends (decisions.md 162). */
+  notes?: PageNote[];
 }
+export interface PageNote { n: number; text: string }
 
 interface PState {
   breaks: PageBreakInfo[];
   endBlank: number;
   pages: number;
+  /** the last page's footnotes */
+  endNotes?: PageNote[];
   /** bumped when the layout options change, to rebuild decorations */
   v: number;
 }
@@ -58,13 +64,17 @@ interface Opts {
   getLayout: () => PageLayout;
 }
 
+const notesSig = (n?: PageNote[]) => (n?.length ? n.map((x) => x.n + ':' + x.text).join('\u0001') : '');
+/** a short fingerprint of a page's notes, for the spacer's key */
+const notesKey = (n?: PageNote[]) => { const s = notesSig(n); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return s ? h.toString(36) : ''; };
 const same = (a: PState, b: Omit<PState, 'v'>) =>
   a.pages === b.pages &&
+  notesSig(a.endNotes) === notesSig(b.endNotes) &&
   Math.abs(a.endBlank - b.endBlank) < 1 &&
   a.breaks.length === b.breaks.length &&
-  a.breaks.every((x, i) => x.pos === b.breaks[i].pos && x.inline === b.breaks[i].inline && Math.abs(x.blank - b.breaks[i].blank) < 1 && Math.abs(x.left - b.breaks[i].left) < 1);
+  a.breaks.every((x, i) => x.pos === b.breaks[i].pos && x.inline === b.breaks[i].inline && Math.abs(x.blank - b.breaks[i].blank) < 1 && Math.abs(x.left - b.breaks[i].left) < 1 && notesSig(x.notes) === notesSig(b.breaks[i].notes));
 
-function spacer(L: PageLayout, blank: number, left: number, n: number, total: number, inline: boolean, last = false): HTMLElement {
+function spacer(L: PageLayout, blank: number, left: number, n: number, total: number, inline: boolean, last = false, notes?: PageNote[]): HTMLElement {
   const el = document.createElement(inline ? 'span' : 'div');
   el.className = 'pg-gap' + (last ? ' pg-end' : '');
   el.contentEditable = 'false';
@@ -73,7 +83,14 @@ function spacer(L: PageLayout, blank: number, left: number, n: number, total: nu
   el.style.cssText = `display:block;height:${last ? restH : restH + L.gap + L.mt}px;margin-left:${-left}px;width:${L.pageW}px;text-indent:0;`;
   const rest = document.createElement('span');
   rest.className = 'pg-rest';
-  rest.style.cssText = `height:${restH}px`;
+  rest.style.cssText = `height:${restH}px;--blank:${Math.max(0, blank).toFixed(1)}px`;
+  // the page's footnotes, just above the bottom margin (decisions.md 162)
+  if (notes?.length) {
+    el.classList.add('has-notes');
+    const box = notesBlock(notes, L.lang);
+    box.style.cssText = `bottom:${L.mb}px;left:${L.ml}px;width:${L.pageW - L.ml - L.mr}px`;
+    rest.appendChild(box);
+  }
   const label = L.footer(n, total);
   if (label) {
     const f = document.createElement('span');
@@ -138,6 +155,32 @@ export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
     return y - s - origin;
   };
 
+  // footnotes: where each number sits and how tall its note is under the page (decisions.md 162)
+  const fnList = listFootnotes(view.state.doc);
+  const fnDom = fnList.length ? [...root.querySelectorAll<HTMLElement>('sup.fn')] : [];
+  let sepH = 0;
+  const fns: { n: number; text: string; y: number; yb: number; h: number }[] = [];
+  if (fnList.length && fnDom.length === fnList.length) {
+    const probe = notesBlock(fnList, L.lang);
+    probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;width:${L.pageW - L.ml - L.mr}px`;
+    (root.parentElement ?? root).appendChild(probe);
+    const all = probe.getBoundingClientRect().height / z;
+    const each = [...probe.querySelectorAll('.fn-note')].map((e) => e.getBoundingClientRect().height / z);
+    sepH = Math.max(0, all - each.reduce((a, b) => a + b, 0));
+    probe.remove();
+    fnList.forEach((f, i) => {
+      const r = fnDom[i].getBoundingClientRect();
+      fns.push({ n: f.n, text: f.text, y: unspace(r.top), yb: unspace(r.bottom), h: each[i] ?? 0 });
+    });
+  }
+  let cursor = 0;
+  /** the notes not yet placed whose number is above `t`: they belong to the page that ends there */
+  const take = (t: number): PageNote[] | undefined => {
+    const out: PageNote[] = [];
+    while (cursor < fns.length && fns[cursor].y < t) { out.push({ n: fns[cursor].n, text: fns[cursor].text }); cursor++; }
+    return out.length ? out : undefined;
+  };
+
   const breaks: PageBreakInfo[] = [];
   let pageStart = 0;
   let pageEnd = contentH;
@@ -145,15 +188,28 @@ export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
   // page breaks waiting for the next block; two in a row leave an empty page, as in Word
   let pending = 0;
   let lastBottom = 0;
+  /** where this page's text must end: above its footnotes (their room grows with each note on the page) */
+  const textEnd = () => {
+    if (cursor >= fns.length) return pageEnd;
+    let e = pageEnd;
+    for (let k = 0; k < 4; k++) {
+      let a = 0;
+      for (let j = cursor; j < fns.length && fns[j].yb <= e + 0.5; j++) a += fns[j].h;
+      const next = pageEnd - (a ? Math.min(contentH * 0.6, a + sepH) : 0);
+      if (Math.abs(next - e) < 0.5) return next;
+      e = next;
+    }
+    return e;
+  };
   const blockBreak = (pos: number, top: number) => {
-    breaks.push({ pos, inline: false, blank: pageEnd - top, left: L.ml });
+    breaks.push({ pos, inline: false, blank: pageEnd - top, left: L.ml, notes: take(top) });
     pageStart = top;
     pageEnd = top + contentH;
     page++;
   };
 
   const emptyPage = (pos: number, top: number) => {
-    breaks.push({ pos, inline: false, blank: contentH, left: L.ml });
+    breaks.push({ pos, inline: false, blank: contentH, left: L.ml, notes: take(top) });
     pageStart = top;
     pageEnd = top + contentH;
     page++;
@@ -180,9 +236,10 @@ export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
     for (; want > 0 && pending > 0; want--) emptyPage(offset, top);
     pending = 0;
     let guard = 0;
-    while (bottom > pageEnd + 0.5 && guard++ < 200) {
+    while (bottom > textEnd() + 0.5 && guard++ < 200) {
+      const end = textEnd();
       const splittable = node.isTextblock && !node.attrs.keepLines && node.type.name !== 'heading';
-      if (!splittable || top >= pageEnd - 0.5) {
+      if (!splittable || top >= end - 0.5) {
         if (top > pageStart + 0.5) {
           blockBreak(offset, top);
           continue;
@@ -194,7 +251,7 @@ export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
         continue;
       }
       const lines = lineBoxes(dom, spacers).map((l) => ({ ...l, uTop: unspace(l.top), uBottom: unspace(l.bottom) }));
-      let i = lines.findIndex((l) => l.uBottom > pageEnd + 0.5 && l.uTop >= pageStart - 0.5);
+      let i = lines.findIndex((l) => l.uBottom > end + 0.5 && l.uTop >= pageStart - 0.5);
       if (i < 0) break;
       const before = lines.filter((l) => l.uTop >= pageStart - 0.5).length - (lines.length - i);
       // orphan: a single line at the bottom of the page moves with the rest
@@ -213,7 +270,7 @@ export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
       // the page body's own padding is the left margin, so its left edge is the paper's edge: the spacer is
       // pulled back by how far this block's text starts from it (decisions.md 160)
       const contentLeft = (r.left - pageLeft) / z + parseFloat(cs.paddingLeft || '0') + parseFloat(cs.borderLeftWidth || '0');
-      breaks.push({ pos: hit.pos, inline: true, blank: pageEnd - line.uTop, left: contentLeft });
+      breaks.push({ pos: hit.pos, inline: true, blank: pageEnd - line.uTop, left: contentLeft, notes: take(line.uTop) });
       pageStart = line.uTop;
       pageEnd = line.uTop + contentH;
       page++;
@@ -224,12 +281,12 @@ export function measure(view: EditorView, L: PageLayout): Omit<PState, 'v'> {
   if (pending) {
     const end = view.state.doc.content.size;
     for (let i = 0; i < pending; i++) {
-      breaks.push({ pos: end, inline: false, blank: i === 0 ? Math.max(0, pageEnd - lastBottom) : contentH, left: L.ml });
+      breaks.push({ pos: end, inline: false, blank: i === 0 ? Math.max(0, pageEnd - lastBottom) : contentH, left: L.ml, notes: i === 0 ? take(Infinity) : undefined });
       page++;
     }
-    return { breaks, endBlank: contentH, pages: page };
+    return { breaks, endBlank: contentH, pages: page, endNotes: undefined };
   }
-  return { breaks, endBlank: Math.max(0, pageEnd - lastBottom), pages: page };
+  return { breaks, endBlank: Math.max(0, pageEnd - lastBottom), pages: page, endNotes: take(Infinity) };
 }
 
 export const Pagination = Extension.create<Opts>({
@@ -259,17 +316,17 @@ export const Pagination = Extension.create<Opts>({
             if (!L.on || !s) return null;
             const total = s.pages;
             const deco = s.breaks.map((b, i) =>
-              Decoration.widget(b.pos, () => spacer(L, b.blank, b.inline ? b.left : L.ml, i + 1, total, b.inline), {
+              Decoration.widget(b.pos, () => spacer(L, b.blank, b.inline ? b.left : L.ml, i + 1, total, b.inline, false, b.notes), {
                 side: -1,
                 ignoreSelection: true,
-                key: `pg-${i}-${Math.round(b.blank)}-${Math.round(b.left)}-${b.inline}-${total}-${s.v}`,
+                key: `pg-${i}-${Math.round(b.blank)}-${Math.round(b.left)}-${b.inline}-${total}-${s.v}-${notesKey(b.notes)}`,
               }),
             );
             deco.push(
-              Decoration.widget(state.doc.content.size, () => spacer(L, s.endBlank, L.ml, total, total, false, true), {
+              Decoration.widget(state.doc.content.size, () => spacer(L, s.endBlank, L.ml, total, total, false, true, s.endNotes), {
                 side: 1,
                 ignoreSelection: true,
-                key: `pg-end-${Math.round(s.endBlank)}-${total}-${s.v}`,
+                key: `pg-end-${Math.round(s.endBlank)}-${total}-${s.v}-${notesKey(s.endNotes)}`,
               }),
             );
             return DecorationSet.create(state.doc, deco);
@@ -288,7 +345,7 @@ export const Pagination = Extension.create<Opts>({
             const L = getLayout();
             const cur = paginationKey.getState(view.state)!;
             if (!L.on) {
-              if (cur.breaks.length || cur.pages !== 1) view.dispatch(view.state.tr.setMeta(paginationKey, { breaks: [], endBlank: 0, pages: 1 }).setMeta('addToHistory', false));
+              if (cur.breaks.length || cur.pages !== 1) view.dispatch(view.state.tr.setMeta(paginationKey, { breaks: [], endBlank: 0, pages: 1, endNotes: undefined }).setMeta('addToHistory', false));
               return;
             }
             const next = measure(view, L);
