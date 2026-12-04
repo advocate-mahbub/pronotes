@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parseGoogleContacts, findContacts, saveContacts, loadContacts, clearContacts } from '../../src/app/contacts';
+import {
+  parseContactsCsv, findContacts, searchContacts, addContacts, contactData, initContacts, clearContacts, removeBook, renameBook, saveGroup, removeContacts,
+  bookFromFile, letterOf, mergeBackupContacts, resetContactsForTests, type Contact,
+} from '../../src/app/contacts';
+import { expandPick } from '../../src/app/ContactPicker';
 import { linkFor, AI_TARGETS } from '../../src/app/SendBar';
+import { resetDbForTests, exportAll, restoreAll } from '../../src/storage';
 import { paragraphStyleCss } from '../../src/editor';
 
 // made-up people only
@@ -11,35 +18,87 @@ const CSV = [
   '"Karim, Jr.",,,,,,Mobile,01811-000003,,',
   ',,,Acme Ltd,,info@acme.example,,,,',
 ].join('\n');
+const withIds = (l: ReturnType<typeof parseContactsCsv>): Contact[] => l.map((c, i) => ({ ...c, id: 'x' + i, book: 'b' }));
 
-describe('Mailings contacts (decisions.md 158)', () => {
-  beforeEach(() => clearContacts());
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory();
+  resetDbForTests();
+  resetContactsForTests();
+  localStorage.clear();
+});
+
+describe('Contacts (decisions.md 158, 161)', () => {
   it('reads Google Contacts\' CSV: names, every number (::: too), e-mails; a company without a name', () => {
-    const c = parseGoogleContacts(CSV);
+    const c = parseContactsCsv(CSV);
     expect(c).toHaveLength(3);
     expect(c[0]).toEqual({ name: 'Rahim Uddin', phones: ['+880 1711-000001', '01911-000002'], emails: ['rahim@example.com'] });
     expect(c[1].name).toBe('Karim, Jr.');
     expect(c[2]).toEqual({ name: 'Acme Ltd', phones: [], emails: ['info@acme.example'] });
   });
-  it('finds by a name\'s start, a few digits (+880 or 0…), or an e-mail', () => {
-    const c = parseGoogleContacts(CSV);
+  it('reads any list with Bangla headings, and never the columns for a father\'s name, address or NID', () => {
+    const csv = 'ক্রম,নাম,পিতার নাম,মোবাইল নম্বর,ঠিকানা,NID,ইমেইল\n১,ক খ গ,ঘ ঙ,০১৭১১-০০০০০১,ঢাকা,123,kg@example.com\n';
+    expect(parseContactsCsv(csv)).toEqual([{ name: 'ক খ গ', phones: ['০১৭১১-০০০০০১'], emails: ['kg@example.com'] }]);
+    expect(bookFromFile('ঢাকা বার.csv')).toBe('ঢাকা বার');
+  });
+  it('finds by a name\'s start, a few digits (+880, 0…, or Bangla digits), an e-mail, a company; or in one field', () => {
+    const c = withIds(parseContactsCsv(CSV));
     expect(findContacts(c, 'rah')[0].name).toBe('Rahim Uddin');
     expect(findContacts(c, 'udd')[0].name).toBe('Rahim Uddin');
     expect(findContacts(c, '01711')[0].name).toBe('Rahim Uddin');
+    expect(findContacts(c, '০১৭১১')[0].name).toBe('Rahim Uddin');
     expect(findContacts(c, '000003')[0].name).toBe('Karim, Jr.');
     expect(findContacts(c, 'acme')[0].name).toBe('Acme Ltd');
     expect(findContacts(c, '7')).toEqual([]); // one digit is not enough
+    expect(searchContacts(c, 'example', 'name')).toEqual([]);
+    expect(searchContacts(c, 'example', 'email').map((x) => x.name)).toEqual(['Acme Ltd', 'Rahim Uddin']);
+    expect([letterOf('Rahim'), letterOf('য়াসিন'), letterOf('কামাল'), letterOf('1st')]).toEqual(['R', 'য', 'ক', '#']);
   });
-  it('kept on this device under a key outside backups; the same person twice is one', () => {
-    const c = parseGoogleContacts(CSV);
-    expect(saveContacts(c)).toBe(3);
-    expect(saveContacts(c)).toBe(3);
-    expect(Object.keys(localStorage).some((k) => k.startsWith('pronotes.'))).toBe(false);
-    expect(loadContacts()[0].phones).toHaveLength(2);
+  it('kept in the database, in lists by file name; the same person twice in a list is one; groups; no limit', async () => {
+    expect(await addContacts(parseContactsCsv(CSV), 'ঢাকা বার')).toBe(3);
+    expect(await addContacts(parseContactsCsv(CSV), 'ঢাকা বার')).toBe(0);
+    expect(await addContacts(parseContactsCsv(CSV).slice(0, 1), 'Google Contacts')).toBe(1);
+    const many = Array.from({ length: 3000 }, (_, i) => ({ name: 'P' + i, phones: ['01700' + String(i).padStart(6, '0')], emails: [] }));
+    expect(await addContacts(many, 'বড়')).toBe(3000);
+    expect(Object.keys(localStorage).some((k) => /contact/i.test(k))).toBe(false);
+    const all = contactData().contacts;
+    const g = await saveGroup({ name: 'শুনানি', members: all.slice(0, 2).map((c) => c.id) });
+    expect(expandPick({ contacts: [all[1], all[3]], groups: [g] }, all)).toHaveLength(3);
+    // loaded again from the database
+    resetContactsForTests();
+    await initContacts();
+    expect(contactData().contacts).toHaveLength(3004);
+    expect(contactData().groups[0].members).toHaveLength(2);
+    await renameBook('বড়', 'অনেক');
+    await removeBook('অনেক');
+    await removeContacts([all[0].id]);
+    expect(contactData().contacts).toHaveLength(3);
+    expect(contactData().groups[0].members).toHaveLength(1);
   });
-  it('e-mail and Gmail go to the address given; AI chats that take a prompt get it in the link', () => {
+  it('decisions.md 158\'s list on this device moves into the database once', async () => {
+    localStorage.setItem('pn-contacts', JSON.stringify([{ name: 'Old One', phones: ['01711000009'], emails: [] }]));
+    await initContacts();
+    expect(contactData().contacts).toMatchObject([{ name: 'Old One', book: 'Google Contacts' }]);
+    expect(localStorage.getItem('pn-contacts')).toBeNull();
+  });
+  it('in a backup only when asked; a backup adds those this device lacks', async () => {
+    await addContacts(parseContactsCsv(CSV), 'ঢাকা বার');
+    await saveGroup({ name: 'g', members: [contactData().contacts[0].id] });
+    expect((await exportAll({})).contacts).toBeUndefined();
+    const f = await exportAll({}, new Date(), undefined, false, false, true);
+    expect((f.contacts as { contacts: unknown[] }).contacts).toHaveLength(3);
+    await clearContacts();
+    const r = await restoreAll(f);
+    expect(r.contacts).toBe(3);
+    expect(contactData().groups).toHaveLength(1);
+    expect(await mergeBackupContacts(f.contacts)).toBe(0);
+  });
+  it('e-mail and Gmail go to the address given (several as Bcc); SMS to several; AI chats that take a prompt get it in the link', () => {
     expect(linkFor('email', 'hi', '', 'S', 'a@b.com')).toBe('mailto:a@b.com?subject=S&body=hi');
+    expect(linkFor('email', 'hi', '', 'S', 'a@b.com,c@d.com')).toBe('mailto:?bcc=a@b.com,c@d.com&subject=S&body=hi');
     expect(linkFor('gmail', 'hi', '', 'S', 'a@b.com')).toContain('&to=a%40b.com');
+    expect(linkFor('gmail', 'hi', '', 'S', 'a@b.com,c@d.com')).toContain('&bcc=a%40b.com%2Cc%40d.com');
+    expect(linkFor('sms', 'hi', '01711000001,০১৮১১০০০০০৩')).toMatch(/^sms:01711000001,01811000003[?&]body=hi$/);
+    expect(linkFor('whatsapp', 'hi', '০১৭১১-০০০০০১')).toBe('https://wa.me/8801711000001?text=hi');
     expect(AI_TARGETS.find((x) => x.id === 'claude')!.url('আইন')).toBe('https://claude.ai/new?q=' + encodeURIComponent('আইন'));
     expect(AI_TARGETS.find((x) => x.id === 'gemini')!.url('x')).toBe('https://gemini.google.com/app');
     expect(AI_TARGETS.find((x) => x.id === 'chatgpt')!.url('x'.repeat(7000))).toBe('https://chatgpt.com/');

@@ -60,33 +60,6 @@ test('a legal draft: the send buttons are in Mailings, not in front', async ({ p
   await expect(page.getByTestId('send-telegram')).toHaveCount(0);
 });
 
-test('contacts: a Google CSV kept on this device; a few digits or a name fill the number and the e-mail', async ({ page }) => {
-  await page.addInitScript(() => { window.open = ((u: string) => { document.body.dataset.opened = u; return null; }) as typeof window.open; });
-  await page.goto('./');
-  await newDocument(page, 'note');
-  const close = page.getByTestId('sidebar').getByRole('button', { name: 'তালিকা বন্ধ' });
-  if (await close.isVisible()) await close.click();
-  await page.getByTestId('editor').click();
-  await page.keyboard.insertText('আজ');
-  await page.getByTestId('send-contacts').click();
-  // made-up people only
-  const csv = 'First Name,Last Name,E-mail 1 - Value,Phone 1 - Value\nRahim,Uddin,rahim@example.com,+880 1711-000001\nKarim,Mia,,01811-000003\n';
-  await page.getByTestId('send-contacts-file').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-  await expect(page.getByTestId('toast')).toBeVisible();
-  await page.getByTestId('send-to').fill('0181');
-  await page.getByTestId('send-suggest-item').first().click();
-  await expect(page.getByTestId('send-to')).toHaveValue('01811-000003');
-  await page.getByTestId('send-to').fill('');
-  await page.getByTestId('send-mail').fill('rah');
-  await page.getByTestId('send-suggest-item').first().click();
-  await expect(page.getByTestId('send-mail')).toHaveValue('rahim@example.com');
-  await expect(page.getByTestId('send-to')).toHaveValue('+880 1711-000001');
-  await page.getByTestId('send-whatsapp').click();
-  await expect.poll(() => page.evaluate(() => document.body.dataset.opened ?? '')).toContain('https://wa.me/8801711000001?text=' + encodeURIComponent('আজ'));
-  // not in the backup's keys
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pronotes.') && /contact/i.test(k)))).toEqual([]);
-});
-
 test('AI ▾: the text copied, and Claude opens with it; in dark mode the buttons stay dark', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.addInitScript(() => { window.open = ((u: string) => { document.body.dataset.opened = u; return null; }) as typeof window.open; });

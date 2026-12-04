@@ -7,6 +7,7 @@
  */
 import { db, getMeta, keepVersion, setMeta, listFonts, putFont, type StoredFont, type Doc, type Folder, type DictionarySource, type DictionaryEntry, type DictionarySense, type DictionaryEquivalent, type DictionaryRelation } from './db';
 import { emptyBank, type WordBank } from '../suggest';
+import { contactsForBackup, mergeBackupContacts } from '../app/contacts';
 import { fixNukta, type Layout } from '../bornona-engine';
 
 export interface BackupFile {
@@ -27,6 +28,8 @@ export interface BackupFile {
   dictionary?: { sources: DictionarySource[]; entries: DictionaryEntry[]; senses: DictionarySense[]; equivalents: DictionaryEquivalent[]; relations: DictionaryRelation[] };
   /** Only with "ফন্টও রাখুন": the user's own font files, base64 (decisions.md 82). */
   fonts?: BackupFont[];
+  /** Only with "কন্টাক্টও রাখুন" (decisions.md 161): the owner's contacts and groups. */
+  contacts?: unknown;
 }
 export interface BackupFont { id: string; family: string; fileName: string; role: StoredFont['role']; addedAt: number; data: string }
 
@@ -44,7 +47,7 @@ export function fromBase64(b64: string): ArrayBuffer {
   return u.buffer;
 }
 
-export async function exportAll(prefs: Record<string, unknown>, now = new Date(), aiKey?: string, withFonts = false, withOxford = false): Promise<BackupFile> {
+export async function exportAll(prefs: Record<string, unknown>, now = new Date(), aiKey?: string, withFonts = false, withOxford = false, withContacts = false): Promise<BackupFile> {
   const docs = await (await db()).getAll('docs');
   const wordBank = (await getMeta<WordBank>('wordBank')) ?? emptyBank();
   const layouts = (await getMeta<Layout[]>('layouts')) ?? [];
@@ -63,7 +66,8 @@ export async function exportAll(prefs: Record<string, unknown>, now = new Date()
     relations: (await database.getAll('dictionaryRelations')).filter((x) => withOxford || (keep.has(x.fromEntryId) || keep.has(x.toEntryId))),
   };
   const fonts = withFonts ? (await listFonts()).map((f) => ({ id: f.id, family: f.family, fileName: f.fileName, role: f.role, addedAt: f.addedAt, data: toBase64(f.data) })) : [];
-  return { app: 'pronotes', version: 1, exportedAt: now.toISOString(), docs, wordBank, prefs, layouts, corrections, folders, dictionary, ...(aiKey ? { aiKey } : {}), ...(fonts.length ? { fonts } : {}) };
+  const contacts = withContacts ? await contactsForBackup() : null;
+  return { app: 'pronotes', version: 1, exportedAt: now.toISOString(), docs, wordBank, prefs, layouts, corrections, folders, dictionary, ...(aiKey ? { aiKey } : {}), ...(fonts.length ? { fonts } : {}), ...(contacts && contacts.contacts.length ? { contacts } : {}) };
 }
 
 export function backupFileName(now = new Date()): string {
@@ -83,6 +87,8 @@ export interface RestoreResult {
   unchanged: number;
   /** Font files added from the backup (decisions.md 82). */
   fonts: number;
+  /** People added from the backup's contacts (decisions.md 161). */
+  contacts?: number;
   words: number;
   dictionaryAdded: number;
   dictionaryUnchanged: number;
@@ -219,6 +225,7 @@ export async function restoreAll(f: BackupFile): Promise<RestoreResult> {
       } catch { /* a broken entry: skipped */ }
     }
   }
+  if (f.contacts) r.contacts = await mergeBackupContacts(f.contacts);
   return r;
 }
 
