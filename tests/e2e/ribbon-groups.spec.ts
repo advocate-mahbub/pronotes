@@ -17,7 +17,7 @@ const LEGAL_TABS: Record<string, string[]> = {
   design: ['theme-menu', 'watermark-menu', 'pagecolor-menu', 'pageborder-menu'],
   layout: ['paper', 'portrait', 'landscape', 'text-dir', 'margins', 'line-numbers', 'page-setup'],
   review: ['tools-find', 'word-count', 'bijoy-toggle', 'ai', 'tools-dictionary', 'doc-lang'],
-  mailings: ['send-whatsapp', 'send-telegram', 'send-sms', 'send-email', 'send-copy'],
+  mailings: ['send-contacts', 'send-whatsapp', 'send-more', 'send-ai'], // the number and e-mail fields sit just before (decisions.md 158)
   view: ['layout-print', 'layout-web', 'ruler-toggle', 'grid-toggle', 'grid-opts', 'zoom-out', 'zoom', 'zoom-in', 'zoom-100'],
 };
 

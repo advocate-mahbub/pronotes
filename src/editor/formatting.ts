@@ -65,10 +65,17 @@ const bool = (v: string | null) => v === 'true';
 
 export function paragraphStyleCss(a: Partial<ParagraphFormat>): string {
   const css: string[] = [];
-  // a direct indent replaces the paragraph style's own (padding-left of the numbered style)
-  if (a.indL != null) css.push(`padding-left:0;margin-left:${twipsToPx(a.indL)}px`);
+  // a numbered paragraph (১।) always hangs: its number in front, every line of the text lined up after
+  // it, as the owner wants (decisions.md 158); a direct indent moves the whole paragraph, number and all
+  const numbered = (a as { pstyle?: unknown }).pstyle === 'numbered';
+  if (numbered) {
+    if (a.indL != null) css.push(`margin-left:${twipsToPx(a.indL)}px`);
+  } else {
+    // a direct indent replaces the paragraph style's own
+    if (a.indL != null) css.push(`padding-left:0;margin-left:${twipsToPx(a.indL)}px`);
+    if (a.first != null) css.push(`text-indent:${twipsToPx(a.first)}px`);
+  }
   if (a.indR != null) css.push(`margin-right:${twipsToPx(a.indR)}px`);
-  if (a.first != null) css.push(`text-indent:${twipsToPx(a.first)}px`);
   if (a.spBefore != null) css.push(`margin-top:${a.spBefore}pt`);
   if (a.spAfter != null) css.push(`margin-bottom:${a.spAfter}pt`);
   if (a.lineRule && a.lineVal != null) {
