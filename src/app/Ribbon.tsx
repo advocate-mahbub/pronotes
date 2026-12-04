@@ -19,6 +19,10 @@ import { NewComment, ReviewComments } from './Comments';
 import { BookmarkMenu, XrefMenu } from './Bookmarks';
 import { referencesTab } from './References';
 import { DrawTab, initDrawPrefs } from './DrawTab';
+import { ReviewTools, type ReviewExtras } from './ReviewTools';
+import { ViewExtras, ViewLayers, useViewState } from './ViewTools';
+import { MailTools, useMergeState, type MailExtras } from './MailTools';
+import { HelpTab, type HelpItem } from './HelpTools';
 import { setDraw } from '../editor/drawing';
 import { NumberField } from './NumberField';
 import { LIST_STYLES } from '../editor/list-styles';
@@ -36,7 +40,7 @@ const TEXT_DIRS: { id: TextDir; label: string; note: string }[] = [
 ];
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 
-export type RibbonTab = 'home' | 'insert' | 'draw' | 'design' | 'layout' | 'references' | 'review' | 'mailings' | 'view' | 'tdesign' | 'table' | 'picture';
+export type RibbonTab = 'home' | 'insert' | 'draw' | 'design' | 'layout' | 'references' | 'review' | 'mailings' | 'view' | 'help' | 'tdesign' | 'table' | 'picture';
 
 interface Props {
   editor: Editor;
@@ -82,6 +86,10 @@ interface Props {
   mailings?: ReactNode;
   /** Comments shown on the page (Review → কমেন্ট, decisions.md 159). */
   comments?: { shown: boolean; setShown: (v: boolean) => void };
+  /** Review: Track Changes, Compare, spelling, Read Aloud, Translate, Restrict Editing (decisions.md 166–169) */
+  rx?: ReviewExtras;
+  /** Mailings: envelope and mail merge (decisions.md 171) */
+  mx?: MailExtras;
   /** Home → Dictate: the page's 🎙, shown here while Home is open (decisions.md 153). */
   dictate?: ReactNode;
   /** Told whether Home's Dictate is on screen, so the floating 🎙 steps aside. */
@@ -141,6 +149,8 @@ export function Ribbon(p: Props) {
   const onPicture = ed.isActive('image');
   // a note opens on Mailings, so its send buttons are in front (decisions.md 151)
   const [tab, setTab] = useState<RibbonTab>(() => (p.kind === 'note' && p.mailings ? 'mailings' : 'home'));
+  const vs = useViewState();
+  const mm = useMergeState();
   // Draw tab (decisions.md 165): the tool is put down when the tab is left; the grid is this device's choice
   const [drawGrid, setDrawGrid0] = useState<boolean>(() => load('device.drawGrid', false));
   const setDrawGrid = (v: boolean) => { setDrawGrid0(v); save('device.drawGrid', v); };
@@ -656,6 +666,7 @@ export function Ribbon(p: Props) {
           {btn(t('ওয়ার্ড কাউন্ট'), t('শব্দ ও অক্ষর গণনা'), false, p.onWordCount, 'word-count')}
         </>
       ))}
+      {p.rx && <ReviewTools ed={ed} btn={btn} group={group} rx={p.rx} say={p.say} />}
       {p.comments && group(t('কমেন্ট'), <ReviewComments ed={ed} shown={p.comments.shown} setShown={p.comments.setShown} say={p.say} btn={btn} />, 'g-review-comments')}
       {group(t('বাংলা'), btn('Converter', t('Converter: ইউনিকোড ⇄ বিজয়'), p.converterOpen, p.onConverter, 'bijoy-toggle'))}
       {group(t('অ্যাসিস্ট্যান্ট'), (
@@ -865,6 +876,7 @@ export function Ribbon(p: Props) {
       </Popover>
         </>
       ))}
+      <ViewExtras btn={btn} group={group} vs={vs} />
       {group(t('Zoom'), (
         <>
       {btn('−', t('জুম আউট'), false, () => zoomTo(Math.max(25, ([...ZOOMS].reverse().find((z) => z < p.zoomPct - 1) ?? 25))), 'zoom-out')}
@@ -884,11 +896,24 @@ export function Ribbon(p: Props) {
 
   // Word's order; File opens the backstage (152); Draw, Design, References and Help come with their own tools (decisions.md 151)
   const tabs: [RibbonTab, string][] = legal
-    ? [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['draw', 'ড্র'], ['design', 'ডিজাইন'], ['layout', 'লেআউট'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ'], ['view', 'ভিউ']]
-    : [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['draw', 'ড্র'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ']];
+    ? [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['draw', 'ড্র'], ['design', 'ডিজাইন'], ['layout', 'লেআউট'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ'], ['view', 'ভিউ'], ['help', 'হেল্প']]
+    : [['home', 'হোম'], ['insert', 'ইনসার্ট'], ['draw', 'ড্র'], ['references', 'রেফারেন্স'], ['mailings', 'মেইলিং'], ['review', 'রিভিউ'], ['help', 'হেল্প']];
   if (!p.mailings) tabs.splice(tabs.findIndex(([id]) => id === 'mailings'), 1);
   if (inTable) tabs.push(['tdesign', 'টেবিল ডিজাইন'], ['table', 'টেবিল লেআউট']);
   if (onPicture) tabs.push(['picture', 'পিকচার ফরম্যাট']);
+  // Help → কী করতে চান?: open the tool's tab and make the tool flash (decisions.md 172)
+  const helpGo = (h: HelpItem) => {
+    setTab(h.tab);
+    if (collapsed) setCollapsed(false);
+    window.setTimeout(() => {
+      const el = navRef.current?.querySelector<HTMLElement>(`.ribbon-body [data-testid="${h.id}"]`);
+      if (el && el.offsetParent) {
+        el.scrollIntoView({ block: 'nearest', inline: 'center' });
+        el.classList.add('help-flash');
+        window.setTimeout(() => el.classList.remove('help-flash'), 2400);
+      } else p.say('এটা "⋯" মেনুর ভেতরে আছে');
+    }, 80);
+  };
   return (
     <nav ref={navRef} className={'ribbon glass' + (collapsed ? ' collapsed' : '') + (narrow ? ' narrow' : '')} aria-label={t('লেখার সরঞ্জাম')}>
       <div className="ribbon-tabbar">
@@ -922,9 +947,10 @@ export function Ribbon(p: Props) {
       </div>
       {!collapsed && (
         <div className="ribbon-body" role="tabpanel" data-testid={'panel-' + tab}>
-          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'design' ? designTab : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'references' ? referencesTab({ ed, btn, group, t, lang }) : tab === 'draw' ? <DrawTab ed={ed} btn={btn} group={group} t={t} say={p.say} grid={drawGrid} setGrid={setDrawGrid} /> : tab === 'mailings' ? group(t('সেন্ড'), p.mailings, 'send-bar') : tab === 'tdesign' ? tdesign : tab === 'picture' ? pictureTab({ ed, textWidth, say: p.say, group, t }) : table}</div>
+          <div className={'ribbon-row' + (tab === 'table' || tab === 'tdesign' ? ' wrap' : '')}>{tab === 'home' ? home : tab === 'insert' ? insert : tab === 'design' ? designTab : tab === 'layout' ? pageTab : tab === 'view' ? viewTab : tab === 'review' ? review : tab === 'references' ? referencesTab({ ed, btn, group, t, lang }) : tab === 'draw' ? <DrawTab ed={ed} btn={btn} group={group} t={t} say={p.say} grid={drawGrid} setGrid={setDrawGrid} /> : tab === 'help' ? <HelpTab group={group} tabs={tabs.map((x) => x[0])} tabLabel={(id) => tabs.find((x) => x[0] === id)?.[1] ?? id} go={helpGo} say={p.say} /> : tab === 'mailings' ? <>{p.mx && <MailTools ed={ed} btn={btn} group={group} mx={p.mx} mm={mm} say={p.say} />}{group(t('সেন্ড'), p.mailings, 'send-bar')}</> : tab === 'tdesign' ? tdesign : tab === 'picture' ? pictureTab({ ed, textWidth, say: p.say, group, t }) : table}</div>
         </div>
       )}
+      <ViewLayers ed={ed} vs={vs} />
     </nav>
   );
 }

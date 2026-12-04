@@ -17,19 +17,23 @@ import { FOOTER_DIST, digits, normalizePage, pageNumberParts, pageSize, type Pag
 import { designOf, themedFormat, pageBorderCss, PAGE_BORDER_FROM_TEXT_PT, PAGE_BORDER_WIDTH_PT } from '../docx-export/design';
 /** The page border's outer edge from the text: the gap plus its line (Design → Page Borders, decisions.md 155). */
 const pbOut = (b: keyof typeof PAGE_BORDER_WIDTH_PT) => `${PAGE_BORDER_FROM_TEXT_PT + PAGE_BORDER_WIDTH_PT[b]}pt`;
-import { listFootnotes, pageCount, relayout, type PageLayout, } from '../editor';
+import { listFootnotes, pageCount, relayout, spellKey, type PageLayout, } from '../editor';
 import { GRID_CM, type GridPrefs, type ViewPrefs } from './prefs-types';
 import { Ruler } from './Ruler';
-import { learnTail, learnText, type WordBank } from '../suggest';
-import { kindOf, type Doc } from '../storage';
+import { BASE_BN, dictionarySize, inDictionary, learnTail, learnText, loadDictionary, type WordBank } from '../suggest';
+
+const BASE_BN_SET = new Set(BASE_BN);
+import { getDoc, kindOf, listVersions, type Doc } from '../storage';
 import { useT } from '../i18n';
 import { Ribbon } from './Ribbon';
 import { FindBar, FontPanel, PageSetupSheet, ParagraphPanel, WordCount } from './Panels';
 import { craftApp } from '../craft/bridge';
 import type { ExportFormat, OutputMode } from './ShareMenu';
 import { FileTab, type FileActions } from './FileTab';
-import { CommentCard } from './Comments';
+import { CommentCard, commentAuthor } from './Comments';
 import { FootnoteCard } from './References';
+import { SpellCard, type ReviewExtras } from './ReviewTools';
+import type { MailExtras } from './MailTools';
 import { SendBar } from './SendBar';
 import { deliver, MIME } from '../export/deliver';
 import { tr } from '../i18n';
@@ -150,6 +154,12 @@ export function Workspace(p: Props) {
   const [interim, setInterim] = useState('');
   const [convOpen, setConvOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [aiTask, setAiTask] = useState<'to-en' | 'to-bn' | undefined>(undefined);
+  // Review → বানান (decisions.md 168): on or off on this device; words ignored for this visit
+  const [spellOn, setSpellOn0] = useState<boolean>(() => load('device.spell', false));
+  const spellRef = useRef(spellOn);
+  spellRef.current = spellOn;
+  const spellIgnore = useRef(new Set<string>());
   /** One-time notice before the first live voice session (audio goes to the browser's speech service). */
   const [consentOpen, setConsentOpen] = useState(false);
   const cfg = useRef<BornonaConfig>({ bangla: p.bangla, map: p.map, phonetic: p.phonetic, vowelForming: p.vowelForming, oldReph: p.oldReph, suspended: false });
@@ -265,7 +275,12 @@ export function Workspace(p: Props) {
       convertPaste: (text, html) => (cb.current.autoBijoy ? convertBijoyPaste(text, html) : null),
       onNotice: (m) => cb.current.say(m),
       onToggleAnsi: () => cb.current.onToggleAnsi(),
-    }, { getLayout: () => layoutRef.current, getDefaultSize: () => (kindOf(cb.current.doc) === 'note' ? NOTE_SIZE : cb.current.format.size) }),
+    }, { getLayout: () => layoutRef.current, getDefaultSize: () => (kindOf(cb.current.doc) === 'note' ? NOTE_SIZE : cb.current.format.size), trackAuthor: () => commentAuthor() || 'ProNotes',
+      spell: {
+        enabled: () => spellRef.current && dictionarySize() > 0,
+        // the word bank learns every word typed, typos too: a word counts once it has been used three times (or added)
+        known: (w) => spellIgnore.current.has(w) || inDictionary(w) || (cb.current.bank.w[w] ?? 0) >= 3 || BASE_BN_SET.has(w),
+      } }),
     content: p.doc.content,
     // Tiptap re-applies these options on re-render, so inputmode must be part of them.
     editorProps: {
@@ -744,6 +759,40 @@ export function Workspace(p: Props) {
   // Review → কমেন্ট দেখান/লুকান (decisions.md 159)
   const [commentsShown, setCommentsShown0] = useState(() => load('commentsShown', true));
   const setCommentsShown = (v: boolean) => { setCommentsShown0(v); save('commentsShown', v); };
+  // Review (decisions.md 166–169)
+  const refreshSpell = () => { if (editor) editor.view.dispatch(editor.state.tr.setMeta(spellKey, true)); };
+  const setSpellOn = (v: boolean) => {
+    setSpellOn0(v); spellRef.current = v; save('device.spell', v);
+    if (v && !dictionarySize()) p.say('অভিধান খুলছি…');
+    void (v ? loadDictionary() : Promise.resolve(0)).then(() => refreshSpell());
+  };
+  useEffect(() => { if (spellRef.current) void loadDictionary().then(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(spellKey, true)); }); }, [editor]);
+  // Restrict Editing: "read only" and "comments only" drafts are not typed in; nor is anything in View → রিড মোড
+  useEffect(() => {
+    if (!editor) return;
+    const sync = () => { const ro = ['read', 'comments'].includes(String(editor.state.doc.attrs.protect || '')) || document.body.classList.contains('read-mode'); if (editor.isEditable === ro) editor.setEditable(!ro, false); };
+    sync();
+    editor.on('transaction', sync);
+    return () => { editor.off('transaction', sync); };
+  }, [editor]);
+  const reviewExtras: ReviewExtras = useMemo(() => ({
+    title: p.doc.title,
+    spell: { on: spellOn, set: setSpellOn },
+    translate: (task) => { setAiTask(task); setAiOpen(true); },
+    openNew: (title, content) => { void p.file?.onCreate?.(title, content); },
+    compareSources: async () => {
+      const versions = (await listVersions(p.doc.id)).slice(0, 15).map((v) => ({ id: v.id, label: new Date(v.at).toLocaleString(), content: async () => v.content }));
+      const docs = (p.file?.docs ?? []).filter((d) => d.id !== p.doc.id && kindOf(d) === kindOf(p.doc) && !d.deletedAt).slice(0, 30)
+        .map((d) => ({ id: d.id, label: d.title, content: async () => (await getDoc(d.id))?.content }));
+      return { versions, docs };
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [p.doc.id, p.doc.title, spellOn, p.file]);
+  const mailExtras: MailExtras = useMemo(() => ({
+    title: p.doc.title,
+    page: pg,
+    create: async (title, content, opts) => { await p.file?.onCreate?.(title, content, opts); },
+  }), [p.doc.title, pg, p.file]);
   if (!editor) return null;
   /** the note's text to send (decisions.md 150): the selection, or all of it; Bijoy typing as Unicode */
   const sendText = () => {
@@ -782,13 +831,14 @@ export function Workspace(p: Props) {
       <Ribbon page={pg} onPage={p.onPage} onPageSheet={() => setPanel('page')} view={p.view} setView={p.setView} pages={pages} zoomPct={Math.round(zoom * 100)}
         editor={editor} kind={kind} fonts={p.fonts} fontLists={p.fontLists} ansiTyping={p.ansiTyping} ansiFont={p.ansiFont} enFont={p.enFont} onToggleAnsi={p.onToggleAnsi} defaultFont={kind === 'note' ? NOTE_FONT : dfmt.font} defaultSize={kind === 'note' ? NOTE_SIZE : dfmt.size} bangla={p.bangla}
         start={p.toolbarExtra} end={p.toolbarRight} onFile={p.file ? () => setFileOpen(true) : undefined}
-        dictate={liveFloat ? null : floatMic} onDictateSpot={setDictateSpot} comments={{ shown: commentsShown, setShown: setCommentsShown }}
+        dictate={liveFloat ? null : floatMic} onDictateSpot={setDictateSpot} comments={{ shown: commentsShown, setShown: setCommentsShown }} rx={reviewExtras} mx={mailExtras}
         mailings={<SendBar text={sendText} subject={title} say={(m, v) => p.say(m, v)} />}
         onFind={(replace) => setFind({ replace })} onConverter={() => setConvOpen((v) => !v)} converterOpen={convOpen}
         onAi={() => setAiOpen((v) => !v)} aiOpen={aiOpen} say={(m, v) => p.say(m, v)}
         onWordCount={() => setPanel('wc')} onFontPanel={() => setPanel('font')} onParagraphPanel={() => setPanel('para')} onLawDictionary={p.onLawDictionary} />
       {backstage}
       {editor && <CommentCard ed={editor as Editor} show={commentsShown} />}
+      {editor && <SpellCard ed={editor as Editor} on={spellOn} addWord={(w) => { const b = cb.current.bank; b.w[w] = Math.max(b.w[w] ?? 0, 3); cb.current.onBankChanged(); refreshSpell(); }} ignore={(w) => { spellIgnore.current.add(w); refreshSpell(); }} />}
       {editor && <FootnoteCard ed={editor as Editor} bn={{ cfg: getConfig, toggle: toggleLang }} lang={legal ? pg.lang : undefined} />}
       {find && <FindBar editor={editor} showReplace={find.replace} getConfig={getConfig} onToggleLanguage={toggleLang}
         onClose={() => { setFind(null); editor.commands.focus(); }} />}
@@ -885,7 +935,7 @@ export function Workspace(p: Props) {
           </div>
         </div>
       )}
-      {aiOpen && <AiPanel editor={editor} say={p.say} textAi={p.textAi} privateWords={p.privateWords} setPrivateWords={p.setPrivateWords} onOpenSettings={p.onOpenSettings} onClose={() => { setAiOpen(false); editor.commands.focus(); }} />}
+      {aiOpen && <AiPanel key={aiTask ?? 'ai'} initialTask={aiTask} editor={editor} say={p.say} textAi={p.textAi} privateWords={p.privateWords} setPrivateWords={p.setPrivateWords} onOpenSettings={p.onOpenSettings} onClose={() => { setAiOpen(false); setAiTask(undefined); editor.commands.focus(); }} />}
       {convOpen && <BijoyPanel editor={editor} ansiFont={p.ansiFont} enFont={p.enFont} say={p.say} onClose={() => { setConvOpen(false); editor.commands.focus(); }} />}
       <footer className="dock">
         {listening ? (

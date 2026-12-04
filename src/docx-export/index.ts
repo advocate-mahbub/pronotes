@@ -5,7 +5,7 @@
  * indents, line spacing, keep options …) are written in Word's own units. Plain notes get simple styles.
  */
 import {
-  AlignmentType, BookmarkEnd, BookmarkStart, BorderStyle, bookmarkUniqueNumericId, CommentRangeEnd, CommentRangeStart, CommentReference, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, InternalHyperlink, LeaderType, TabStopType, Header, ImageRun, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
+  AlignmentType, BookmarkEnd, BookmarkStart, BorderStyle, bookmarkUniqueNumericId, CommentRangeEnd, CommentRangeStart, CommentReference, Document, ExternalHyperlink, DeletedTextRun, Footer, FootnoteReferenceRun, InsertedTextRun, InternalHyperlink, LeaderType, TabStopType, Header, ImageRun, LineNumberRestartFormat, PageBorderDisplay, PageBorderOffsetFrom, LevelFormat, LineRuleType, Packer, PageBreak, PageNumber, PageOrientation, Paragraph,
   Tab, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType, HeightRule, ShadingType, VerticalAlignTable, type IParagraphOptions, type IRunOptions, type ParagraphChild,
 } from 'docx';
 import JSZip from 'jszip';
@@ -140,6 +140,15 @@ function toaParagraphs(n: JSONContent, ctx: Ctx): Paragraph[] {
   return out;
 }
 
+/** Review → Track Changes (decisions.md 166): a text's tracked change, as Word writes it. */
+const REVISION = { n: 1 };
+function revisionOf(n: JSONContent): { kind: 'ins' | 'del'; attrs: { author: string; date: string } } | null {
+  const m = (n.marks ?? []).find((x) => x.type === 'insertion' || x.type === 'deletion');
+  if (!m) return null;
+  const date = Date.parse(String(m.attrs?.date ?? ''));
+  return { kind: m.type === 'insertion' ? 'ins' : 'del', attrs: { author: String(m.attrs?.author || 'ProNotes'), date: new Date(Number.isFinite(date) ? date : Date.now()).toISOString().replace(/\.\d+Z$/, 'Z') } };
+}
+
 /** Insert → Bookmark (decisions.md 159): Word's bookmarks, named PN_1, PN_2 … (Word's names take no spaces). */
 interface BookmarksCtx { word: Map<string, string>; id: Map<string, number>; open: Set<string>; last: Map<string, JSONContent> }
 let BOOKMARKS: BookmarksCtx | null = null;
@@ -254,6 +263,11 @@ function runs(nodes: JSONContent[] = []): ParagraphChild[] {
       } else if (linkOf(n)) {
         // Insert → Link (decisions.md 157): Word's own hyperlink, blue and underlined like Word's Hyperlink style
         out.push(new ExternalHyperlink({ link: linkOf(n)!, children: [new TextRun({ ...o, color: '0563C1', underline: {} })] }));
+      } else if (revisionOf(n)) {
+        // Review → Track Changes (decisions.md 166): Word's own tracked insertion or deletion
+        const rv = revisionOf(n)!;
+        const pieces = !ANSI || isBijoyFont(nodeFont(n), ANSI.bijoyFont) ? [o] : bijoyRuns(n.text, before).map((r) => ({ ...o, text: r.text, font: fontObj(r.en ? ANSI!.englishFont : ANSI!.bijoyFont) }));
+        for (const piece of pieces) out.push(rv.kind === 'ins' ? new InsertedTextRun({ ...piece, ...rv.attrs, id: REVISION.n++ }) : new DeletedTextRun({ ...piece, ...rv.attrs, id: REVISION.n++ }));
       } else if (!ANSI || isBijoyFont(nodeFont(n), ANSI.bijoyFont)) out.push(new TextRun(o));
       else for (const r of bijoyRuns(n.text, before)) out.push(new TextRun({ ...o, text: r.text, font: fontObj(r.en ? ANSI.englishFont : ANSI.bijoyFont) }));
     }
@@ -511,6 +525,8 @@ export function buildDocx(doc0: JSONContent, title: string, f: DocFormat = DEFAU
     creator: 'ProNotes',
     ...(design.pageColor ? { background: { color: design.pageColor } } : {}),
     ...(comments.length ? { comments: { children: comments } } : {}),
+    // a tracked draft stays tracked in Word
+    ...(doc.attrs?.track ? { features: { trackRevisions: true } } : {}),
     numbering: {
       config: [
         { reference: 'pn-bullet', levels: [0, 1, 2].map(bullet) },

@@ -1805,3 +1805,52 @@ html.dark .page-body .drawing, [data-theme="dark"] .page-body .drawing { backgro
 .pop .draw-colors { display: grid; grid-template-columns: repeat(4, 44px); gap: 8px; padding: 8px; }
 .pop .draw-colors .draw-chip { width: 44px; height: 44px; min-height: 44px; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
 .pop .draw-colors .draw-chip.on { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Review → Track Changes (decisions.md 166) */
+.page-body ins.tc-ins { text-decoration: underline; text-decoration-color: var(--tc); text-decoration-thickness: 2px; color: var(--tc); background: color-mix(in srgb, var(--tc) 8%, transparent); }
+.page-body del.tc-del { text-decoration: line-through; text-decoration-color: var(--tc); text-decoration-thickness: 2px; color: var(--tc); opacity: .85; }
+/* the final text: insertions as plain text, deletions gone */
+body.tc-final .page-body ins.tc-ins { text-decoration: none; color: inherit; background: none; }
+body.tc-final .page-body del.tc-del { display: none; }
+/* the original: deletions as plain text, insertions gone */
+body.tc-original .page-body del.tc-del { text-decoration: none; color: inherit; opacity: 1; }
+body.tc-original .page-body ins.tc-ins { display: none; }
+@media print { .page-body ins.tc-ins, .page-body del.tc-del { color: inherit !important; background: none !important; } }
+.tc-badge { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #c62828; color: #fff; font-size: 11px; }
+
+/* Review → spelling (decisions.md 168) */
+.page-body .spell-err { text-decoration: underline wavy #d93025; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.spell-card .spell-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.protect-mode { display: flex; gap: 6px; align-items: center; }
+.compare-menu { max-height: 60vh; overflow: auto; }
+
+/* View → নেভিগেশন, ফোকাস, রিড মোড (decisions.md 170) */
+.nav-pane { position: fixed; left: 10px; top: 120px; bottom: 10px; width: 260px; z-index: 40; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-glass, 12px); box-shadow: 0 8px 28px rgba(0,0,0,.14); }
+.nav-pane header { display: flex; align-items: center; justify-content: space-between; }
+.nav-pane .nav-list { overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.nav-pane .nav-head, .nav-pane .nav-hit { text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; color: inherit; font: inherit; cursor: pointer; }
+.nav-pane .nav-head:hover, .nav-pane .nav-hit:hover { background: var(--hover, rgba(0,0,0,.06)); }
+.nav-pane .nav-head.l1 { font-weight: 600; }
+.nav-pane .nav-head.l2 { padding-left: 20px; }
+.nav-pane .nav-head.l3, .nav-pane .nav-head.l4, .nav-pane .nav-head.l5, .nav-pane .nav-head.l6 { padding-left: 32px; font-size: .92em; }
+.nav-pane .nav-hit { font-size: .9em; }
+body.focus-mode .app > header.top, body.focus-mode .side, body.focus-mode .ribbon, body.focus-mode .nav-pane { display: none !important; }
+body.focus-mode .app { padding-top: 8px; }
+.focus-exit { position: fixed; top: 10px; right: 14px; z-index: 60; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; background: var(--sheet); color: inherit; font: inherit; cursor: pointer; opacity: .55; }
+.focus-exit:hover, .focus-exit:focus-visible { opacity: 1; }
+body.read-mode .page-body { caret-color: transparent; }
+@media print { .nav-pane, .focus-exit { display: none !important; } }
+
+/* Mailings → মেইল মার্জ (decisions.md 171): Preview Results shows the value over the «field» */
+.page-body .mf-hide { display: none; }
+.page-body .mf-value { background: color-mix(in srgb, #1a73e8 14%, transparent); border-radius: 3px; }
+.envelope-form textarea { width: 100%; min-width: 260px; resize: vertical; font: inherit; }
+
+/* Help (decisions.md 172) */
+.help-search { position: relative; }
+.help-search input { min-width: 220px; }
+.help-hits { position: fixed; z-index: 80; min-width: 280px; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); display: flex; flex-direction: column; }
+.help-hits button { text-align: left; }
+.help-panel { max-height: 65vh; overflow: auto; min-width: 280px; }
+@keyframes help-flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px #f9ab00; } }
+.help-flash { animation: help-flash .8s ease-in-out 3; border-radius: 8px; }

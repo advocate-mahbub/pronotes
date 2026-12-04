@@ -17,6 +17,8 @@ export function setDictionary(text: string): number {
 }
 
 export const dictionarySize = () => WORDS.length;
+/** the whole list (Review → বানান looks for close words in it) */
+export const allDictionaryWords = (): readonly string[] => WORDS;
 export const clearDictionary = () => { WORDS = []; };
 export const inDictionary = (w: string) => {
   const i = lowerBound(w);

@@ -20,6 +20,9 @@ import { Footnote } from './footnotes';
 import { Toc, TocLevel } from './toc';
 import { Authority, Toa } from './authorities';
 import { Drawing } from './drawing';
+import { Deletion, Insertion, TrackChanges } from './track-changes';
+import { MergePreview } from './mailmerge';
+import { SpellCheck, type SpellOptions } from './spellcheck';
 import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
@@ -40,7 +43,7 @@ const noInput = { addInputRules: () => [] };
 /** Word puts these keys to other uses (Ctrl+Shift+L bullets, Ctrl+Shift+8 ¶); word-shortcuts.ts has Word's set. */
 const noKeys = { addKeyboardShortcuts: () => ({}) };
 
-export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<BornonaOptions, 'getConfig'>, opts: { getLayout?: () => PageLayout; getDefaultSize?: () => number } = {}) {
+export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<BornonaOptions, 'getConfig'>, opts: { getLayout?: () => PageLayout; getDefaultSize?: () => number; trackAuthor?: () => string; spell?: SpellOptions } = {}) {
   return [
     StarterKit.configure({
       // Insert → Link (decisions.md 157): typed and pasted web addresses become links; a tap edits, ⌘/Ctrl+click opens
@@ -95,6 +98,10 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     Bookmark,
     TocLevel,
     Drawing,
+    Insertion,
+    SpellCheck.configure(opts.spell ?? {}),
+    Deletion,
+    TrackChanges.configure({ author: opts.trackAuthor ?? (() => '') }), MergePreview,
     Authority,
     Toa.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     Toc.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
