@@ -13,7 +13,7 @@ These instructions apply to every AI coding agent working in this repository, in
 ## 2. Non-negotiable safety and Git rules
 
 - Before editing, run `git status --short --branch`, `git branch --show-current`, and inspect the relevant files. Do not overwrite or discard pre-existing user changes.
-- Never work directly on `main` for feature development. Use the explicitly requested working branch (currently expected to be `ai-development`, if it exists and is checked out) or ask before creating/switching branches.
+- Never work directly on `main` for feature development. Use the branch the owner names for the step (one step = one branch = one Pull Request, e.g. `ribbon-9`, `pages-fix`; see `docs/HANDOVER.md` §2) or ask before creating/switching branches.
 - Never run destructive commands such as `git reset --hard`, `git clean -fd`, force-push, history rewrite, mass deletion, or automated formatting across the repository unless the owner explicitly approves the exact operation.
 - Do not commit, push, merge, publish, deploy, change repository visibility/settings, or trigger a production workflow unless the owner explicitly asks for that action. Prepare changes and explain the next Git step instead.
 - Do not edit `.github/workflows/*`, deployment configuration, DNS/domain settings, repository secrets, signing keys, or release settings without explicit approval.
@@ -26,11 +26,12 @@ These instructions apply to every AI coding agent working in this repository, in
 Before a non-trivial task, inspect:
 
 1. This `AGENTS.md`.
-2. `README.md`.
-3. `docs/decisions.md` (especially decisions relevant to the feature).
-4. Relevant module documentation under `docs/`.
-5. Existing implementation and tests in the affected area.
-6. `git log` and `git diff` when the task involves prior work, regression, or handover.
+2. `docs/HANDOVER.md` (status, the owner's workflow and preferences, next work, pitfalls) and `docs/ARCHITECTURE.md` (code map, data and persistence).
+3. `README.md`.
+4. `docs/decisions.md` (especially the latest rows and those relevant to the feature).
+5. Relevant module documentation under `docs/` (e.g. `docs/ribbon-plan.md` for ribbon work).
+6. Existing implementation and tests in the affected area.
+7. `git log` and `git diff` when the task involves prior work, regression, or handover.
 
 Useful commands:
 
@@ -167,6 +168,7 @@ For every meaningful approved change:
 - Update the relevant documentation and tests.
 - Update `README.md` only when its user-facing project description, commands, or feature/status claims actually change. Do not infer project status from old README text alone.
 - Record new owner-approved architectural/product decisions in `docs/decisions.md`; preserve historical rows.
+- Keep `docs/HANDOVER.md` current: when a step lands, update its status table, "Next work" list, unverified items and any new pitfall.
 - Keep handover notes factual: completed work, exact files/commits, tests actually run, known limitations, and next steps. Never invent completion status.
 - If the task spans multiple agents, finish with a concise handover summary naming modified files, branch, tests, uncommitted changes, and any risks. Do not assume another agent has access to private chat history.
 
