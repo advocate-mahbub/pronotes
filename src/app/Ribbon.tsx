@@ -23,6 +23,7 @@ import { ReviewTools, type ReviewExtras } from './ReviewTools';
 import { ViewExtras, ViewLayers, useViewState } from './ViewTools';
 import { MailTools, useMergeState, type MailExtras } from './MailTools';
 import { HelpTab, type HelpItem } from './HelpTools';
+import { PASTE_HINT, PASTE_LABEL, pasteClipboardAs, type PasteFormat } from './paste-choice';
 import { EMPTY_HF, HeaderFooterPanel, letterhead } from './HeaderFooterPanel';
 import { FOOTER_TEMPLATES, HEADER_TEMPLATES, hfTemplate, TEMPLATE_LABEL } from '../editor/header-footer';
 import { setDraw } from '../editor/drawing';
@@ -401,6 +402,17 @@ export function Ribbon(p: Props) {
           <div className="menu" data-testid="paste-list">
             <button type="button" data-testid="paste" onPointerDown={(e) => e.preventDefault()} onClick={() => { close(); paste(false); }}>📋 {t('পেস্ট')}<small>{t('ফরম্যাটসহ')}</small></button>
             <button type="button" data-testid="paste-text" onPointerDown={(e) => e.preventDefault()} onClick={() => { close(); paste(true); }}>A {t('শুধু টেক্সট পেস্ট')}<small>{t('ফন্ট, রং, সাইজ বাদ দিয়ে')}</small></button>
+            {/* Paste options (decisions.md 178): straight in the chosen form */}
+            <b className="toa-kind">{t('যেভাবে পেস্ট হবে')}</b>
+            {(['keep', 'unicode', 'bijoy'] as PasteFormat[]).map((f) => (
+              <button key={f} type="button" data-testid={'paste-menu-' + f} onPointerDown={(e) => e.preventDefault()} onClick={() => {
+                close();
+                void pasteClipboardAs(ed, f).then((r) => {
+                  if (r === 'empty') p.say('ক্লিপবোর্ডে কিছু নেই');
+                  else if (r === 'blocked') p.say('ব্রাউজার ক্লিপবোর্ড পড়তে দেয়নি: ⌘V (Ctrl+V) চাপুন, বা কিবোর্ডের পেস্ট কী');
+                });
+              }}>{t(PASTE_LABEL[f])}<small>{t(PASTE_HINT[f])}</small></button>
+            ))}
           </div>
         )}
       </Popover>

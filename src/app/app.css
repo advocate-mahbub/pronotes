@@ -1957,3 +1957,11 @@ body:has([data-testid="settings-panel"]) .contacts-edge { display: none; }
 .pg-gap .pg-hf { pointer-events: auto; }
 @media (max-width: 700px) { .hf-panel { top: auto; height: 72vh; left: 8px; right: 8px; width: auto; } }
 @media print { .hf-panel, .pg-hf, .pg-first { display: none !important; } }
+
+/* Paste options (decisions.md 178): 📋 ▾ beside a paste, or the question before one */
+.paste-choice { position: fixed; z-index: 85; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.paste-chip { min-width: 44px; min-height: 36px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); color: var(--fg); font: 600 14px var(--f-sans); cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.14); }
+.paste-opts { min-width: 260px; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.18); display: flex; flex-direction: column; padding: 6px; }
+.paste-opts button { text-align: left; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; }
+.paste-opts button.on { background: var(--accent-soft); }
+@media print { .paste-choice { display: none !important; } }

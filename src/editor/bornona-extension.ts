@@ -59,6 +59,8 @@ export interface BornonaOptions {
    * contents plus a message for the user, or null to paste normally.
    */
   convertPaste: (text: string, html: string) => { text: string; message: string } | null;
+  /** the app's own paste (Paste options, decisions.md 178); true = done */
+  onPaste?: (view: EditorView, text: string, html: string) => boolean;
   onNotice: (message: string) => void;
   /** The ANSI typing key was pressed. */
   onToggleAnsi: () => void;
@@ -244,6 +246,8 @@ export const BornonaExtension = Extension.create<BornonaOptions>({
           handlePaste(view, event) {
             const cd = event.clipboardData;
             if (!cd) return false;
+            // Paste options (decisions.md 178): the app decides, and shows 📋 ▾
+            if (opts.onPaste?.(view, cd.getData('text/plain'), cd.getData('text/html'))) return true;
             const r = opts.convertPaste(cd.getData('text/plain'), cd.getData('text/html'));
             if (!r) return false;
             const before = textBeforeCaret(view);

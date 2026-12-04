@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { PasteModeSetting } from './paste-choice';
 import type { DocFormat } from '../docx-export/format';
 import { ENGLISH_FONTS, LOCAL_ANSI, LOCAL_UNI, WEB_FONTS, isFontAvailable, DEFAULT_APP_BN, SCALE_MIN, SCALE_MAX, type AppFonts } from '../fonts';
 import { TOGGLE_KEYS, ANSI_KEYS, type Layout, type ToggleKey, type AnsiKey } from '../bornona-engine';
@@ -843,6 +844,7 @@ export function Settings(p: Props) {
               </select>
             </label>
             <Check testid="auto-bijoy" checked={p.autoBijoy} onChange={p.setAutoBijoy} label={t('পেস্ট করা বিজয় লেখা ইউনিকোডে')} info="বিজয় লেখা পেস্ট করলে নিজে থেকে ইউনিকোডে বদলাও" />
+            <PasteModeSetting />
             <Check testid="font-convert-ask" checked={convertAsk} onChange={setConvertAsk} label={t('ফন্ট বদলালে লেখা বদলানোর আগে জিজ্ঞেস করো')}
               info="নির্বাচিত ইউনিকোড লেখায় বিজয় (ANSI) ফন্ট দিলে, বা উল্টোটা, অক্ষরগুলোই বদলে যায়। চালু থাকলে আগে জিজ্ঞেস করে (কতটা লেখা বদলাবে, পুরো ডকুমেন্ট কি না)। বন্ধ থাকলে সঙ্গে সঙ্গে বদলায়; ↶ দিয়ে ফেরানো যায়।" />
           </Group>

@@ -33,6 +33,7 @@ import { FileTab, type FileActions } from './FileTab';
 import { CommentCard, commentAuthor } from './Comments';
 import { loadMyCard } from './SendBar';
 import { useHfEditor } from './HeaderFooterPanel';
+import { onEditorPaste, PasteChoice, setPasteConfig } from './paste-choice';
 import { FootnoteCard } from './References';
 import { SpellCard, type ReviewExtras } from './ReviewTools';
 import type { MailExtras } from './MailTools';
@@ -262,6 +263,8 @@ export function Workspace(p: Props) {
     } : {}),
   };
   const cb = useRef(p);
+  // Paste options (decisions.md 178) read the settings through cb, so they are current
+  setPasteConfig({ autoBijoy: () => cb.current.autoBijoy, ansi: () => ({ on: !!cb.current.ansiTyping, bijoyFont: cb.current.ansiFont || 'SutonnyMJ', englishFont: cb.current.enFont || 'Times New Roman' }), say: (m) => cb.current.say(m) });
   cb.current = p;
 
   const timer = useRef<number>(undefined);
@@ -293,6 +296,7 @@ export function Workspace(p: Props) {
         if (learnText(cb.current.bank, text)) cb.current.onBankChanged();
       },
       convertPaste: (text, html) => (cb.current.autoBijoy ? convertBijoyPaste(text, html) : null),
+      onPaste: (view, text, html) => onEditorPaste(view, text, html),
       onNotice: (m) => cb.current.say(m),
       onToggleAnsi: () => cb.current.onToggleAnsi(),
     }, { getLayout: () => layoutRef.current, getDefaultSize: () => (kindOf(cb.current.doc) === 'note' ? NOTE_SIZE : cb.current.format.size), trackAuthor: () => commentAuthor() || 'ProNotes',
@@ -863,6 +867,7 @@ export function Workspace(p: Props) {
         onWordCount={() => setPanel('wc')} onFontPanel={() => setPanel('font')} onParagraphPanel={() => setPanel('para')} onLawDictionary={p.onLawDictionary} />
       {backstage}
       {editor && <CommentCard ed={editor as Editor} show={commentsShown} />}
+      {editor && <PasteChoice ed={editor as Editor} />}
       {editor && <SpellCard ed={editor as Editor} on={spellOn} addWord={(w) => { const b = cb.current.bank; b.w[w] = Math.max(b.w[w] ?? 0, 3); cb.current.onBankChanged(); refreshSpell(); }} ignore={(w) => { spellIgnore.current.add(w); refreshSpell(); }} />}
       {editor && <FootnoteCard ed={editor as Editor} bn={{ cfg: getConfig, toggle: toggleLang }} lang={legal ? pg.lang : undefined} />}
       {find && <FindBar editor={editor} showReplace={find.replace} getConfig={getConfig} onToggleLanguage={toggleLang}
