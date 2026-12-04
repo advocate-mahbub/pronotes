@@ -24,6 +24,8 @@ export const HELP_ITEMS: HelpItem[] = [
   { tab: 'insert', id: 'bookmark', label: 'বুকমার্ক', kw: 'bookmark' },
   { tab: 'insert', id: 'xref', label: 'ক্রস-রেফারেন্স', kw: 'cross reference' },
   { tab: 'insert', id: 'page-break', label: 'পেজ ব্রেক (নতুন পাতা)', kw: 'page break' },
+  { tab: 'insert', id: 'header', label: 'হেডার (লেটারহেড, লোগো)', kw: 'header letterhead logo লেটারহেড' },
+  { tab: 'insert', id: 'footer', label: 'ফুটার', kw: 'footer' },
   { tab: 'insert', id: 'page-numbers', label: 'পাতা নম্বর', kw: 'page number' },
   { tab: 'insert', id: 'symbols', label: 'চিহ্ন (৳, §, আনা-গণ্ডা)', kw: 'symbol' },
   { tab: 'insert', id: 'date', label: 'তারিখ', kw: 'date' },

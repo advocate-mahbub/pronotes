@@ -11,7 +11,7 @@ import type { JSONContent } from '@tiptap/core';
 export type Note = string | [string, Record<string, string>];
 
 export type Opened =
-  | { kind: 'doc'; title: string; content: JSONContent; notes: Note[] }
+  | { kind: 'doc'; title: string; content: JSONContent; notes: Note[]; hf?: import('../editor/header-footer').HeaderFooter }
   | { kind: 'pdf'; name: string; bytes: ArrayBuffer; ai: boolean }
   | { kind: 'picture'; name: string; src: string; svg?: string; notes: Note[]; app?: 'vectorcraft' }
   | { kind: 'none'; name: string; message: string; app?: 'vectorcraft' | 'wordcraft' };

@@ -23,6 +23,8 @@ import { ReviewTools, type ReviewExtras } from './ReviewTools';
 import { ViewExtras, ViewLayers, useViewState } from './ViewTools';
 import { MailTools, useMergeState, type MailExtras } from './MailTools';
 import { HelpTab, type HelpItem } from './HelpTools';
+import { EMPTY_HF, HeaderFooterPanel, letterhead } from './HeaderFooterPanel';
+import { FOOTER_TEMPLATES, HEADER_TEMPLATES, hfTemplate, TEMPLATE_LABEL } from '../editor/header-footer';
 import { setDraw } from '../editor/drawing';
 import { NumberField } from './NumberField';
 import { LIST_STYLES } from '../editor/list-styles';
@@ -150,6 +152,24 @@ export function Ribbon(p: Props) {
   // a note opens on Mailings, so its send buttons are in front (decisions.md 151)
   const [tab, setTab] = useState<RibbonTab>(() => (p.kind === 'note' && p.mailings ? 'mailings' : 'home'));
   const vs = useViewState();
+  // Insert → হেডার / ফুটার (decisions.md 175): the editing panel; a double tap on the paper's header or footer opens it
+  const [hfOpen, setHfOpen] = useState<'header' | 'footer' | null>(null);
+  useEffect(() => {
+    let last = { at: 0, part: '' };
+    const open = (part: string) => { if (part === 'head' || part === 'foot') setHfOpen(part === 'head' ? 'header' : 'footer'); };
+    const dbl = (e: MouseEvent) => { const el = (e.target as HTMLElement).closest?.('.pg-hf') as HTMLElement | null; if (el) open(el.dataset.hf ?? ''); };
+    const up = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      const el = (e.target as HTMLElement).closest?.('.pg-hf') as HTMLElement | null;
+      if (!el) return;
+      const now = Date.now();
+      if (now - last.at < 400 && last.part === el.dataset.hf) open(el.dataset.hf ?? '');
+      last = { at: now, part: el.dataset.hf ?? '' };
+    };
+    document.addEventListener('dblclick', dbl);
+    document.addEventListener('pointerup', up);
+    return () => { document.removeEventListener('dblclick', dbl); document.removeEventListener('pointerup', up); };
+  }, []);
   const mm = useMergeState();
   // Draw tab (decisions.md 165): the tool is put down when the tab is left; the grid is this device's choice
   const [drawGrid, setDrawGrid0] = useState<boolean>(() => load('device.drawGrid', false));
@@ -603,7 +623,29 @@ export function Ribbon(p: Props) {
       </select>
   ));
   /** page numbers: Insert → Header & footer (Word's place) */
+  const hfMenu = (part: 'header' | 'footer') => (
+    <Popover label={<span className="dz-lbl">{part === 'header' ? '▔ ' + t('হেডার') : '▁ ' + t('ফুটার')} ▾</span>} title={t(part === 'header' ? 'হেডার: প্রতি পাতার ওপরে' : 'ফুটার: প্রতি পাতার নিচে')} testid={part} className="tb wide">
+      {(close) => (
+        <div className="menu" data-testid={part + '-menu'}>
+          {(part === 'header' ? HEADER_TEMPLATES : FOOTER_TEMPLATES).map((k) => (
+            <button key={k} type="button" data-testid={`${part}-t-${k}`} onClick={() => {
+              const j = hfTemplate(k, letterhead(), pg.lang);
+              // a design with the page number: the separate page number goes, so it is not on the page twice
+              const twice = pg.pageNumbers.show && JSON.stringify(j).includes('"kind":"page"');
+              setPg({ hf: { ...EMPTY_HF, ...(pg.hf ?? {}), [part]: j }, ...(twice ? { pageNumbers: { ...pg.pageNumbers, show: false } } : {}) });
+              close(); setHfOpen(part);
+            }}>{t(TEMPLATE_LABEL[k])}</button>
+          ))}
+          <button type="button" data-testid={part + '-edit'} onClick={() => { close(); setHfOpen(part); }}>✎ {t(part === 'header' ? 'হেডার এডিট করুন' : 'ফুটার এডিট করুন')}</button>
+          {pg.hf?.[part] && <button type="button" data-testid={part + '-remove'} onClick={() => { setPg({ hf: { ...EMPTY_HF, ...pg.hf, [part]: null } }); close(); }}>🗑 {t(part === 'header' ? 'হেডার মুছুন' : 'ফুটার মুছুন')}</button>}
+        </div>
+      )}
+    </Popover>
+  );
   const headerFooter = group(t('হেডার ও ফুটার'), (
+    <>
+      {hfMenu('header')}
+      {hfMenu('footer')}
       <Popover label={t('পেজ নাম্বার ▾')} title={t('পেজ নাম্বার')} testid="page-numbers">
         {(close) => (
           <div className="menu">
@@ -620,6 +662,7 @@ export function Ribbon(p: Props) {
           </div>
         )}
       </Popover>
+    </>
   ));
   const insert = (
     <>
@@ -951,6 +994,7 @@ export function Ribbon(p: Props) {
         </div>
       )}
       <ViewLayers ed={ed} vs={vs} />
+      {hfOpen && p.kind !== 'note' && <HeaderFooterPanel main={ed} pg={pg} setPg={setPg} start={hfOpen} close={() => setHfOpen(null)} say={p.say} />}
     </nav>
   );
 }

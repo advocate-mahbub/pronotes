@@ -8,7 +8,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { closeHistory } from '@tiptap/pm/history';
 import { resolveKey, resolveTypedChar, planType, FIXED_HASANTA, fixNukta, isAnsiKey, isToggleKey, transliterateLowercase, type LayoutMap, type ToggleKey, type AnsiKey, type KmxKeyboard } from '../bornona-engine';
-import { typeAnsi, backspaceAnsi, insertEnglishAnsi, type AnsiConfig } from './ansi-typing';
+import { typeAnsi, backspaceAnsi, insertEnglishAnsi, ansiGuard, type AnsiConfig } from './ansi-typing';
 import { typeRulesKey, rulesKeyFromEvent, rulesKeyForChar } from './rules-typing';
 
 export interface BornonaConfig {
@@ -146,6 +146,8 @@ export const BornonaExtension = Extension.create<BornonaOptions>({
     /** Where an IME composition started (−1: none). */
     let composeFrom = -1;
     return [
+      // an ANSI draft stays Bijoy whatever brings Bangla in, the device's own keyboard too (decisions.md 176)
+      ansiGuard(() => { const a = opts.getConfig().ansi; return a?.on ? a : null; }),
       new Plugin({
         key: new PluginKey('bornona'),
         props: {

@@ -75,14 +75,14 @@ function MyCardForm() {
   const { t } = useT();
   const [c, setC] = useState<MyCard>(loadMyCard);
   const [saved, setSaved] = useState(false);
-  const f = (k: keyof MyCard, label: string, mode?: 'tel' | 'email') => (
-    <label>{t(label)}<input className="sel" data-testid={'mycard-' + k} inputMode={mode} value={c[k]} onChange={(e) => { setC({ ...c, [k]: e.target.value }); setSaved(false); }} /></label>
+  const f = (k: 'name' | 'company' | 'phone' | 'email' | 'address', label: string, mode?: 'tel' | 'email') => (
+    <label>{t(label)}<input className="sel" data-testid={'mycard-' + k} inputMode={mode} value={c[k] ?? ''} onChange={(e) => { setC({ ...c, [k]: e.target.value }); setSaved(false); }} /></label>
   );
   return (
     <details className="cs-mycard" data-testid="mycard">
       <summary>🪪 {t('আমার কার্ড')} <small className="muted">{c.name || c.phone ? [c.name, c.phone].filter(Boolean).join(' · ') : t('এখনো লেখা হয়নি')}</small></summary>
       <form className="cs-form" onSubmit={(e) => { e.preventDefault(); saveMyCard(c); setSaved(true); }}>
-        {f('name', 'নাম')}{f('company', 'চেম্বার / প্রতিষ্ঠান')}{f('phone', 'নম্বর', 'tel')}{f('email', 'ইমেইল', 'email')}
+        {f('name', 'নাম')}{f('company', 'চেম্বার / প্রতিষ্ঠান')}{f('phone', 'নম্বর', 'tel')}{f('email', 'ইমেইল', 'email')}{f('address', 'চেম্বারের ঠিকানা (হেডার/ফুটারের জন্য)')}
         <small className="muted">{t('মেইলিং-এ “🪪 আমার কার্ড” চালু থাকলে মেসেজের শেষে এটা যায়, যেন প্রাপক আপনার নম্বর সেভ করেন — তখন WhatsApp আপনাকে অচেনা নম্বর দেখায় না। এটা শুধু এই ডিভাইসে থাকে।')}</small>
         <div className="row"><button type="submit" className="btn primary" data-testid="mycard-save">{t('রাখুন')}</button>{saved && <span className="muted">✓</span>}</div>
       </form>

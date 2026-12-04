@@ -22,7 +22,7 @@ const kid = (e: El | null | undefined, name: string): El | undefined => kids(e, 
 const att = (e: El | null | undefined, name: string): string | null => (e ? e.getAttributeNS(W, name) ?? e.getAttribute('w:' + name) : null);
 const on = (e: El | undefined) => !!e && !['0', 'false', 'off'].includes(att(e, 'val') ?? '');
 
-export interface DocxImport { content: JSONContent; title: string; notes: string[] }
+export interface DocxImport { content: JSONContent; title: string; notes: string[]; hf?: import('../editor/header-footer').HeaderFooter }
 
 interface Ctx {
   rels: Map<string, string>;
@@ -32,6 +32,8 @@ interface Ctx {
   styles: Map<string, { name: string; heading: number }>;
   numFmt: Map<string, string>; // numId:ilvl → numFmt
   notes: Set<string>;
+  /** a Word field being read: its instruction, and whether its shown result is being skipped (PAGE in a header) */
+  fld?: { instr: string; skip: boolean } | null;
 }
 
 const parse = (xml: string) => new DOMParser().parseFromString(xml, 'application/xml');
@@ -85,6 +87,18 @@ async function inlines(p: El, ctx: Ctx, extra: NonNullable<JSONContent['marks']>
       const all = [...(marks ?? []), ...extra];
       for (const x of kids(c)) {
         const k = ln(x);
+        // Word's fields: PAGE and NUMPAGES become ProNotes' own (decisions.md 175); others show their result
+        if (k === 'fldChar') {
+          const ty = att(x, 'fldCharType');
+          if (ty === 'begin') ctx.fld = { instr: '', skip: false };
+          else if (ty === 'separate' && ctx.fld) {
+            const f = /^\s*(NUMPAGES|PAGE)\b/i.exec(ctx.fld.instr);
+            if (f) { out.push({ type: 'hfField', attrs: { kind: f[1].toUpperCase() === 'PAGE' ? 'page' : 'pages' } }); ctx.fld.skip = true; }
+          } else if (ty === 'end') ctx.fld = null;
+          continue;
+        }
+        if (k === 'instrText') { if (ctx.fld) ctx.fld.instr += x.textContent ?? ''; continue; }
+        if (ctx.fld?.skip) continue;
         if (k === 't' || k === 'delText') {
           let s = x.textContent ?? '';
           if (bijoy) s = fixNukta(toUnicode(s));
@@ -118,6 +132,8 @@ async function inlines(p: El, ctx: Ctx, extra: NonNullable<JSONContent['marks']>
       // Word's tracked changes become ProNotes' own (decisions.md 166)
       const type = n === 'ins' || n === 'moveTo' ? 'insertion' : 'deletion';
       out.push(...(await inlines(c, ctx, [...extra, { type, attrs: { author: att(c, 'author') ?? 'Word', date: att(c, 'date') ?? new Date().toISOString() } }])));
+    } else if (n === 'fldSimple' && /^\s*(NUMPAGES|PAGE)\b/i.test(att(c, 'instr') ?? '')) {
+      out.push({ type: 'hfField', attrs: { kind: /^\s*PAGE\b/i.test(att(c, 'instr') ?? '') ? 'page' : 'pages' } });
     } else if (n === 'smartTag' || n === 'sdt' || n === 'sdtContent' || n === 'fldSimple' || n === 'customXml') {
       out.push(...(await inlines(n === 'sdt' ? kid(c, 'sdtContent') ?? c : c, ctx, extra)));
     }
@@ -260,6 +276,36 @@ export async function importDocx(bytes: ArrayBuffer, name = ''): Promise<DocxImp
   const body = every(doc, 'body')[0];
   if (body && [...every(body, 'txbxContent')].length) ctx.notes.add('টেক্সট বক্সের লেখা আনা যায়নি');
   const content = await blocks(kids(body), ctx);
+  // Word's header and footer (the last section's) — decisions.md 175
+  const sect = kids(body, 'sectPr')[0];
+  const part = async (tag: 'headerReference' | 'footerReference', type: string): Promise<JSONContent | null> => {
+    const ref = kids(sect, tag).find((r) => (att(r, 'type') ?? 'default') === type);
+    const id = ref ? ref.getAttributeNS(R, 'id') ?? ref.getAttribute('r:id') : null;
+    const path = id ? ctx.rels.get(id) : undefined;
+    const xml = path ? await zip.file(path)?.async('string') : undefined;
+    if (!xml) return null;
+    // a header's pictures have their own relationships file
+    const relXml2 = await zip.file(path!.replace(/^word\//, 'word/_rels/') + '.rels')?.async('string');
+    const saved = ctx.rels;
+    if (relXml2) { ctx.rels = new Map(saved); for (const r of [...parse(relXml2).getElementsByTagName('Relationship')]) ctx.rels.set(r.getAttribute('Id') ?? '', 'word/' + (r.getAttribute('Target') ?? '').replace(/^\/?word\//, '')); }
+    const root = parse(xml).documentElement;
+    const b = await blocks(kids(root), ctx);
+    ctx.rels = saved;
+    const txt = JSON.stringify(b);
+    return b.length && (txt.includes('"text"') || txt.includes('hfField') || txt.includes('"image"')) ? { type: 'doc', content: b } : null;
+  };
+  let hf: DocxImport['hf'];
+  if (sect) {
+    const settings = await zip.file('word/settings.xml')?.async('string');
+    const diffFirst = kids(sect, 'titlePg').some((x) => on(x) || att(x, 'val') === null);
+    const diffOddEven = !!settings && /<w:evenAndOddHeaders(?![^>]*w:val="(0|false)")/.test(settings);
+    const [h, f, fh, ff, eh, ef] = await Promise.all([part('headerReference', 'default'), part('footerReference', 'default'), part('headerReference', 'first'), part('footerReference', 'first'), part('headerReference', 'even'), part('footerReference', 'even')]);
+    const pgMar = kids(sect, 'pgMar')[0];
+    if (h || f || (diffFirst && (fh || ff)) || (diffOddEven && (eh || ef))) {
+      hf = { header: h, footer: f, diffFirst, firstHeader: fh, firstFooter: ff, diffOddEven, evenHeader: eh, evenFooter: ef,
+        ...(att(pgMar, 'header') ? { headerDist: Number(att(pgMar, 'header')) } : {}), ...(att(pgMar, 'footer') ? { footerDist: Number(att(pgMar, 'footer')) } : {}) };
+    }
+  }
   const title = name.replace(/\.[^.]+$/, '') || (content.find((n) => n.content)?.content?.map((x) => x.text ?? '').join('').slice(0, 60) ?? '');
-  return { content: { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }, title, notes: [...ctx.notes] };
+  return { content: { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }, title, notes: [...ctx.notes], ...(hf ? { hf } : {}) };
 }

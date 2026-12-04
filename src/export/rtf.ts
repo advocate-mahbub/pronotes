@@ -1,3 +1,6 @@
+import { fieldValue, HF_FOOTER_DIST, HF_HEADER_DIST, isEmptyHf, type HfFieldKind } from '../editor/header-footer';
+/** title and language for header/footer fields while the file is made */
+let HFV: { title: string; author: string; lang: 'bn' | 'en' } | null = null;
 /**
  * Word 97–2003 compatible document (.doc) written as RTF. Word 2003, 2007 and later, LibreOffice and
  * WordPad open it as a normal Word document; "Save As .doc" in Word makes a binary .doc from it.
@@ -85,6 +88,12 @@ function run(n: JSONContent, c: Ctx, extra = '', prev = ''): string {
   // Review → Track Changes (decisions.md 166): the .doc has the text as it would be after accepting every change
   if (n.marks?.some((m) => m.type === 'deletion')) return '';
   // References → Footnote (decisions.md 162): Word's own footnote, numbered by Word
+  // a header/footer field (decisions.md 175)
+  if (n.type === 'hfField') {
+    const k = String(n.attrs?.kind);
+    if (k === 'page' || k === 'pages') return `{\\field{\\*\\fldinst ${k === 'page' ? 'PAGE' : 'NUMPAGES'}}{\\fldrslt 1}}`;
+    return HFV ? run({ ...n, type: 'text', text: fieldValue(k as HfFieldKind, { ...HFV, page: 1, pages: 1 }) }, c) : '';
+  }
   if (n.type === 'footnote') return '{\\super\\chftn}{\\footnote\\pard\\plain\\fs20{\\super\\chftn} ' + String(n.attrs?.text ?? '').split('\n').map((l) => run({ type: 'text', text: l }, c)).join('\\par ') + '}';
   let fmt = '';
   let font = c.baseFont;
@@ -289,11 +298,30 @@ export function toRtf(doc: JSONContent, title: string, f: DocFormat = DEFAULT_FO
   const body = blocks(doc.content || [], c);
 
   let footer = '';
+  // Insert → হেডার / ফুটার (decisions.md 175): Word's headers and footers in RTF (first page: \titlepg; even: \facingp)
+  const hf = legal && page.hf ? page.hf : null;
+  HFV = { title, author: '', lang: page.lang };
+  const hc: Ctx = { ...c, legal: false };
+  const part = (word: string, j: JSONContent | null | undefined, line: 'top' | 'bottom' | null) => {
+    if (!j || isEmptyHf(j)) return '';
+    let inner = blocks(j.content ?? [], hc);
+    if (line) inner = line === 'bottom' ? inner + '\\pard\\plain\\brdrb\\brdrs\\brdrw10\\brsp20\\fs4\\par ' : '\\pard\\plain\\brdrb\\brdrs\\brdrw10\\brsp20\\fs4\\par ' + inner;
+    return `{\\${word} ${inner}}\n`;
+  };
+  let hfRtf = '';
+  if (hf) {
+    hfRtf += part(hf.diffOddEven ? 'headerr' : 'header', hf.header, hf.headerLine ? 'bottom' : null);
+    if (!(page.pageNumbers.show)) hfRtf += part(hf.diffOddEven ? 'footerr' : 'footer', hf.footer, hf.footerLine ? 'top' : null);
+    if (hf.diffFirst) hfRtf += part('headerf', hf.firstHeader, hf.headerLine ? 'bottom' : null) + part('footerf', hf.firstFooter, hf.footerLine ? 'top' : null);
+    if (hf.diffOddEven) hfRtf += part('headerl', hf.evenHeader, hf.headerLine ? 'bottom' : null) + part('footerl', hf.evenFooter, hf.footerLine ? 'top' : null);
+  }
   if (page.pageNumbers.show) {
     const parts = pageNumberParts(page);
     const q = { left: 'l', center: 'c', right: 'r' }[page.pageNumbers.align];
     const field = (name: string) => `{\\field{\\*\\fldinst ${name}}{\\fldrslt 1}}`;
-    footer = `{\\footer\\pard\\plain\\q${q} ` + (parts.before ? plainRun(parts.before, c) : '') + field('PAGE') + (parts.between !== null ? plainRun(parts.between, c) + field('NUMPAGES') : '') + '\\par}\n';
+    // a footer of the owner's own goes first, the page number under it
+    const own = hf && !isEmptyHf(hf.footer) ? blocks(hf.footer!.content ?? [], hc) : '';
+    footer = `{\\${hf?.diffOddEven ? 'footerr' : 'footer'} ${own}\\pard\\plain\\q${q} ` + (parts.before ? plainRun(parts.before, c) : '') + field('PAGE') + (parts.between !== null ? plainRun(parts.between, c) + field('NUMPAGES') : '') + '\\par}\n';
   }
   const fonttbl = '{\\fonttbl' + c.fonts.map((name, i) => `{\\f${i}\\fnil\\fcharset0 ${rtfText(name)};}`).join('') + '}';
   const colortbl = '{\\colortbl;' + c.colors.map((x) => `\\red${parseInt(x.slice(0, 2), 16)}\\green${parseInt(x.slice(2, 4), 16)}\\blue${parseInt(x.slice(4, 6), 16)};`).join('') + '}';
@@ -304,8 +332,8 @@ export function toRtf(doc: JSONContent, title: string, f: DocFormat = DEFAULT_FO
   const flow = page.textDir === 'tb' ? '\\stextflow1' : '';
   const pm = ph.margins;
   const sect = `\\paperw${ph.w}\\paperh${ph.h}\\margl${pm.left}\\margr${pm.right}\\margt${pm.top}\\margb${pm.bottom}` +
-    `\\headery${HEADER_DIST}\\footery${FOOTER_DIST}${ph.landscape ? '\\landscape' : ''}\\sectd${flow}\\pgwsxn${ph.w}\\pghsxn${ph.h}${ph.landscape ? '\\lndscpsxn' : ''}`;
-  return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\n${fonttbl}\n${colortbl}\n${info}\n${sect}\n${footer}${body}}`;
+    `\\headery${hf ? hf.headerDist ?? HF_HEADER_DIST : HEADER_DIST}\\footery${hf ? hf.footerDist ?? HF_FOOTER_DIST : FOOTER_DIST}${hf?.diffOddEven ? '\\facingp' : ''}${ph.landscape ? '\\landscape' : ''}\\sectd${hf?.diffFirst ? '\\titlepg' : ''}${flow}\\pgwsxn${ph.w}\\pghsxn${ph.h}${ph.landscape ? '\\lndscpsxn' : ''}`;
+  return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\n${fonttbl}\n${colortbl}\n${info}\n${sect}\n${hfRtf}${footer}${body}}`;
 }
 
 /** Bijoy text for a page-number label etc. (exported for tests). */

@@ -32,6 +32,34 @@ export interface PageLayout {
   /** Layout → Line Numbers (decisions.md 156), and the digits they are written in. */
   lineNumbers?: 'page' | 'continuous' | null;
   lang?: 'bn' | 'en';
+  /** Insert → হেডার / ফুটার (decisions.md 175): page n's header and footer, drawn; and what changes them */
+  hf?: (n: number, total: number) => { header: HTMLElement | null; footer: HTMLElement | null };
+  hfSig?: string;
+  /** distances of the header and footer from the paper's edge, px */
+  headerDist?: number;
+  hfFooterDist?: number;
+}
+
+/** A header or footer placed on the paper (absolutely; never part of the text). */
+function hfBox(L: PageLayout, inner: HTMLElement, part: 'head' | 'foot', pos: string): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'pg-hf ' + part;
+  box.contentEditable = 'false';
+  box.setAttribute('aria-hidden', 'true');
+  box.dataset.hf = part;
+  box.style.cssText = `${pos};left:${L.ml}px;width:${L.pageW - L.ml - L.mr}px;`;
+  box.appendChild(inner);
+  return box;
+}
+
+/** Page 1's header, at the top of the first sheet. */
+function firstHeader(L: PageLayout, total: number): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'pg-first';
+  el.contentEditable = 'false';
+  const h = L.hf?.(1, total).header;
+  if (h) el.appendChild(hfBox(L, h, 'head', `top:${L.headerDist ?? 47}px`));
+  return el;
 }
 
 export interface PageBreakInfo {
@@ -80,7 +108,7 @@ function spacer(L: PageLayout, blank: number, left: number, n: number, total: nu
   el.contentEditable = 'false';
   el.setAttribute('aria-hidden', 'true');
   const restH = Math.max(0, blank) + L.mb;
-  el.style.cssText = `display:block;height:${last ? restH : restH + L.gap + L.mt}px;margin-left:${-left}px;width:${L.pageW}px;text-indent:0;`;
+  el.style.cssText = `display:block;position:relative;height:${last ? restH : restH + L.gap + L.mt}px;margin-left:${-left}px;width:${L.pageW}px;text-indent:0;`;
   const rest = document.createElement('span');
   rest.className = 'pg-rest';
   rest.style.cssText = `height:${restH}px;--blank:${Math.max(0, blank).toFixed(1)}px`;
@@ -100,6 +128,12 @@ function spacer(L: PageLayout, blank: number, left: number, n: number, total: nu
     const side = L.footerAlign === 'left' ? `left:${L.ml}px` : L.footerAlign === 'right' ? `right:${L.mr}px` : 'left:0;right:0;text-align:center';
     f.style.cssText = `bottom:${Math.max(4, L.footerDist - 18)}px;${side}`;
     rest.appendChild(f);
+  }
+  if (L.hf) {
+    const foot = L.hf(n, total).footer;
+    if (foot) rest.appendChild(hfBox(L, foot, 'foot', `bottom:${L.hfFooterDist ?? 47}px`));
+    const head = last ? null : L.hf(n + 1, total).header;
+    if (head) el.appendChild(hfBox(L, head, 'head', `top:${restH + L.gap + (L.headerDist ?? 47)}px`));
   }
   el.appendChild(rest);
   if (!last) {
@@ -329,6 +363,7 @@ export const Pagination = Extension.create<Opts>({
                 key: `pg-end-${Math.round(s.endBlank)}-${total}-${s.v}-${notesKey(s.endNotes)}`,
               }),
             );
+            if (L.hf) deco.push(Decoration.widget(0, () => firstHeader(L, total), { side: -1, ignoreSelection: true, key: `pg-first-${total}-${s.v}` }));
             return DecorationSet.create(state.doc, deco);
           },
         },
@@ -351,7 +386,7 @@ export const Pagination = Extension.create<Opts>({
             const next = measure(view, L);
             // the spacers are drawn from the layout too (paper width, margins, footer text and side):
             // when only that changes, the breaks stay the same but the spacers must be drawn again
-            const sig = JSON.stringify([L.pageW, L.pageH, L.mt, L.mb, L.ml, L.mr, L.gap, L.footerDist, L.footerAlign, L.footer(1, 2), L.footer(2, 3)]);
+            const sig = JSON.stringify([L.pageW, L.pageH, L.mt, L.mb, L.ml, L.mr, L.gap, L.footerDist, L.footerAlign, L.footer(1, 2), L.footer(2, 3), L.hfSig ?? '']);
             const relook = sig !== lastSig;
             lastSig = sig;
             if (!relook && same(cur, next)) return;

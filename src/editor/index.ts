@@ -28,3 +28,4 @@ export * from './track-changes';
 export * from './compare';
 export * from './spellcheck';
 export * from './mailmerge';
+export * from './header-footer';

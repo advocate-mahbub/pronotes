@@ -1130,8 +1130,10 @@ export function App() {
   // File tab (decisions.md 152): whole-document actions for the open draft, in one place
   const textDoc = Boolean(current && kindOf(current) !== 'chart');
   /** a file read into a draft: a new draft, opened, with what could not come along said once (decisions.md 174) */
-  const openImported = async (title: string, content: unknown, notes: Note[]) => {
+  const openImported = async (title: string, content: unknown, notes: Note[], hf?: import('../editor/header-footer').HeaderFooter) => {
     const d = await createDoc(title || tr('নতুন ড্রাফট'), content as Doc['content'], '', Date.now(), 'legal');
+    // Word's header and footer come along (decisions.md 175)
+    if (hf) await setDocPage(d.id, normalizePage({ ...pageDefault, hf }, pageDefault));
     await refresh(); await open(d.id);
     const first = notes[0];
     if (!first) say('ফাইলটা নতুন ড্রাফট হয়ে খুলল');
@@ -1157,7 +1159,7 @@ export function App() {
       say('খুলছি…');
       try {
         const o = await openFile(f);
-        if (o.kind === 'doc') return void (await openImported(o.title, o.content, o.notes));
+        if (o.kind === 'doc') return void (await openImported(o.title, o.content, o.notes, o.hf));
         if (o.kind === 'none') {
           const bytes = await f.arrayBuffer();
           return say(o.message, undefined, o.app ? [{ id: 'open-app', label: tr('অ্যাপে খুলুন'), run: () => openCraftWith(o.app!, { name: f.name, bytes }) }] : []);

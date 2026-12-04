@@ -142,8 +142,12 @@ function floatUnder(el: HTMLElement | null): React.CSSProperties | undefined {
 }
 
 /** The owner's own card (Settings → কন্টাক্টস): added to a message so people can save the number (decisions.md 173). */
-export interface MyCard { name: string; phone: string; email: string; company: string }
-export const loadMyCard = (): MyCard => ({ name: '', phone: '', email: '', company: '', ...load<Partial<MyCard>>('myCard', {}) });
+export interface MyCard {
+  name: string; phone: string; email: string; company: string;
+  /** the chamber's address and logo, for the letterhead header and footer (decisions.md 175) */
+  address?: string; logo?: string | null;
+}
+export const loadMyCard = (): MyCard => ({ name: '', phone: '', email: '', company: '', address: '', logo: null, ...load<Partial<MyCard>>('myCard', {}) });
 export const saveMyCard = (c: MyCard) => save('myCard', c);
 export const cardLines = (c: MyCard, t: (s: string) => string) =>
   c.name || c.phone ? `\n\n— ${[c.name, c.company].filter(Boolean).join(', ')}${c.phone ? '\n' + c.phone : ''}${c.email ? '\n' + c.email : ''}\n${t('(নম্বরটা সেভ করে রাখুন)')}` : '';
