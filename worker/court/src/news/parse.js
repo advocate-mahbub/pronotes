@@ -16,6 +16,9 @@ const attr = (el, name) => { const m = el.match(new RegExp(`\\s${name}\\s*=\\s*(
 const iso = (s) => { const t = Date.parse(String(s ?? '').trim()); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
 const abs = (u, base) => { try { return (base ? new URL(unent(u).trim(), base) : new URL(unent(u).trim())).toString(); } catch { return ''; } };
 
+/** a summary cut at a word, at most n characters (decisions.md 183: the publisher's own lines, never the article) */
+export const short = (s, n = 220) => { const t = String(s ?? '').trim(); if (t.length <= n) return t; const c = t.slice(0, n); const sp = c.lastIndexOf(' '); return (sp > n * 0.6 ? c.slice(0, sp) : c) + '…'; };
+
 /** RSS 2.0 or Atom: [{ t, u, d, i }] */
 export function parseFeed(xml, base = '') {
   const out = [];
@@ -29,7 +32,9 @@ export function parseFeed(xml, base = '') {
     const im = it.match(/<media:thumbnail\b[^>]*>/i) ?? it.match(/<media:content\b[^>]*medium=["']image[^>]*>/i) ?? it.match(/<media:content\b[^>]*url=["'][^"']+\.(?:jpe?g|png|webp)[^>]*>/i) ?? it.match(/<enclosure\b[^>]*type=["']image[^>]*>/i);
     let i = im ? attr(im[0], 'url') : '';
     if (!i) { const img = unent(tag(it, 'description') + tag(it, 'content:encoded')).match(/<img\b[^>]*>/i); if (img) i = attr(img[0], 'src'); }
-    if (t && u) out.push({ t, u: abs(u, base), d, ...(i ? { i: abs(i, base) } : {}) });
+    // the publisher's own short summary (its feed's description), a few lines at most
+    const ds = short(text(unent(tag(it, 'description') || tag(it, 'summary'))));
+    if (t && u) out.push({ t, u: abs(u, base), d, ...(i ? { i: abs(i, base) } : {}), ...(ds && ds !== t ? { ds } : {}) });
   }
   return out;
 }
@@ -106,5 +111,6 @@ export function parseOg(html, base = '') {
   const t = meta('og:title') || text(tag(head, 'title'));
   const i = meta('og:image') || meta('twitter:image');
   const d = iso(meta('article:published_time') || meta('og:updated_time') || meta('pubdate'));
-  return { t: text(t), ...(i ? { i: abs(i, base) } : {}), ...(d ? { d } : {}) };
+  const ds = short(text(meta('og:description') || meta('description')));
+  return { t: text(t), ...(i ? { i: abs(i, base) } : {}), ...(d ? { d } : {}), ...(ds ? { ds } : {}) };
 }

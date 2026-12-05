@@ -14,7 +14,7 @@
  */
 import { SOURCES, MINISTRIES, INSTRUMENT, sourceById } from './sources.js';
 import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, slugWords, text } from './parse.js';
-import { isLegal, isDeath, topicsOf, nukta } from './legal.js';
+import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
 import { storiesRound, aiReady } from './stories.js';
@@ -54,6 +54,7 @@ export function makeItem(s, x, now, words) {
   if (x.i && /^https:\/\//.test(x.i)) item.i = x.i;
   if (x.m) item.m = x.m;
   if (x.p) item.p = x.p;
+  if (x.ds) item.ds = nukta(x.ds).slice(0, 240);
   return item;
 }
 
@@ -86,7 +87,7 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
       let found = 0;
       if (s.kind === 'rss') {
         for (const x of parseFeed(await fetchText(url), url)) {
-          if (s.legal === 'all' || isLegal(x.t, st.words) || (s.path && s.path.test(x.u))) { add(s, x); found++; }
+          if (s.legal === 'all' || ((isLegal(x.t, st.words) || (s.path && s.path.test(x.u))) && !isSport(x.t + ' ' + (x.ds ?? '')))) { add(s, x); found++; }
         }
       } else if (s.kind === 'gazette') {
         for (const x of parseGazette(await fetchText(url), url)) if (gazetteWanted(x)) { add(s, x); found++; }
@@ -131,13 +132,15 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
       const og = parseOg(await fetchText(q.u), q.u);
       const t = q.t || og.t;
       if (!t) continue;
-      if (q.sure || s.legal === 'all' || isLegal(t, st.words)) added.push(makeItem(s, { u: q.u, t, d: og.d || q.d, i: q.i || og.i }, now, st.words));
+      if (q.sure || s.legal === 'all' || (isLegal(t, st.words) && !isSport(t + ' ' + (og.ds ?? '')))) added.push(makeItem(s, { u: q.u, t, d: og.d || q.d, i: q.i || og.i, ds: og.ds }, now, st.words));
       else st.skip.push(idOf(q.u)); // not legal: a sitemap lists it again every run, and it is not opened again
     } catch { st.skip.push(idOf(q.u)); /* the article did not open: not tried again */ }
   }
 
-  let changed = added.length > 0;
-  let all = [...added, ...items];
+  // what the words no longer call legal goes (a sports report let in before, decisions.md 183; the owner's words)
+  const kept = items.filter((x) => { const s = sourceById(x.s); return !s || s.legal !== 'words' || x.g === 'story' || (isLegal(x.t, st.words) && !isSport(x.t + ' ' + (x.ds ?? ''))); });
+  let changed = added.length > 0 || kept.length !== items.length;
+  let all = [...added, ...kept];
   const cutoff = now - KEEP_DAYS * 86400e3;
   const before = all.length;
   all = all.filter((x) => Date.parse(x.d) >= cutoff || x.keep).sort((a, b) => b.d.localeCompare(a.d)).slice(0, MAX_ITEMS);
@@ -194,7 +197,8 @@ export function sharePage(item, self) {
   const s = sourceById(item.s);
   const src = item.s === 'mine' ? 'ProNotes' : item.s === 'ai' ? 'ProNotes AI' : s ? s.bn : '';
   const desc = item.g === 'story' ? (item.body?.[0] ?? '').replace(/\[[০-৯]+\]/g, '').slice(0, 200) : [src, bnDate(item.d), item.m].filter(Boolean).join(' · ');
-  const og = [['og:type', 'article'], ['og:title', item.t], ['og:description', desc], ['og:site_name', 'ProNotes লিগাল নিউজ'], ['og:url', self], ...(item.i ? [['og:image', item.i]] : []), ['twitter:card', item.i ? 'summary_large_image' : 'summary']];
+  const ogDesc = item.g === 'story' ? desc : [desc, item.ds].filter(Boolean).join(' — ');
+  const og = [['og:type', 'article'], ['og:title', item.t], ['og:description', ogDesc], ['og:site_name', 'ProNotes লিগাল নিউজ'], ['og:url', self], ...(item.i ? [['og:image', item.i]] : []), ['twitter:card', item.i ? 'summary_large_image' : 'summary']];
   const app = `${APPS}/legal-news/?n=${encodeURIComponent(item.id)}`;
   return `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${esc(item.t)}</title>
@@ -204,7 +208,7 @@ ${og.map(([k, v]) => `<meta ${k.startsWith('og:') ? 'property' : 'name'}="${k}" 
 .b{padding:16px}h1{font-size:1.35rem;line-height:1.5;margin:0 0 8px}p{color:#5a6472;margin:0 0 16px}.btn{display:inline-block;padding:10px 16px;border-radius:10px;text-decoration:none;margin:4px 6px 4px 0}
 .p{background:#0b1625;color:#fff}.s{background:#e8e2d4;color:#0b1625}small{display:block;color:#8a929c;margin-top:16px;line-height:1.5}</style></head>
 <body><main><div class="card">${item.i ? `<img src="${esc(item.i)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="b">
-<h1>${esc(item.t)}</h1>${item.g === 'story' ? storyBody(item) : `<p>${esc(desc)}</p>`}${item.x ? `<p style="color:#1b2430;white-space:pre-line">${esc(item.x)}</p>` : ''}
+<h1>${esc(item.t)}</h1>${item.g === 'story' ? storyBody(item) : `<p>${esc(desc)}</p>${item.ds ? `<p style="color:#1b2430;line-height:1.7">${esc(item.ds)}</p>` : ''}`}${item.x ? `<p style="color:#1b2430;white-space:pre-line">${esc(item.x)}</p>` : ''}
 ${item.u ? `<a class="btn p" href="${esc(item.u)}" rel="noopener">মূল খবর পড়ুন →</a>` : ''}<a class="btn s" href="${esc(app)}">সব আইনি খবর</a>
 ${item.g === 'story' ? '' : `<small>শিরোনাম ও লিংক ${esc(src || 'মূল উৎস')}-এর; খবরের স্বত্ব তাদের। ProNotes লিগাল নিউজ শুধু শিরোনাম দেখায় ও মূল খবরে নিয়ে যায়।</small>`}</div></div></main></body></html>`;
 }
