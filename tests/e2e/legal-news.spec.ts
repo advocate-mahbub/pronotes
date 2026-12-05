@@ -144,3 +144,30 @@ test('legal news: the owner tests and adds a source of their own', async ({ page
   await expect(page.getByTestId('nw-src-list')).toContainText('নমুনা আইন-আদালত');
   expect(posted.map((x) => x.op)).toEqual(['test', 'addSource']);
 });
+
+// decisions.md 187: the archive links, the owner's own copy, and a proposed source added with one tap
+test('legal news: archive links, my copy, and a proposal added with one tap', async ({ page }) => {
+  const feed = { ...FEED, items: FEED.items.map((x) => (x.id === 'a1' ? { ...x, wb: 'https://web.archive.org/web/https://news.test/a1', ar: 'news/2026/12/05/a1.json' } : x)) };
+  let suggest = [{ host: 'sample.test', name: 'নমুনা বার্তা', url: 'https://www.sample.test/law-courts', kind: 'links', legal: 'all', lang: 'bn', legalCount: 3, total: 3, sample: ['হাইকোর্টে রিট খারিজ'] }];
+  const posted: { op: string }[] = [];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') { posted.push(route.request().postDataJSON()); suggest = []; return route.fulfill({ json: { ok: true, suggest, custom: [] }, headers: h }); }
+    if (u.searchParams.get('copy')) return route.fulfill({ json: { item: { t: 'হাইকোর্টের রুল জারি', u: 'https://news.test/a1', d: now }, text: 'পুরো খবরের লেখা এখানে।', savedAt: now }, headers: h });
+    const body = u.pathname === '/news/feed' ? feed : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], digest: { to: [] }, custom: [], maxCustom: 15, suggest, archive: { r2: true, ia: true, last: null } };
+    return route.fulfill({ json: body, headers: h });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  const a1 = page.locator('#n-a1');
+  await expect(a1.getByTestId('nw-wayback')).toHaveAttribute('href', 'https://web.archive.org/web/https://news.test/a1');
+  await a1.getByTestId('nw-copy').click();
+  await expect(page.getByTestId('nw-copy-view')).toContainText('পুরো খবরের লেখা এখানে।');
+  await page.getByTestId('nw-copy-view').getByRole('button').first().click();
+  await page.getByTestId('nw-admin').locator('summary').click();
+  await expect(page.getByTestId('nw-suggest')).toContainText('নমুনা বার্তা');
+  await page.getByTestId('nw-suggest-add').click();
+  await expect(page.getByTestId('nw-suggest')).toContainText('প্রস্তাবিত উৎস (০)');
+  expect(posted[0]).toEqual({ op: 'addSuggested', host: 'sample.test' });
+});

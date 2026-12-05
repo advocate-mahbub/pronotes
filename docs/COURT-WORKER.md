@@ -136,3 +136,24 @@ products, and the daily limits are Google's to change: if a run fails, the admin
 /legal-news/ → admin box → নতুন উৎস যোগ করুন. Paste a newspaper's law & courts page (or an RSS feed), tap
 পরীক্ষা করুন: the Worker opens it and shows how it will read it and the first headlines. Add keeps it in KV
 (`news:state` → `custom`, at most 15); the next run reads it like the built-in ones; the health list shows it.
+
+### The legal news archive (decisions.md 187)
+
+Every half hour the Worker keeps a copy of each new Bangladesh item. Both parts are optional:
+
+**The owner's own copy (Cloudflare R2)**
+1. Cloudflare → **R2 Object Storage** → (first time: turn R2 on; Cloudflare may ask for a card even for the free
+   10 GB) → **Create bucket** → name `pronotes-news-archive`, location Automatic → Create. Keep it private (no
+   public access).
+2. GitHub → the repository → Settings → Secrets and variables → Actions → **Variables** → New repository
+   variable: `ARCHIVE_BUCKET` = `pronotes-news-archive`.
+3. Run the "Court worker" workflow again (Actions → Court worker → Run workflow), or wait for the next deploy.
+   ⚠ The Cloudflare token must be allowed to use R2 ("Workers R2 Storage: Edit"); if the deploy says the bucket
+   cannot be found or is not allowed, add that permission to the token.
+
+**The archive.org copy**
+1. Make a free account at archive.org (the owner's own e-mail), then open archive.org/account/s3.php → the two keys.
+2. Cloudflare → pronotes-court → Settings → Variables and Secrets → two **Secrets**: `IA_ACCESS_KEY` and
+   `IA_SECRET_KEY` → Deploy.
+
+The admin box on /legal-news/ → আর্কাইভ shows ✓/✗ for each, the last run, and the owner's copies month by month.

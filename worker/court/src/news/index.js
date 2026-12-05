@@ -16,6 +16,8 @@ import { MINISTRIES, INSTRUMENT, GDELT_PER_RUN, MAX_CUSTOM, sourceById, allSourc
 import { countryOf, COUNTRIES } from './countries.js';
 import { idOf } from './ids.js';
 import { detect, preview, makeSource } from './custom.js';
+import { archiveRound, ownCopy, monthIndex, r2Ready, iaReady } from './archive.js';
+import { discoverRound } from './discover.js';
 import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, slugWords, text } from './parse.js';
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, cleanEmails, stopToken } from './digest.js';
@@ -186,6 +188,35 @@ export async function storiesRun(env, now = Date.now(), { get = fetch, read = pa
   return made.length;
 }
 
+/**
+ * Every half hour, on a trigger of its own (decisions.md 187): the archive (the owner's R2 copy and archive.org),
+ * then a few sites looked at for proposed sources.
+ */
+export async function archiveRun(env, now = Date.now(), { get = page, send = fetch } = {}) {
+  if (!env.WATCH) return null;
+  const kv = env.WATCH;
+  const items = await getJSON(kv, 'news:items', []);
+  const st = await getJSON(kv, 'news:state', {});
+  setCustom(st.custom);
+  let res = { r2: 0, ia: 0, errors: [] };
+  try { res = await archiveRound(env, items, now, { get, send }); } catch (e) { res.errors.push(String(e?.message ?? e).slice(0, 120)); }
+  let looked = [];
+  try { looked = await discoverRound(st, now, { get, words: st.words ?? {} }); } catch (e) { looked = ['✗ ' + String(e?.message ?? e).slice(0, 80)]; }
+  st.arch = { at: new Date(now).toISOString(), r2: res.r2, ia: res.ia, errors: res.errors.slice(0, 5), looked };
+  if (res.r2 || res.ia || res.errors.length) {
+    // the items may have changed under another run since they were read: only the archive's marks are written back
+    const fresh = await getJSON(kv, 'news:items', []);
+    const marks = new Map(items.filter((x) => x.ar || x.wb || x.arx || x.wbx).map((x) => [x.id, x]));
+    for (const x of fresh) { const m = marks.get(x.id); if (m) for (const k of ['ar', 'wb', 'arx', 'wbx']) if (m[k] !== undefined) x[k] = m[k]; }
+    await putJSON(kv, 'news:items', fresh);
+  }
+  // the state too: written fresh, with this run's parts only
+  const now2 = await getJSON(kv, 'news:state', {});
+  now2.arch = st.arch; now2.disc = st.disc;
+  await putJSON(kv, 'news:state', now2);
+  return st.arch;
+}
+
 // ── the public side ─────────────────────────────────────────────────────────────────────────────────────────────
 export const publicSources = () => allSources().map(({ id, bn, en, group, lang, url, region }) => ({ id, bn, en, group, lang, region: region ?? 'bd', home: new URL(url.replace(/\{[a-z]+\}/g, 'x')).origin }));
 
@@ -288,7 +319,13 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
     if (!env.ADMIN_KEY || !auth.startsWith('Bearer ') || !(await same(auth.slice(7), env.ADMIN_KEY))) return json({ error: 'admin key needed' }, 401);
     const st = await getJSON(kv, 'news:state', {});
     st.blocked ??= []; st.hidden ??= []; st.words ??= {}; st.pending ??= [];
-    if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), ai: aiReady(env), aiRun: st.ai ?? null, custom: st.custom ?? [], maxCustom: MAX_CUSTOM, digest: st.digest ?? { to: [] } });
+    if (req.method === 'GET' && url.searchParams.get('copy')) {
+      // the owner's own copy of an item (decisions.md 187)
+      const c = await ownCopy(env, url.searchParams.get('copy'), url.searchParams.get('d') ?? '');
+      return c ? json(c) : json({ error: 'no copy' }, 404);
+    }
+    if (req.method === 'GET' && url.searchParams.get('month')) return json({ items: await monthIndex(env, url.searchParams.get('month')) });
+    if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), ai: aiReady(env), aiRun: st.ai ?? null, custom: st.custom ?? [], maxCustom: MAX_CUSTOM, archive: { r2: r2Ready(env), ia: iaReady(env), last: st.arch ?? null }, suggest: st.disc?.suggest ?? [], digest: st.digest ?? { to: [] } });
     if (req.method !== 'POST') return json({ error: 'GET or POST' }, 405);
     const b = await req.json().catch(() => ({}));
     let items = null;
@@ -310,6 +347,19 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       try { src = makeSource(b, found); } catch (e) { return json({ error: String(e?.message ?? e) }, 400); }
       if (allSources().some((x) => x.url === src.url || x.id === src.id)) return json({ error: 'this source is already on the list' }, 400);
       st.custom = [...st.custom, src];
+    } else if (b.op === 'addSuggested' || b.op === 'dismiss') {
+      // a proposed source (decisions.md 187): added with one tap, or turned down for good
+      st.disc ??= {}; st.disc.suggest ??= []; st.disc.no ??= [];
+      const sg = st.disc.suggest.find((x) => x.host === b.host);
+      if (!sg) return json({ error: 'no such proposal' }, 400);
+      st.disc.suggest = st.disc.suggest.filter((x) => x.host !== b.host);
+      if (b.op === 'dismiss') st.disc.no = [...new Set([...st.disc.no, sg.host])];
+      else {
+        st.custom ??= [];
+        if (st.custom.length >= MAX_CUSTOM) return json({ error: `at most ${MAX_CUSTOM} sources of your own` }, 400);
+        const src = makeSource({ name: sg.name, legal: sg.legal, lang: sg.lang }, { url: sg.url, kind: sg.kind, match: sg.match });
+        if (!allSources().some((x) => x.url === src.url)) st.custom = [...st.custom, src];
+      }
     } else if (b.op === 'removeSource') {
       st.custom = (st.custom ?? []).filter((x) => x.id !== b.id);
       st.blocked = st.blocked.filter((x) => x !== b.id);
@@ -340,10 +390,10 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       items = [item, ...(await getJSON(kv, 'news:items', []))];
       if (pend) st.pending = st.pending.filter((x) => x.id !== pend.id);
     } else if (b.op === 'reject') st.pending = st.pending.filter((x) => x.id !== b.id);
-    else return json({ error: 'op: hide show block unblock words digest edit add approve reject test addSource removeSource' }, 400);
+    else return json({ error: 'op: hide show block unblock words digest edit add approve reject test addSource removeSource addSuggested dismiss' }, 400);
     if (items) await putJSON(kv, 'news:items', items);
     await putJSON(kv, 'news:state', st);
-    return json({ ok: true, blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, digest: st.digest ?? { to: [] }, custom: st.custom ?? [] });
+    return json({ ok: true, blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, digest: st.digest ?? { to: [] }, custom: st.custom ?? [], suggest: st.disc?.suggest ?? [] });
   }
   return json({ error: 'not found' }, 404);
 }

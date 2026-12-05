@@ -17,7 +17,7 @@ const BUILT: string = (import.meta as unknown as { env?: Record<string, string> 
 const LOCAL = (() => { try { return location.hostname === 'localhost' ? localStorage.getItem('pn-court-api') ?? '' : ''; } catch { return ''; } })();
 const API = (LOCAL || BUILT).replace(/\/$/, '');
 
-interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; ds?: string; r?: 'intl'; cc?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
+interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; ds?: string; r?: 'intl'; cc?: string; ar?: string; wb?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
 interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string; region?: string }
 type Countries = Record<string, { bn: string; en: string }>;
 type Feed = { items: Item[]; sources: Source[]; ran: string | null; countries?: Countries };
@@ -208,6 +208,9 @@ function card(x: Item): HTMLLIElement {
     x.u ? el('a', { className: 'nw-act', href: x.u, target: '_blank', rel: 'noopener noreferrer', textContent: x.g === 'gazette' || x.g === 'bar' ? L('PDF / মূল নোটিশ', 'PDF / notice') : L('মূল খবর', 'Read'), testid: 'nw-open' }) : null,
     el('button', { type: 'button', className: 'nw-act', textContent: L('শেয়ার', 'Share'), testid: 'nw-share', onclick: () => void share(x) }),
     star);
+  // the archive (decisions.md 187): the public Wayback copy for everyone, the owner's own copy for the owner
+  if (x.wb) acts.append(el('a', { className: 'nw-act', href: x.wb, target: '_blank', rel: 'noopener noreferrer', textContent: L('আর্কাইভ', 'Archive'), title: 'archive.org', testid: 'nw-wayback' }));
+  if (adminKey() && x.ar) acts.append(el('button', { type: 'button', className: 'nw-act', textContent: L('আমার কপি', 'My copy'), testid: 'nw-copy', onclick: () => void showCopy(x.id, x.d) }));
   if (adminKey()) acts.append(el('button', { type: 'button', className: 'nw-act', textContent: L('লুকান', 'Hide'), testid: 'nw-hide', onclick: () => void admin({ op: 'hide', id: x.id }).then(() => { items = items.filter((y) => y.id !== x.id); draw(); }) }));
   li.append(acts);
   return li;
@@ -321,10 +324,13 @@ async function shareDigest() {
 }
 
 // ── the owner's side ───────────────────────────────────────────────────────────────────────────────────────────
+interface ArchiveState { r2: boolean; ia: boolean; last: { at: string; r2: number; ia: number; errors: string[]; looked: string[] } | null }
+interface Suggest { host: string; name: string; url: string; kind: string; legal: string; lang: string; legalCount: number; total: number; sample: string[] }
+interface Copy { item: { t: string; u: string; d: string }; text: string; savedAt: string }
 interface Custom { id: string; bn: string; url: string; kind: string; lang: string; legal: string; region?: string }
 interface Preview { kind: string; url: string; match?: string; total: number; legalCount: number; sample: { t: string; u: string; legal: boolean }[] }
 interface Digest { to: string[]; last?: string; err?: string; sent?: { day: string; n: number; items: number } }
-async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string } | null; custom?: Custom[]; maxCustom?: number; preview?: Preview; error?: string } | null> {
+async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string } | null; custom?: Custom[]; maxCustom?: number; preview?: Preview; error?: string; archive?: ArchiveState; suggest?: Suggest[] } | null> {
   const r = await fetch(`${API}/news/admin`, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + adminKey(), 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
   if (!r.ok) {
     const e = await r.json().catch(() => ({})) as { error?: string };
@@ -375,7 +381,9 @@ function adminBox(): HTMLDetailsElement {
       : dg.err ? L('শেষবার পাঠানো যায়নি: ', 'Last send failed: ') + dg.err
         : dg.sent ? L(`শেষবার: ${dg.sent.day}, ${N(dg.sent.n)} জনকে, ${N(dg.sent.items)}টি খবর`, `Last: ${dg.sent.day}, to ${dg.sent.n}, ${dg.sent.items} items`) : L('এখনো পাঠানো হয়নি।', 'Not sent yet.');
     body.replaceChildren(
+      suggestBox(a.suggest ?? [], fill),
       addSourceBox(a.custom ?? [], a.maxCustom ?? 15, fill),
+      archiveBox(a.archive),
       el('h3', { textContent: L('সকাল ৮টার ইমেইল সংকলন', 'The 8 a.m. e-mail digest') }),
       el('p', { className: 'hint', textContent: L('প্রতিদিন সকাল ৮টায় আগের ২৪ ঘণ্টার আইনি খবর এই ঠিকানাগুলোতে যাবে। প্রতিটা মেইলে "বন্ধ করুন" লিংক থাকে। শুধু তাদের ঠিকানা দিন যারা পেতে রাজি।', 'Every day at 8 a.m. the last 24 hours’ legal news goes to these addresses. Each mail has a stop link. Add only people who agreed.') }),
       to, saveTo, el('p', { className: 'hint', textContent: dgNote, testid: 'nw-digest-note' }),
@@ -441,6 +449,61 @@ function addSourceBox(list: Custom[], max: number, refresh: () => Promise<void> 
     el('h3', { textContent: L(`নতুন উৎস যোগ করুন (${N(list.length)}/${N(max)})`, `Add a source (${list.length}/${max})`) }),
     guide, name, url, el('div', { className: 'nw-row' }, legal, lang, region), el('div', { className: 'nw-row' }, test, add), out,
     list.length ? el('p', { className: 'hint', textContent: L('আপনার যোগ করা উৎস:', 'Your sources:') }) : '', mine);
+  return box;
+}
+
+/** the owner's own copy of an item, read from R2 through the Worker (decisions.md 187) */
+async function showCopy(id: string, d: string) {
+  const r = await fetch(`${API}/news/admin?copy=${encodeURIComponent(id)}&d=${encodeURIComponent(d.slice(0, 10))}`, { headers: { Authorization: 'Bearer ' + adminKey() } });
+  if (!r.ok) { toast(L('কপি পাওয়া গেল না', 'No copy found')); return; }
+  const c = await r.json() as Copy;
+  const shade = el('div', { className: 'nw-copy-shade', testid: 'nw-copy-view' });
+  const close = el('button', { type: 'button', className: 'nw-act', textContent: L('বন্ধ', 'Close'), onclick: () => shade.remove() });
+  shade.append(el('div', { className: 'nw-copy' },
+    el('div', { className: 'nw-acts' }, close),
+    el('h3', { textContent: c.item.t }),
+    el('p', { className: 'hint', textContent: L(`সংরক্ষণ: ${when(c.savedAt)} · মূল: `, `Saved: ${when(c.savedAt)} · original: `) + c.item.u }),
+    el('div', { className: 'nw-copy-text', textContent: c.text || L('(পাতা থেকে লেখা পাওয়া যায়নি)', '(no text could be read from the page)') })));
+  shade.onclick = (e) => { if (e.target === shade) shade.remove(); };
+  document.body.append(shade);
+}
+
+/** proposed sources (decisions.md 187): one tap adds, one tap turns down for good */
+function suggestBox(list: Suggest[], refresh: () => Promise<void> | void): HTMLElement {
+  const box = el('div', { testid: 'nw-suggest' }, el('h3', { textContent: L(`প্রস্তাবিত উৎস (${N(list.length)})`, `Proposed sources (${list.length})`) }));
+  if (!list.length) box.append(el('p', { className: 'hint', textContent: L('এখনো কিছু নেই। সার্ভার প্রতি আধা ঘণ্টায় দুটো করে পত্রিকা দেখে আইনের বিভাগ খোঁজে; পাওয়া গেলে এখানে আসবে।', 'Nothing yet. Every half hour the server looks at two papers for a law section; what it finds comes here.') }));
+  const ul = el('ul', { className: 'nw-list' }, ...list.map((sg) => {
+    const add = el('button', { type: 'button', className: 'nw-act', textContent: L('✓ যোগ করুন', '✓ Add'), testid: 'nw-suggest-add' });
+    add.onclick = async () => { if (await admin({ op: 'addSuggested', host: sg.host })) { toast(L('যোগ হয়েছে', 'Added')); await refresh(); } };
+    const no = el('button', { type: 'button', className: 'nw-act', textContent: L('✗ বাদ দিন', '✗ Turn down'), testid: 'nw-suggest-no' });
+    no.onclick = async () => { if (await admin({ op: 'dismiss', host: sg.host })) await refresh(); };
+    return el('li', { className: 'nw-item noimg' },
+      el('div', {}, el('strong', { textContent: sg.name }), el('p', { className: 'hint', textContent: `${sg.url} · ${sg.legal === 'all' ? L('আইনের বিভাগ', 'law section') : L('সাধারণ ফিড, ছেঁকে', 'general feed, filtered')} · ${L(`${N(sg.total)}টির ${N(sg.legalCount)}টি আইনি`, `${sg.legalCount} of ${sg.total} legal`)}` }),
+        el('ul', { className: 'nw-test' }, ...sg.sample.map((t) => el('li', { textContent: t })))),
+      el('div', { className: 'nw-acts' }, add, no));
+  }));
+  box.append(ul);
+  return box;
+}
+
+/** the archive's state, and the owner's copies month by month (decisions.md 187) */
+function archiveBox(a?: ArchiveState): HTMLElement {
+  const on = (b?: boolean) => (b ? '✓' : '✗');
+  const box = el('div', { testid: 'nw-archive' }, el('h3', { textContent: L('আর্কাইভ', 'Archive') }),
+    el('p', { className: 'hint', textContent: L(`নিজের কপি (R2): ${on(a?.r2)} · archive.org: ${on(a?.ia)}`, `Own copy (R2): ${on(a?.r2)} · archive.org: ${on(a?.ia)}`) + (a?.last ? L(` · শেষবার ${when(a.last.at)}: ${N(a.last.r2)}টি নিজের কপি, ${N(a.last.ia)}টি archive.org`, ` · last ${when(a.last.at)}: ${a.last.r2} own, ${a.last.ia} archive.org`) : '') }));
+  if (a?.last?.errors?.length) box.append(el('p', { className: 'hint nw-bad', textContent: a.last.errors.join(' · ') }));
+  if (!a?.r2 || !a?.ia) box.append(el('p', { className: 'hint', textContent: L('চালু করার ধাপ: docs/COURT-WORKER.md → "The legal news archive"।', 'To turn on: docs/COURT-WORKER.md → “The legal news archive”.') }));
+  if (a?.r2) {
+    const month = el('input', { type: 'month', value: new Date().toISOString().slice(0, 7), testid: 'nw-archive-month' });
+    const list = el('ul', { className: 'nw-mine', testid: 'nw-archive-list' });
+    const show = el('button', { type: 'button', className: 'btn', textContent: L('এই মাসের আর্কাইভ দেখুন', 'Show this month'), testid: 'nw-archive-show' });
+    show.onclick = async () => {
+      const r = await fetch(`${API}/news/admin?month=${encodeURIComponent(month.value)}`, { headers: { Authorization: 'Bearer ' + adminKey() } });
+      const b = r.ok ? await r.json() as { items: { id: string; t: string; d: string; u: string }[] } : { items: [] };
+      list.replaceChildren(...(b.items.length ? b.items.map((x) => el('li', {}, el('span', { textContent: `${when(x.d)} — ${x.t}` }), el('button', { type: 'button', className: 'nw-act', textContent: L('আমার কপি', 'My copy'), onclick: () => void showCopy(x.id, x.d) }))) : [el('li', { textContent: L('এই মাসে কিছু নেই।', 'Nothing this month.') })]));
+    };
+    box.append(el('div', { className: 'nw-row' }, month, show), list);
+  }
   return box;
 }
 
