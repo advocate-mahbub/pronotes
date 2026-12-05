@@ -114,6 +114,18 @@ const fold = (s: string) => latinDigits(s).toLowerCase().normalize('NFC');
 
 export type SearchField = 'all' | 'name' | 'company' | 'phone' | 'email' | 'book';
 
+/** "mh" in "mahfuz", "mahbub" or "md. hasan": the first letter starts a word, the rest come in order after it. */
+function abbrev(name: string, q: string): boolean {
+  const n = name.replace(/[^a-z\s]/g, '');
+  for (let i = 0; i < n.length; i++) {
+    if (n[i] !== q[0] || (i > 0 && n[i - 1] !== ' ')) continue;
+    let k = 1;
+    for (let j = i + 1; j < n.length && k < q.length; j++) if (n[j] === q[k]) k++;
+    if (k === q.length) return true;
+  }
+  return false;
+}
+
 /** How well a person matches (lower is better; -1 = not at all). Names starting with the text come first. */
 function score(c: Contact, q: string, field: SearchField): number {
   const want = (f: SearchField) => field === 'all' || field === f;
@@ -122,6 +134,7 @@ function score(c: Contact, q: string, field: SearchField): number {
     if (n.startsWith(q)) return 0;
     if (n.split(/\s+/).some((w) => w.startsWith(q))) return 1;
     if (n.includes(q)) return 2;
+    if (/^[a-z]{2,6}$/.test(q) && abbrev(n, q)) return 2.5;
   }
   if (want('phone')) {
     const qd = digitsOf(q);
@@ -181,6 +194,17 @@ function clean(v: unknown): ContactData {
   return { contacts, groups };
 }
 
+/** A number as WhatsApp and phones read it everywhere: +8801711600747 — no spaces or dashes to split it
+ * (decisions.md 179). Numbers from abroad keep their own code; others only lose the spaces and dashes. */
+export function intlPhone(phone: string): string {
+  const raw = latinDigits(phone).trim();
+  const d = digitsOf(raw);
+  if (/^01[3-9]\d{8}$/.test(d)) return '+880' + d.slice(1);
+  if (/^8801[3-9]\d{8}$/.test(d)) return '+' + d;
+  if (raw.startsWith('+') || d.startsWith('00')) return '+' + d.replace(/^00/, '');
+  return d || raw;
+}
+
 /** A number with WhatsApp possible: a Bangladesh mobile (01[3-9]…, with or without 880), or a number abroad with its
  * country code. A landline (02 …, 031 …) cannot have it. */
 export function maybeWhatsApp(phone: string): boolean {
@@ -230,13 +254,14 @@ export function parseVcf(text: string): ContactInput[] {
   }
   return out;
 }
-const vEsc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+/** Only what would break a card line; commas are left as they are (decisions.md 179: WhatsApp showed "\\,"). */
+const vEsc = (s: string) => s.replace(/\\/g, '').replace(/\n/g, ' ').replace(/;/g, ',').trim();
 /** One vCard 3.0 for each person, to save into a phone's contacts (so WhatsApp shows their names). */
 export function toVcf(list: Pick<Contact, 'name' | 'company' | 'phones' | 'emails'>[]): string {
   return list.map((c) => [
     'BEGIN:VCARD', 'VERSION:3.0', `FN:${vEsc(c.name)}`, `N:${vEsc(c.name)};;;;`,
     ...(c.company ? [`ORG:${vEsc(c.company)}`] : []),
-    ...c.phones.map((p, i) => `TEL;TYPE=${i ? 'VOICE' : 'CELL'}:${latinDigits(p).replace(/[^\d+]/g, '')}`),
+    ...c.phones.map((p, i) => `TEL;TYPE=${i ? 'VOICE' : 'CELL'}:${intlPhone(p)}`),
     ...c.emails.map((e) => `EMAIL;TYPE=INTERNET:${e}`),
     'END:VCARD',
   ].join('\r\n')).join('\r\n') + '\r\n';

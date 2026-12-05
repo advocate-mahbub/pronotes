@@ -67,13 +67,31 @@ test('mailings: suggestions float with the number; WhatsApp leaves ✗ out; my c
   await page.getByTestId('send-whatsapp').click();
   const url = decodeURIComponent(await page.evaluate(() => document.body.dataset.opened ?? ''));
   expect(url).toContain('wa.me/8801711000001');
-  expect(url).toContain('01700-000000');
+  expect(url).toContain('+8801700000000'); // my card's number in one piece, as WhatsApp reads it (decisions.md 179)
   await expect(page.getByTestId('send-mark')).toBeVisible();
   await page.getByTestId('send-mark-yes').click();
   // the side panel
-  await page.getByTestId('contacts-edge').click();
+  // nothing on the screen's edge: the panel comes only from its button (decisions.md 179)
+  await expect(page.getByTestId('contacts-drawer')).toHaveCount(0);
+  await page.getByTestId('send-drawer-toggle').click();
   await expect(page.getByTestId('contacts-drawer')).toBeVisible();
   await expect(page.getByTestId('contacts-drawer').getByTestId('cb-person')).toHaveCount(3);
   await page.getByTestId('contacts-drawer-close').click();
-  await expect(page.getByTestId('contacts-edge')).toBeVisible();
+  await expect(page.getByTestId('contacts-drawer')).toHaveCount(0);
+});
+
+test('a number sent to before comes back when its first digits are typed; "rh" finds Rahim (decisions.md 179)', async ({ page }) => {
+  await setup(page, 1180, 900);
+  await toggleSettings(page);
+  await page.getByTestId('tab-mailings').click();
+  await page.getByTestId('send-to').fill('01555-123456');
+  await page.getByTestId('send-to').press('Enter');
+  await page.getByTestId('send-whatsapp').click();
+  await page.getByTestId('send-to-chip').first().locator('button').click();
+  await page.getByTestId('send-to').click();
+  await page.keyboard.type('01555');
+  await expect(page.getByTestId('send-suggest')).toContainText('01555-123456');
+  await page.getByTestId('send-to').fill('');
+  await page.keyboard.type('rh');
+  await expect(page.getByTestId('send-suggest')).toContainText('Rahim Uddin');
 });
