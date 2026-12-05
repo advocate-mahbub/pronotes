@@ -204,12 +204,16 @@ const BN = /[ঀ-৿]/;
 /** Unicode Bangla that came into the draft some other way than ANSI typing — the device's own Bangla keyboard,
  * paste, the on-screen keyboard's signs, a suggestion, voice, a template — becomes Bijoy in the Bijoy font,
  * together with the rest of its word, so the draft stays all SutonnyMJ while ANSI typing is on. */
+/** Run fn with the guard asleep: a paste the owner asked to keep as it is (Paste options → যেমন আছে). */
+let guardAsleep = false;
+export function withoutAnsiGuard(fn: () => void) { guardAsleep = true; try { fn(); } finally { guardAsleep = false; } }
+
 export function ansiGuard(getCfg: () => AnsiConfig | null | undefined): Plugin {
   return new Plugin({
     key: sweepKey,
     appendTransaction(trs, _old, state) {
       const cfg = getCfg();
-      if (!cfg?.on) return null;
+      if (!cfg?.on || guardAsleep) return null;
       let ranges: [number, number][] = [];
       for (const tr of trs) {
         ranges = ranges.map(([a, b]) => [tr.mapping.map(a, -1), tr.mapping.map(b, 1)]);
