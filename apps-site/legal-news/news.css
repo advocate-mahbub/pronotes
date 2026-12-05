@@ -41,3 +41,13 @@ a.nw-act { text-decoration: none; }
 .nw-ok { color: var(--ok); }
 .nw-bad { color: var(--warn); }
 @media (max-width: 520px) { .nw-item { grid-template-columns: minmax(0, 1fr) 88px; } .nw-img { width: 88px; height: 64px; } .nw-title { font-size: 16px; } }
+.nw-ai { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; vertical-align: 2px; }
+@media (prefers-color-scheme: dark) { .nw-ai { color: #10192c; } }
+.nw-item.story { border-color: var(--accent); }
+.nw-item.story .nw-note { color: var(--muted); margin-top: 4px; }
+.nw-conflict { color: var(--warn); border-color: currentColor; }
+.nw-srcs { grid-column: 1 / -1; font-size: 14px; }
+.nw-srcs summary { cursor: pointer; color: var(--muted); }
+.nw-srcs ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.6; }
+.nw-srcs a { color: var(--accent); }
+.nw-editing { grid-column: 1 / -1; margin-top: 0; }

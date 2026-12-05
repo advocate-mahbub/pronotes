@@ -11,7 +11,7 @@ Last updated: 2026-12-04 (decision 161).
 |---|---|---|
 | `src/` | The main app (React 19 + TypeScript + Vite + Tiptap 3, a PWA) | `npm run build` → `dist/`; `.github/workflows/deploy.yml` → GitHub Pages |
 | `apps-site/` | Auxiliary apps under `apps.mahbuburrahman.bd` (inheritance, hissa, law book, case diary, layout generator, Craft apps runner) | `npm run build:apps`; see `docs/APPS.md`, `docs/CRAFT-APPS.md` |
-| `worker/court/` | A Cloudflare Worker that reads the Supreme Court's public cause lists for the case diary, and keeps the admin-only lawyers' directory in the owner's KV; `news/` is the legal news portal's reader (decisions 180, every 15 min) | `.github/workflows/court-worker.yml`; see `docs/COURT-WORKER.md`, `docs/BARS.md` |
+| `worker/court/` | A Cloudflare Worker that reads the Supreme Court's public cause lists for the case diary, and keeps the admin-only lawyers' directory in the owner's KV; `news/` is the legal news portal's reader (decisions 180–182: every 15 min; the 8 a.m. digest; hourly AI stories via Gemini) | `.github/workflows/court-worker.yml`; see `docs/COURT-WORKER.md`, `docs/BARS.md` |
 | `mobile/` | Android packaging (Capacitor) of the calculators | `.github/workflows/android.yml`; `mobile/README.md` |
 | `tools/` | Build and maintenance scripts (golden tests, icons, law index, Craft updates …) | run by hand or by workflows |
 | `reference/` | Bornona pad v8: the behaviour reference. Read-only. | — |

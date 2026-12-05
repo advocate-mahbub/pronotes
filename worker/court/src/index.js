@@ -11,11 +11,13 @@
  */
 import { parseBenches, parseList } from './parse.js';
 import { handle as watch, scheduled as watchRun, same } from './watch.js';
-import { handle as news, run as newsRun } from './news/index.js';
+import { handle as news, run as newsRun, storiesRun } from './news/index.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** the news portal's trigger in wrangler.toml */
 const NEWS_CRON = '7-59/15 * * * *';
+/** the AI stories' trigger (decisions.md 182): once an hour */
+const STORY_CRON = '40 * * * *';
 const ORIGINS = ['https://apps.mahbuburrahman.bd', 'http://localhost:4174', 'http://localhost:5173'];
 
 function headers(req, extra = {}) {
@@ -84,6 +86,7 @@ export default {
   // and every 15 minutes, on a trigger of its own (its own 50 requests), the legal news portal (decisions.md 180)
   async scheduled(event, env, ctx) {
     if (event?.cron === NEWS_CRON) { ctx.waitUntil(newsRun(env)); return; }
+    if (event?.cron === STORY_CRON) { ctx.waitUntil(storiesRun(env)); return; }
     ctx.waitUntil(watchRun(env));
   },
 };

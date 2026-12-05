@@ -15,7 +15,7 @@ const enc = new TextEncoder();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const BN = '০১২৩৪৫৬৭৮৯';
 const bnNum = (v) => String(v).replace(/\d/g, (d) => BN[+d]);
-export const SECTION = [['news', 'আইনি খবর'], ['gazette', 'গেজেট ও প্রজ্ঞাপন'], ['bar', 'আদালত ও বার নোটিশ'], ['court', 'আদালত ও বার নোটিশ'], ['obit', 'শোক সংবাদ']];
+export const SECTION = [['story', 'AI খবর (একাধিক সূত্র মিলিয়ে)'], ['news', 'আইনি খবর'], ['gazette', 'গেজেট ও প্রজ্ঞাপন'], ['bar', 'আদালত ও বার নোটিশ'], ['court', 'আদালত ও বার নোটিশ'], ['obit', 'শোক সংবাদ']];
 
 /** a recipient's own stop token: from the admin key and the address, so it cannot be guessed */
 export async function stopToken(env, email) {
@@ -26,7 +26,10 @@ export const cleanEmails = (list) => [...new Set((Array.isArray(list) ? list : S
   .map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120))].slice(0, MAX_TO);
 
 /** the day's digest: the items of the last 24 hours, by section */
-export function digestFor(items, day, apps) {
+export function digestFor(all, day, apps, self = '') {
+  // an item already told in an AI story is not listed again
+  const told = new Set(all.filter((x) => x.g === 'story').map((x) => x.id));
+  const items = all.filter((x) => !(x.st && told.has(x.st)));
   const groups = new Map();
   for (const [g, name] of SECTION) {
     const list = items.filter((x) => x.g === g);
@@ -35,8 +38,8 @@ export function digestFor(items, day, apps) {
   const [y, m, d] = day.split('-');
   const date = bnNum(`${d}-${m}-${y}`);
   const subject = `আইনি খবর ${date}: ${bnNum(items.length)}টি`;
-  const src = (x) => (x.s === 'mine' ? 'ProNotes' : sourceById(x.s)?.bn ?? '');
-  const link = (x) => x.u || `${apps}/legal-news/?n=${encodeURIComponent(x.id)}`;
+  const src = (x) => (x.s === 'mine' ? 'ProNotes' : x.s === 'ai' ? `AI · ${(x.src ?? []).length}টি সূত্র` : sourceById(x.s)?.bn ?? '');
+  const link = (x) => x.u || (self ? `${self}/news/n/${encodeURIComponent(x.id)}` : `${apps}/legal-news/?n=${encodeURIComponent(x.id)}`);
   let html = `<div style="font-family:sans-serif;font-size:15px;line-height:1.55;max-width:640px"><h2 style="font-size:18px">আইনি খবর — ${date}</h2>`;
   let text = `আইনি খবর — ${date}\n`;
   for (const [name, list] of groups) {
@@ -64,7 +67,7 @@ export async function digestRound(env, st, items, now, { get, apps, self }) {
   const fresh = items.filter((x) => x.d >= from && !hidden.has(x.id) && !(st.blocked ?? []).includes(x.s));
   dg.last = day;
   if (!fresh.length) return 0;
-  const base = digestFor(fresh, day, apps);
+  const base = digestFor(fresh, day, apps, self);
   const mails = [];
   for (const to of dg.to) {
     const stop = `${self}/news/stop?e=${encodeURIComponent(to)}&t=${await stopToken(env, to)}`;

@@ -17,6 +17,7 @@ import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, slugWords, 
 import { isLegal, isDeath, topicsOf, nukta } from './legal.js';
 import { digestRound, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
+import { storiesRound, aiReady } from './stories.js';
 
 export const KEEP_DAYS = 90;
 export const MAX_ITEMS = 5000;
@@ -151,9 +152,31 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
   return { added: added.length, total: all.length, budget, mailed };
 }
 
+/** the hourly AI stories (decisions.md 182), on a trigger of their own: their own requests and time */
+export async function storiesRun(env, now = Date.now(), { get = fetch, read = page } = {}) {
+  if (!env.WATCH || !aiReady(env)) return null;
+  const kv = env.WATCH;
+  const items = await getJSON(kv, 'news:items', []);
+  const st = await getJSON(kv, 'news:state', {});
+  let made = [];
+  try { made = await storiesRound(env, items, now, { get, page: read }); st.ai = { at: new Date(now).toISOString(), n: made.length }; } catch (e) { st.ai = { at: new Date(now).toISOString(), err: String(e?.message ?? e).slice(0, 120) }; }
+  if (made.length) await putJSON(kv, 'news:items', [...made, ...items]);
+  await putJSON(kv, 'news:state', st);
+  return made.length;
+}
+
 // ── the public side ─────────────────────────────────────────────────────────────────────────────────────────────
 export const publicSources = () => SOURCES.map(({ id, bn, en, group, lang, url }) => ({ id, bn, en, group, lang, home: new URL(url.replace(/\{[a-z]+\}/g, 'x')).origin }));
 
+function storyBody(item) {
+  const srcs = item.src ?? [];
+  const name = (x) => (x.s === 'mine' ? 'ProNotes' : sourceById(x.s)?.bn ?? x.s);
+  return `<p><span style="background:#0b1625;color:#fff;border-radius:6px;padding:1px 7px;font-size:.8rem">AI</span> ${esc(bnDate(item.d))} · ${BN_D(srcs.length)}টি সূত্র মিলিয়ে</p>`
+    + (item.body ?? []).map((p) => `<p style="color:#1b2430;line-height:1.75">${cite(p, srcs)}</p>`).join('')
+    + (item.c?.length ? `<h2 style="font-size:1.05rem;margin:18px 0 6px">সূত্রে অমিল</h2><ul>${item.c.map((c) => `<li style="margin:4px 0;line-height:1.6">${cite(c, srcs)}</li>`).join('')}</ul>` : '')
+    + `<h2 style="font-size:1.05rem;margin:18px 0 6px">সূত্র</h2><ol style="padding-left:20px">${srcs.map((x) => `<li style="margin:5px 0;line-height:1.5"><a href="${esc(x.u)}" rel="noopener">${esc(x.t)}</a> — ${esc(name(x))}</li>`).join('')}</ol>`
+    + '<small>এই খবরটি AI (Gemini) দিয়ে ওপরের সূত্রগুলো মিলিয়ে নিজের ভাষায় লেখা; ভুল থাকতে পারে। গুরুত্বপূর্ণ কাজে মূল সূত্র দেখে যাচাই করুন।</small>';
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const BN = '০১২৩৪৫৬৭৮৯';
 const MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
@@ -164,10 +187,13 @@ export function bnDate(isoDate) {
 }
 
 /** the page a shared link opens: the headline, the source, the picture, and the way to the original */
+const BN_D = (n) => String(n).replace(/\d/g, (x) => BN[+x]);
+/** a story's paragraphs with its [১] marks as links to the sources */
+const cite = (p, srcs) => esc(p).replace(/\[([০-৯]+)\]/g, (m, d) => { const n = +d.replace(/[০-৯]/g, (x) => BN.indexOf(x)); const s = srcs[n - 1]; return s?.u ? `<a href="${esc(s.u)}" rel="noopener" title="${esc(s.t)}">[${d}]</a>` : m; });
 export function sharePage(item, self) {
   const s = sourceById(item.s);
-  const src = item.s === 'mine' ? 'ProNotes' : s ? s.bn : '';
-  const desc = [src, bnDate(item.d), item.m].filter(Boolean).join(' · ');
+  const src = item.s === 'mine' ? 'ProNotes' : item.s === 'ai' ? 'ProNotes AI' : s ? s.bn : '';
+  const desc = item.g === 'story' ? (item.body?.[0] ?? '').replace(/\[[০-৯]+\]/g, '').slice(0, 200) : [src, bnDate(item.d), item.m].filter(Boolean).join(' · ');
   const og = [['og:type', 'article'], ['og:title', item.t], ['og:description', desc], ['og:site_name', 'ProNotes লিগাল নিউজ'], ['og:url', self], ...(item.i ? [['og:image', item.i]] : []), ['twitter:card', item.i ? 'summary_large_image' : 'summary']];
   const app = `${APPS}/legal-news/?n=${encodeURIComponent(item.id)}`;
   return `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -178,9 +204,9 @@ ${og.map(([k, v]) => `<meta ${k.startsWith('og:') ? 'property' : 'name'}="${k}" 
 .b{padding:16px}h1{font-size:1.35rem;line-height:1.5;margin:0 0 8px}p{color:#5a6472;margin:0 0 16px}.btn{display:inline-block;padding:10px 16px;border-radius:10px;text-decoration:none;margin:4px 6px 4px 0}
 .p{background:#0b1625;color:#fff}.s{background:#e8e2d4;color:#0b1625}small{display:block;color:#8a929c;margin-top:16px;line-height:1.5}</style></head>
 <body><main><div class="card">${item.i ? `<img src="${esc(item.i)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="b">
-<h1>${esc(item.t)}</h1><p>${esc(desc)}</p>${item.x ? `<p style="color:#1b2430;white-space:pre-line">${esc(item.x)}</p>` : ''}
+<h1>${esc(item.t)}</h1>${item.g === 'story' ? storyBody(item) : `<p>${esc(desc)}</p>`}${item.x ? `<p style="color:#1b2430;white-space:pre-line">${esc(item.x)}</p>` : ''}
 ${item.u ? `<a class="btn p" href="${esc(item.u)}" rel="noopener">মূল খবর পড়ুন →</a>` : ''}<a class="btn s" href="${esc(app)}">সব আইনি খবর</a>
-<small>শিরোনাম ও লিংক ${esc(src || 'মূল উৎস')}-এর; খবরের স্বত্ব তাদের। ProNotes লিগাল নিউজ শুধু শিরোনাম দেখায় ও মূল খবরে নিয়ে যায়।</small></div></div></main></body></html>`;
+${item.g === 'story' ? '' : `<small>শিরোনাম ও লিংক ${esc(src || 'মূল উৎস')}-এর; খবরের স্বত্ব তাদের। ProNotes লিগাল নিউজ শুধু শিরোনাম দেখায় ও মূল খবরে নিয়ে যায়।</small>`}</div></div></main></body></html>`;
 }
 
 /** /news/* */
@@ -236,14 +262,24 @@ export async function handle(req, env, url, json, html, same) {
     if (!env.ADMIN_KEY || !auth.startsWith('Bearer ') || !(await same(auth.slice(7), env.ADMIN_KEY))) return json({ error: 'admin key needed' }, 401);
     const st = await getJSON(kv, 'news:state', {});
     st.blocked ??= []; st.hidden ??= []; st.words ??= {}; st.pending ??= [];
-    if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), digest: st.digest ?? { to: [] } });
+    if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), ai: aiReady(env), aiRun: st.ai ?? null, digest: st.digest ?? { to: [] } });
     if (req.method !== 'POST') return json({ error: 'GET or POST' }, 405);
     const b = await req.json().catch(() => ({}));
     let items = null;
     const toggle = (list, v, on) => (on ? [...new Set([...list, v])] : list.filter((x) => x !== v));
     if (b.op === 'hide' || b.op === 'show') st.hidden = toggle(st.hidden, String(b.id), b.op === 'hide');
     else if (b.op === 'block' || b.op === 'unblock') { if (!sourceById(b.source)) return json({ error: 'no such source' }, 400); st.blocked = toggle(st.blocked, b.source, b.op === 'block'); }
-    else if (b.op === 'digest') st.digest = { ...(st.digest ?? {}), to: cleanEmails(b.to) };
+    else if (b.op === 'edit') {
+      // the owner's review of an AI story: its headline, paragraphs and the sources' disagreements
+      items = await getJSON(kv, 'news:items', []);
+      const it = items.find((x) => x.id === b.id && x.g === 'story');
+      if (!it) return json({ error: 'no such story' }, 400);
+      const t = nukta(text(b.t ?? '')).slice(0, 200);
+      if (t) it.t = t;
+      if (Array.isArray(b.body)) it.body = b.body.map((p) => nukta(String(p)).trim().slice(0, 1500)).filter(Boolean);
+      if (Array.isArray(b.c)) it.c = b.c.map((p) => nukta(String(p)).trim().slice(0, 500)).filter(Boolean);
+      it.edited = new Date().toISOString();
+    } else if (b.op === 'digest') st.digest = { ...(st.digest ?? {}), to: cleanEmails(b.to) };
     else if (b.op === 'words') st.words = { more: clean(b.words?.more), less: clean(b.words?.less) };
     else if (b.op === 'add' || b.op === 'approve') {
       // the owner's own item: a death in a district bar, a small bar's notice (decisions.md 180)
@@ -259,7 +295,7 @@ export async function handle(req, env, url, json, html, same) {
       items = [item, ...(await getJSON(kv, 'news:items', []))];
       if (pend) st.pending = st.pending.filter((x) => x.id !== pend.id);
     } else if (b.op === 'reject') st.pending = st.pending.filter((x) => x.id !== b.id);
-    else return json({ error: 'op: hide show block unblock words digest add approve reject' }, 400);
+    else return json({ error: 'op: hide show block unblock words digest edit add approve reject' }, 400);
     if (items) await putJSON(kv, 'news:items', items);
     await putJSON(kv, 'news:state', st);
     return json({ ok: true, blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, digest: st.digest ?? { to: [] } });

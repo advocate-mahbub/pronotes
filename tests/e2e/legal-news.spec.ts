@@ -60,3 +60,31 @@ test('legal news: a shared link opens the Worker’s own page; ?n= brings an ite
   await expect(page.getByTestId('nw-toast')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('http://court.test/news/n/a1');
 });
+
+// decisions.md 182: an AI story heads its sources; its headline opens its own page; the owner can edit it
+test('legal news: an AI story shows its sources folded in; the owner edits it', async ({ page }) => {
+  const story = { id: 'aiab', t: 'জমি অধিগ্রহণ নিয়ে হাইকোর্টের রুল', u: '', s: 'ai', d: now, g: 'story', l: 'bn', k: ['hc'], body: ['ঢাকার জমি অধিগ্রহণের বৈধতা প্রশ্নে রুল [১][২]।'], c: ['জবাবের সময়: চার সপ্তাহ [১], দুই সপ্তাহ [২]'],
+    src: [{ id: 'a1', t: 'হাইকোর্টের রুল জারি, নামজারি নিয়ে', u: 'https://news.test/a1', s: 'prothomalo' }, { id: 'b2', t: 'High Court stays eviction order', u: 'https://news.test/b2', s: 'prothomalo' }] };
+  const feed = { ...FEED, items: [story, ...FEED.items.map((x) => (x.id === 'a1' || x.id === 'b2' ? { ...x, st: 'aiab' } : x))] };
+  const posted: unknown[] = [];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') posted.push(route.request().postDataJSON());
+    const body = u.pathname === '/news/feed' ? feed : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], digest: { to: [] } };
+    await route.fulfill({ json: body, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  await expect(page.getByTestId('nw-story')).toHaveCount(1);
+  await expect(page.getByTestId('nw-item')).toHaveCount(2); // the two sources sit inside the story
+  const s = page.getByTestId('nw-story');
+  await expect(s).toContainText('সূত্রে অমিল আছে');
+  await expect(s.getByTestId('nw-title')).toHaveAttribute('href', 'http://court.test/news/n/aiab');
+  await page.getByTestId('nw-section-story').click();
+  await expect(page.getByTestId('nw-story')).toHaveCount(1);
+  await s.getByTestId('nw-edit').click();
+  await page.getByTestId('nw-edit-title').fill('সংশোধিত শিরোনাম');
+  await page.getByTestId('nw-edit-save').click();
+  await expect(page.getByTestId('nw-story')).toContainText('সংশোধিত শিরোনাম');
+  expect(posted[0]).toMatchObject({ op: 'edit', id: 'aiab', t: 'সংশোধিত শিরোনাম', body: ['ঢাকার জমি অধিগ্রহণের বৈধতা প্রশ্নে রুল [১][২]।'] });
+});

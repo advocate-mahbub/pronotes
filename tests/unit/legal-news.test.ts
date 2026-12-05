@@ -165,7 +165,7 @@ describe('the morning digest', () => {
     const mail = sent[0].body[0];
     expect(mail.subject).toBe('আইনি খবর ০৫-১২-২০২৬: ২টি');
     expect(mail.html).toContain('শোক সংবাদ');
-    expect(mail.html).toContain('https://apps.test/legal-news/?n=b');
+    expect(mail.html).toContain('https://w.test/news/n/b');
     expect(mail.html).not.toContain('পুরনো খবর');
     expect(mail.html).toContain(`https://w.test/news/stop?e=a%40x.test&amp;t=${await stopToken(env, 'a@x.test')}`);
     expect(await digestRound(env, st, items, at8 + 900e3, { get: send, apps: 'https://apps.test', self: 'https://w.test' })).toBe(0);

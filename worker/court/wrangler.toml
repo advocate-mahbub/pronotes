@@ -12,4 +12,5 @@ keep_vars = true
 # admin key is a Worker secret (ADMIN_KEY) set in the Cloudflare dashboard: neither is written here.
 [triggers]
 # Every 15 minutes (at :07, :22, :37, :52): the legal news portal (decisions.md 180), on its own trigger.
-crons = ["*/5 * * * *", "7-59/15 * * * *"]
+# Every hour at :40: the AI stories from several sources (decisions.md 182; secret GEMINI_API_KEY).
+crons = ["*/5 * * * *", "7-59/15 * * * *", "40 * * * *"]

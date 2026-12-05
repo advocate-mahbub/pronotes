@@ -117,3 +117,16 @@ Needs the same `RESEND_API_KEY` secret as the watch list's mail (and `MAIL_FROM`
 the day sends the last 24 hours' items to everyone in one call (Resend's free plan: 100 mails a day). Each mail has
 its own stop link (`/news/stop`), which takes the address off the list at once. WhatsApp is never sent to by
 itself: the page's "আজকের সংকলন শেয়ার" button opens the phone's share sheet with the same digest.
+
+### AI stories from several sources (decisions.md 182) — needs a Gemini key
+
+1. Get a free key at Google AI Studio (aistudio.google.com → Get API key), signed in with the owner's Google account.
+2. Cloudflare → pronotes-court → Settings → Variables and Secrets → add a **Secret** `GEMINI_API_KEY` with it.
+   It is never written in the repository.
+3. Optional: a plain variable `GEMINI_MODEL` if Google retires `gemini-2.5-flash`.
+
+Once an hour (at :40) the Worker groups the last 36 hours' headlines by event (two different sources at least),
+reads those articles, and publishes up to three stories written in Bangla with [১] [২] links to the sources and a
+"সূত্রে অমিল" list. The admin box on /legal-news/ shows the last run (or its error); each story has সম্পাদনা and
+লুকান for the owner. On Google's free tier what is sent (published news only) may be used by Google to improve its
+products, and the daily limits are Google's to change: if a run fails, the admin box says so.

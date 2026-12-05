@@ -17,9 +17,9 @@ const BUILT: string = (import.meta as unknown as { env?: Record<string, string> 
 const LOCAL = (() => { try { return location.hostname === 'localhost' ? localStorage.getItem('pn-court-api') ?? '' : ''; } catch { return ''; } })();
 const API = (LOCAL || BUILT).replace(/\/$/, '');
 
-interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string }
+interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
 interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string }
-type Group = 'news' | 'gazette' | 'court' | 'bar' | 'obit';
+type Group = 'news' | 'gazette' | 'court' | 'bar' | 'obit' | 'story';
 
 const en = currentLang() === 'en';
 const L = (bn: string, e: string) => (en ? e : bn);
@@ -28,6 +28,7 @@ const N = (x: number | string) => (en ? String(x) : String(x).replace(/\d/g, (d)
 
 const SECTIONS: { id: string; bn: string; en: string; has: (x: Item) => boolean }[] = [
   { id: 'all', bn: 'সব', en: 'All', has: () => true },
+  { id: 'story', bn: 'AI খবর', en: 'AI stories', has: (x) => x.g === 'story' },
   { id: 'news', bn: 'খবর', en: 'News', has: (x) => x.g === 'news' },
   { id: 'gazette', bn: 'গেজেট ও প্রজ্ঞাপন', en: 'Gazettes & notifications', has: (x) => x.g === 'gazette' },
   { id: 'bar', bn: 'আদালত ও বার নোটিশ', en: 'Court & bar notices', has: (x) => x.g === 'bar' || x.g === 'court' },
@@ -41,7 +42,7 @@ const TOPICS: { id: string; bn: string; en: string }[] = [
   { id: 'tribunal', bn: 'ট্রাইব্যুনাল', en: 'Tribunals' },
   { id: 'bar', bn: 'বার ও আইনজীবী', en: 'Bar & lawyers' },
 ];
-const GROUP_NAME: Record<Group, [string, string]> = { news: ['খবর', 'News'], gazette: ['গেজেট', 'Gazette'], court: ['আদালত', 'Court'], bar: ['বার', 'Bar'], obit: ['শোক', 'Obituary'] };
+const GROUP_NAME: Record<Group, [string, string]> = { story: ['AI খবর', 'AI story'], news: ['খবর', 'News'], gazette: ['গেজেট', 'Gazette'], court: ['আদালত', 'Court'], bar: ['বার', 'Bar'], obit: ['শোক', 'Obituary'] };
 
 // ── kept on this device ─────────────────────────────────────────────────────────────────────────────────────────
 const SAVED = 'pn-news-saved';
@@ -89,7 +90,7 @@ function when(iso: string): string {
   const months = en ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] : ['জানু.', 'ফেব্রু.', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে.', 'অক্টো.', 'নভে.', 'ডিসে.'];
   return `${N(d.getUTCDate())} ${months[d.getUTCMonth()]}${d.getUTCFullYear() !== new Date().getFullYear() ? ' ' + N(d.getUTCFullYear()) : ''}`;
 }
-const sourceName = (id: string) => (id === 'mine' ? 'ProNotes' : (() => { const s = sources.find((x) => x.id === id); return s ? (en ? s.en : s.bn) : id; })());
+const sourceName = (id: string) => (id === 'mine' ? 'ProNotes' : id === 'ai' ? 'ProNotes AI' : (() => { const s = sources.find((x) => x.id === id); return s ? (en ? s.en : s.bn) : id; })());
 const shareUrl = (x: Item) => `${API}/news/n/${encodeURIComponent(x.id)}`;
 
 async function share(x: Item) {
@@ -110,15 +111,64 @@ function visible(): Item[] {
   const sec = SECTIONS.find((s) => s.id === state.section) ?? SECTIONS[0];
   const pool = state.section === 'saved' ? [...savedItems.values()] : items;
   const words = state.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // a headline already told in an AI story shows inside the story, not again in the list (unless searched for)
+  const told = new Set(items.filter((x) => x.g === 'story').map((x) => x.id));
   return pool.filter((x) => sec.has(x)
+    && (words.length > 0 || !(x.st && told.has(x.st)))
     && (!state.topic || x.k.includes(state.topic))
     && (!state.lang || x.l === state.lang)
     && (!state.source || x.s === state.source)
-    && words.every((w) => (x.t + ' ' + (x.m ?? '') + ' ' + (x.x ?? '') + ' ' + sourceName(x.s)).toLowerCase().includes(w)))
+    && words.every((w) => (x.t + ' ' + (x.m ?? '') + ' ' + (x.x ?? '') + ' ' + (x.body ?? []).join(' ') + ' ' + sourceName(x.s)).toLowerCase().includes(w)))
     .sort((a, b) => b.d.localeCompare(a.d));
 }
 
+const plain = (p: string) => p.replace(/\[[০-৯0-9]+\]/g, '').replace(/\s+/g, ' ').trim();
+/** an AI story: its headline opens its own page (the full story with the source links); the first lines here */
+function storyCard(x: Item): HTMLLIElement {
+  const li = el('li', { className: 'nw-item story' + (x.i ? '' : ' noimg') + (x.id === state.focus ? ' hl' : ''), id: 'n-' + x.id, testid: 'nw-story' });
+  const head = el('div', {},
+    el('span', { className: 'nw-ai', textContent: 'AI', title: L('একাধিক সূত্র মিলিয়ে AI দিয়ে লেখা', 'Written by AI from several sources') }),
+    el('a', { className: 'nw-title', href: shareUrl(x), target: '_blank', rel: 'noopener', textContent: x.t, testid: 'nw-title' }),
+    el('p', { className: 'nw-note', textContent: plain(x.body?.[0] ?? '').slice(0, 220) + ((x.body?.[0] ?? '').length > 220 || (x.body?.length ?? 0) > 1 ? '…' : '') }));
+  li.append(head);
+  if (x.i) { const img = el('img', { className: 'nw-img', src: x.i, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }); img.onerror = () => { img.remove(); li.classList.add('noimg'); }; li.append(img); }
+  const srcs = x.src ?? [];
+  li.append(el('div', { className: 'nw-meta' },
+    el('span', { textContent: L(`${N(srcs.length)}টি সূত্র: `, `${srcs.length} sources: `) + [...new Set(srcs.map((y) => sourceName(y.s)))].join(', ') }),
+    el('span', { textContent: when(x.d) }),
+    x.c?.length ? el('span', { className: 'nw-tag nw-conflict', textContent: L('সূত্রে অমিল আছে', 'Sources differ') }) : null,
+    x.edited ? el('span', { className: 'nw-tag', textContent: L('সম্পাদিত', 'Edited') }) : null));
+  const list = el('details', { className: 'nw-srcs' }, el('summary', { textContent: L('সূত্রগুলো', 'Sources') }),
+    el('ol', {}, ...srcs.map((y) => el('li', {}, el('a', { href: y.u, target: '_blank', rel: 'noopener noreferrer', textContent: y.t }), ' — ' + sourceName(y.s)))));
+  li.append(list);
+  const star = el('button', { type: 'button', className: 'nw-act', textContent: saved.has(x.id) ? L('★ সেভ করা', '★ Saved') : L('☆ সেভ', '☆ Save'), testid: 'nw-save' });
+  star.onclick = () => { toggleSave(x); star.textContent = saved.has(x.id) ? L('★ সেভ করা', '★ Saved') : L('☆ সেভ', '☆ Save'); };
+  const acts = el('div', { className: 'nw-acts' },
+    el('a', { className: 'nw-act', href: shareUrl(x), target: '_blank', rel: 'noopener', textContent: L('পুরো খবর', 'Full story'), testid: 'nw-open' }),
+    el('button', { type: 'button', className: 'nw-act', textContent: L('শেয়ার', 'Share'), testid: 'nw-share', onclick: () => void share(x) }), star);
+  if (adminKey()) {
+    acts.append(el('button', { type: 'button', className: 'nw-act', textContent: L('সম্পাদনা', 'Edit'), testid: 'nw-edit', onclick: () => editStory(li, x) }));
+    acts.append(el('button', { type: 'button', className: 'nw-act', textContent: L('লুকান', 'Hide'), testid: 'nw-hide', onclick: () => void admin({ op: 'hide', id: x.id }).then(() => { items = items.filter((y) => y.id !== x.id); draw(); }) }));
+  }
+  li.append(acts);
+  return li;
+}
+/** the owner's review: the headline, the paragraphs (an empty line between) and the disagreements (one per line) */
+function editStory(li: HTMLLIElement, x: Item) {
+  const t = el('input', { value: x.t, testid: 'nw-edit-title' });
+  const b = el('textarea', { value: (x.body ?? []).join('\n\n'), rows: 10, testid: 'nw-edit-body' });
+  const c = el('textarea', { value: (x.c ?? []).join('\n'), rows: 3, placeholder: L('সূত্রে অমিল — একেক লাইনে একটা', 'Disagreements — one per line') });
+  const save = el('button', { type: 'button', className: 'btn primary', textContent: L('সেভ করুন', 'Save'), testid: 'nw-edit-save' });
+  save.onclick = async () => {
+    const body = b.value.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    const cs = c.value.split('\n').map((p) => p.trim()).filter(Boolean);
+    if (await admin({ op: 'edit', id: x.id, t: t.value, body, c: cs })) { Object.assign(x, { t: t.value.trim() || x.t, body, c: cs, edited: new Date().toISOString() }); draw(); toast(L('সেভ হয়েছে', 'Saved')); }
+  };
+  li.replaceChildren(el('div', { className: 'nw-admin nw-editing' }, t, b, c, save));
+}
+
 function card(x: Item): HTMLLIElement {
+  if (x.g === 'story') return storyCard(x);
   const li = el('li', { className: 'nw-item' + (x.i ? '' : ' noimg') + (x.g === 'obit' ? ' obit' : '') + (x.id === state.focus ? ' hl' : ''), id: 'n-' + x.id, testid: 'nw-item' });
   const title = x.u
     ? el('a', { className: 'nw-title', href: x.u, target: '_blank', rel: 'noopener noreferrer', textContent: x.t, testid: 'nw-title' })
@@ -226,9 +276,10 @@ function digestText(list: Item[], now = Date.now()): string {
   const fresh = list.filter((x) => x.d >= from).slice(0, 30);
   const d = new Date(now + 6 * 3600e3);
   const head = L(`আইনি খবর — ${N(d.getUTCDate())}-${N(d.getUTCMonth() + 1)}-${N(d.getUTCFullYear())}`, `Legal news — ${d.toISOString().slice(0, 10)}`);
-  const lines = SECTIONS.slice(1, 5).flatMap((sec) => {
-    const l = fresh.filter(sec.has);
-    return l.length ? ['', '*' + L(sec.bn, sec.en) + '*', ...l.map((x) => `• ${x.t}${x.u ? '\n' + x.u : ''}`)] : [];
+  const told = new Set(fresh.filter((x) => x.g === 'story').map((x) => x.id));
+  const lines = SECTIONS.slice(1, 6).flatMap((sec) => {
+    const l = fresh.filter((x) => sec.has(x) && !(x.st && told.has(x.st)));
+    return l.length ? ['', '*' + L(sec.bn, sec.en) + '*', ...l.map((x) => `• ${x.t}\n${x.u || shareUrl(x)}`)] : [];
   });
   return [head, ...lines, '', L('সব খবর:', 'All news:') + ' ' + location.origin + '/legal-news/'].join('\n');
 }
@@ -240,7 +291,7 @@ async function shareDigest() {
 
 // ── the owner's side ───────────────────────────────────────────────────────────────────────────────────────────
 interface Digest { to: string[]; last?: string; err?: string; sent?: { day: string; n: number; items: number } }
-async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest } | null> {
+async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string } | null } | null> {
   const r = await fetch(`${API}/news/admin`, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + adminKey(), 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
   if (!r.ok) { toast(L('হলো না', 'Failed') + ' (' + r.status + ')'); return null; }
   return r.json();
@@ -290,6 +341,10 @@ function adminBox(): HTMLDetailsElement {
       el('h3', { textContent: L('সকাল ৮টার ইমেইল সংকলন', 'The 8 a.m. e-mail digest') }),
       el('p', { className: 'hint', textContent: L('প্রতিদিন সকাল ৮টায় আগের ২৪ ঘণ্টার আইনি খবর এই ঠিকানাগুলোতে যাবে। প্রতিটা মেইলে "বন্ধ করুন" লিংক থাকে। শুধু তাদের ঠিকানা দিন যারা পেতে রাজি।', 'Every day at 8 a.m. the last 24 hours’ legal news goes to these addresses. Each mail has a stop link. Add only people who agreed.') }),
       to, saveTo, el('p', { className: 'hint', textContent: dgNote, testid: 'nw-digest-note' }),
+      el('h3', { textContent: L('AI খবর', 'AI stories') }),
+      el('p', { className: 'hint', testid: 'nw-ai-note', textContent: !a.ai ? L('চালু হয়নি: Cloudflare-এ GEMINI_API_KEY secret দিন (docs/COURT-WORKER.md)।', 'Not set up: add the GEMINI_API_KEY secret (docs/COURT-WORKER.md).')
+        : a.aiRun?.err ? L('শেষবার হয়নি: ', 'Last run failed: ') + a.aiRun.err
+          : a.aiRun ? L(`শেষবার: ${when(a.aiRun.at)}, ${N(a.aiRun.n ?? 0)}টি নতুন খবর। প্রতিটা খবরে "সম্পাদনা" আর "লুকান" আছে।`, `Last run: ${when(a.aiRun.at)}, ${a.aiRun.n ?? 0} new. Each story has Edit and Hide.`) : L('এখনো চলেনি (ঘণ্টায় একবার, :৪০-এ)।', 'Not run yet (hourly, at :40).') }),
       el('h3', { textContent: L('নিজে যোগ করুন', 'Add an item') }), t, x, u, g, add,
       el('h3', { textContent: L(`ফোন থেকে আসা মেসেজ (${N(a.pending.length)})`, `From the phone (${a.pending.length})`) }),
       a.inbox ? pend : el('p', { className: 'hint', textContent: L('ইনবক্স চালু হয়নি: Cloudflare-এ NEWS_INBOX_KEY secret দিন (docs/COURT-WORKER.md)।', 'Inbox not set up: add the NEWS_INBOX_KEY secret (docs/COURT-WORKER.md).') }),
