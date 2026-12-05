@@ -88,3 +88,29 @@ test('legal news: an AI story shows its sources folded in; the owner edits it', 
   await expect(page.getByTestId('nw-story')).toContainText('সংশোধিত শিরোনাম');
   expect(posted[0]).toMatchObject({ op: 'edit', id: 'aiab', t: 'সংশোধিত শিরোনাম', body: ['ঢাকার জমি অধিগ্রহণের বৈধতা প্রশ্নে রুল [১][২]।'] });
 });
+
+// decisions.md 185: Bangladesh, the world, or both; the world's items by country, with a flag
+test('legal news: international items sit apart, by country; the choice is kept', async ({ page }) => {
+  const feed = { ...FEED,
+    sources: [...FEED.sources, { id: 'gdelt', bn: 'বিশ্বের পত্রিকা (GDELT)', en: 'World press (GDELT)', group: 'news', lang: 'en', home: 'https://api.gdeltproject.org', region: 'intl' }],
+    countries: { IN: { bn: 'ভারত', en: 'India' }, GB: { bn: 'যুক্তরাজ্য', en: 'United Kingdom' } },
+    items: [...FEED.items,
+      { id: 'w1', t: 'Indian Supreme Court strikes down sedition law', u: 'https://w.test/1', s: 'gdelt', d: now, g: 'news', l: 'en', k: ['hc'], r: 'intl', cc: 'IN' },
+      { id: 'w2', t: 'UK court rules on asylum plan', u: 'https://w.test/2', s: 'gdelt', d: now, g: 'news', l: 'en', k: ['lower'], r: 'intl', cc: 'GB' },
+      { id: 'w3', t: 'Delhi High Court on bail', u: 'https://w.test/3', s: 'gdelt', d: now, g: 'news', l: 'en', k: ['hc'], r: 'intl', cc: 'IN' }],
+  };
+  await page.route('http://court.test/**', (route) => route.fulfill({ json: feed, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.reload();
+  const items = page.getByTestId('nw-item');
+  await expect(items).toHaveCount(4); // Bangladesh first
+  await expect(page.getByTestId('nw-country-select')).toBeHidden();
+  await page.getByTestId('nw-region-intl').click();
+  await expect(items).toHaveCount(3);
+  await expect(items.first().getByTestId('nw-country')).toContainText(/ভারত|যুক্তরাজ্য/);
+  await page.getByTestId('nw-country-select').selectOption('IN');
+  await expect(items).toHaveCount(2);
+  await page.reload();
+  await expect(page.getByTestId('nw-region-intl')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('nw-region-all').click();
+  await expect(items).toHaveCount(7);
+});

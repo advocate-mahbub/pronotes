@@ -12,8 +12,9 @@
  * Public: GET /news/feed, /news/n/<id>, /news/health, /news/stop (a digest recipient's own stop link). Owner only (ADMIN_KEY): /news/admin. The phone's forwarder
  * (a key of its own, NEWS_INBOX_KEY): POST /news/inbox — what comes in waits for the owner's ✓.
  */
-import { SOURCES, MINISTRIES, INSTRUMENT, sourceById } from './sources.js';
-import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, slugWords, text } from './parse.js';
+import { SOURCES, MINISTRIES, INSTRUMENT, GDELT_PER_RUN, sourceById } from './sources.js';
+import { countryOf, COUNTRIES } from './countries.js';
+import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, slugWords, text } from './parse.js';
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
@@ -21,6 +22,8 @@ import { storiesRound, aiReady } from './stories.js';
 
 export const KEEP_DAYS = 90;
 export const MAX_ITEMS = 5000;
+/** the international items have a cap of their own, so the world's news never pushes Bangladesh's out (decisions.md 185) */
+export const MAX_INTL = 3000;
 /** requests per run: a free Worker may make 50; a few are left over */
 export const FETCH_BUDGET = 44;
 const QUEUE_MAX = 300;
@@ -55,6 +58,12 @@ export function makeItem(s, x, now, words) {
   if (x.m) item.m = x.m;
   if (x.p) item.p = x.p;
   if (x.ds) item.ds = nukta(x.ds).slice(0, 240);
+  // international (decisions.md 185): r 'intl', cc the country (the headline's own, else the source's, else GDELT's)
+  if (s.region === 'intl') {
+    item.r = 'intl';
+    const c = countryOf(t) || s.country || countryOf('', x.o);
+    if (c) item.cc = c;
+  }
   return item;
 }
 
@@ -100,6 +109,13 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
             found++;
           }
         }
+      } else if (s.kind === 'gdelt') {
+        // the strongest legal headlines first (a court or a law named, not only a case word), a few a run
+        const strong = (t) => topicsOf(t, st.words).filter((k) => k !== 'bar').length;
+        const list = parseGdelt(await fetchText(url))
+          .filter((x) => !known.has(x.u) && isLegal(x.t, st.words) && !isSport(x.t))
+          .sort((a, b) => strong(b.t) - strong(a.t));
+        for (const x of list.slice(0, GDELT_PER_RUN)) { add(s, x); found++; }
       } else if (s.kind === 'sitemap') {
         let map = parseSitemap(await fetchText(url));
         if (map.index) map = map.index[0] ? parseSitemap(await fetchText(map.index[0])) : { urls: [] };
@@ -143,7 +159,10 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
   let all = [...added, ...kept];
   const cutoff = now - KEEP_DAYS * 86400e3;
   const before = all.length;
-  all = all.filter((x) => Date.parse(x.d) >= cutoff || x.keep).sort((a, b) => b.d.localeCompare(a.d)).slice(0, MAX_ITEMS);
+  all = all.filter((x) => Date.parse(x.d) >= cutoff || x.keep).sort((a, b) => b.d.localeCompare(a.d));
+  const home = all.filter((x) => x.r !== 'intl').slice(0, MAX_ITEMS);
+  const world = all.filter((x) => x.r === 'intl').slice(0, MAX_INTL);
+  all = [...home, ...world].sort((a, b) => b.d.localeCompare(a.d));
   if (all.length !== before) changed = true;
   if (changed) await putJSON(kv, 'news:items', all);
   // the morning digest by e-mail (decisions.md 181), once a day from 08:00
@@ -169,7 +188,7 @@ export async function storiesRun(env, now = Date.now(), { get = fetch, read = pa
 }
 
 // ── the public side ─────────────────────────────────────────────────────────────────────────────────────────────
-export const publicSources = () => SOURCES.map(({ id, bn, en, group, lang, url }) => ({ id, bn, en, group, lang, home: new URL(url.replace(/\{[a-z]+\}/g, 'x')).origin }));
+export const publicSources = () => SOURCES.map(({ id, bn, en, group, lang, url, region }) => ({ id, bn, en, group, lang, region: region ?? 'bd', home: new URL(url.replace(/\{[a-z]+\}/g, 'x')).origin }));
 
 function storyBody(item) {
   const srcs = item.src ?? [];
@@ -226,7 +245,9 @@ export async function handle(req, env, url, json, html, same) {
     if (st.self !== url.origin && /^https:/.test(url.origin)) { st.self = url.origin; await putJSON(kv, 'news:state', st); }
     const hidden = new Set(st.hidden ?? []);
     const items = (await getJSON(kv, 'news:items', [])).filter((x) => (x.d >= from || x.keep) && !hidden.has(x.id) && !(st.blocked ?? []).includes(x.s));
-    return json({ items, sources: publicSources(), ran: st.ran ?? null }, 200, { 'Cache-Control': 'public, max-age=120' });
+    // the names of the countries the international items are about (decisions.md 185)
+    const countries = Object.fromEntries([...new Set(items.map((x) => x.cc).filter(Boolean))].map((c) => [c, { bn: COUNTRIES[c]?.bn ?? c, en: COUNTRIES[c]?.en ?? c }]));
+    return json({ items, sources: publicSources(), countries, ran: st.ran ?? null }, 200, { 'Cache-Control': 'public, max-age=120' });
   }
   if (p === '/news/health' && req.method === 'GET') {
     const st = await getJSON(kv, 'news:state', {});

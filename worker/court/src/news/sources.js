@@ -8,7 +8,10 @@
  *                  article's own og: tags, a few per run (FETCH_BUDGET)
  *         gazette  the Government Press's monthly list of extraordinary gazettes
  *         links    a page that lists notices as links (a bar association's notices)
+ *         gdelt    the GDELT DOC 2.0 index of the world's news (free, no key): legal words in English (decisions.md 185)
  *   group news · gazette · court · bar   (the portal's sections; a death notice becomes 'obit' by its words)
+ *   region 'intl' for the international sources (decisions.md 185); the rest are Bangladesh's
+ *   country the country a source is about when it is one country's own (scotusblog: US); else from the headline
  *   legal 'all' — everything from it is legal (a bar's notices); 'words' — only items whose words are legal
  *   path  for 'words' sources: link paths that are legal sections whatever the words (a law & justice page)
  *   ok    true where the address was checked by hand (decisions.md 180); the rest are tried, and the health
@@ -36,7 +39,18 @@ export const SOURCES = [
   // ── the bar
   { id: 'scba', bn: 'সুপ্রিম কোর্ট আইনজীবী সমিতি', en: 'Supreme Court Bar Association', kind: 'links', url: 'https://scba.org.bd/', lang: 'bn', group: 'bar', legal: 'all', match: '/images/upload/notice/', ok: true },
   { id: 'barcouncil', bn: 'বাংলাদেশ বার কাউন্সিল', en: 'Bangladesh Bar Council', kind: 'rss', url: 'https://www.barcouncil.gov.bd/category/notice-board/feed/', lang: 'en', group: 'bar', legal: 'all' },
+  // ── international (decisions.md 185): legal news sites' own feeds, and GDELT for the rest of the world
+  { id: 'jurist', bn: 'জুরিস্ট', en: 'JURIST', kind: 'rss', url: 'https://www.jurist.org/feed/', lang: 'en', group: 'news', legal: 'all', region: 'intl' },
+  { id: 'scotusblog', bn: 'স্কোটাসব্লগ', en: 'SCOTUSblog', kind: 'rss', url: 'https://www.scotusblog.com/feed/', lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'US' },
+  { id: 'lawgazette', bn: 'ল’ গেজেট (যুক্তরাজ্য)', en: 'Law Society Gazette', kind: 'rss', url: 'https://www.lawgazette.co.uk/rss', lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'GB' },
+  { id: 'barandbench', bn: 'বার অ্যান্ড বেঞ্চ', en: 'Bar & Bench', kind: 'rss', url: 'https://www.barandbench.com/feed', lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'IN' },
+  { id: 'livelaw', bn: 'লাইভল', en: 'LiveLaw', kind: 'rss', url: 'https://www.livelaw.in/feed/', lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'IN' },
+  { id: 'gdelt', bn: 'বিশ্বের পত্রিকা (GDELT)', en: 'World press (GDELT)', kind: 'gdelt', lang: 'en', group: 'news', legal: 'words', region: 'intl',
+    url: 'https://api.gdeltproject.org/api/v2/doc/doc?query=' + encodeURIComponent('("supreme court" OR "high court" OR "court of appeal" OR "constitutional court" OR verdict OR ruling OR judge OR lawsuit OR legislation OR "new law") sourcelang:english -sourcecountry:bangladesh') + '&mode=artlist&format=json&maxrecords=60&timespan=1h&sort=datedesc' },
 ];
+
+/** GDELT brings many headlines: at most this many new ones a run, the most legal first (decisions.md 185) */
+export const GDELT_PER_RUN = 8;
 
 /**
  * The gazette's ministries that are always shown (the owner's list, decisions.md 180). From any other ministry only

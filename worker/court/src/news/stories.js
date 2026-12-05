@@ -118,7 +118,8 @@ export async function writeStory(env, group, now, { get = fetch, page } = {}) {
 export async function storiesRound(env, items, now, { get = fetch, page } = {}) {
   if (!aiReady(env)) return [];
   const from = new Date(now - 36 * 3600e3).toISOString();
-  const pool = items.filter((x) => (x.g === 'news' || x.g === 'obit') && !x.st && x.d >= from).slice(0, MAX_HEADLINES);
+  // Bangladesh's headlines only for now: the world's would use up Gemini's free requests (decisions.md 185)
+  const pool = items.filter((x) => (x.g === 'news' || x.g === 'obit') && x.r !== 'intl' && !x.st && x.d >= from).slice(0, MAX_HEADLINES);
   if (pool.length < 2) return [];
   const { groups } = await gemini(env, groupPrompt(pool), get);
   const byId = new Map(pool.map((x) => [x.id, x]));

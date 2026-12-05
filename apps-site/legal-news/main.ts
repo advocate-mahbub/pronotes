@@ -17,8 +17,10 @@ const BUILT: string = (import.meta as unknown as { env?: Record<string, string> 
 const LOCAL = (() => { try { return location.hostname === 'localhost' ? localStorage.getItem('pn-court-api') ?? '' : ''; } catch { return ''; } })();
 const API = (LOCAL || BUILT).replace(/\/$/, '');
 
-interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; ds?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
-interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string }
+interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; ds?: string; r?: 'intl'; cc?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
+interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string; region?: string }
+type Countries = Record<string, { bn: string; en: string }>;
+type Feed = { items: Item[]; sources: Source[]; ran: string | null; countries?: Countries };
 type Group = 'news' | 'gazette' | 'court' | 'bar' | 'obit' | 'story';
 
 const en = currentLang() === 'en';
@@ -55,9 +57,14 @@ const savedItems = new Map<string, Item>(load<Item[]>(SAVED + '-items', []).map(
 const adminKey = () => { try { return localStorage.getItem('pn-watch-key') ?? ''; } catch { return ''; } };
 
 const q = new URLSearchParams(location.search);
-const state = { section: q.get('tab') ?? 'all', topic: '', lang: '', source: '', text: '', days: 14, shown: 40, focus: q.get('n') ?? '' };
+/** Bangladesh, the world, or both (decisions.md 185); the choice is kept on this device */
+type Region = 'bd' | 'intl' | 'all';
+const REGION_KEY = 'pn-news-region';
+const savedRegion = (() => { try { const v = localStorage.getItem(REGION_KEY); return v === 'intl' || v === 'all' ? v : 'bd'; } catch { return 'bd'; } })() as Region;
+const state = { section: q.get('tab') ?? 'all', topic: '', lang: '', source: '', text: '', days: 14, shown: 40, focus: q.get('n') ?? '', region: savedRegion, country: '' };
 let items: Item[] = [];
 let sources: Source[] = [];
+let countries: Countries = {};
 let ran: string | null = null;
 let error = '';
 
@@ -91,6 +98,9 @@ function when(iso: string): string {
   return `${N(d.getUTCDate())} ${months[d.getUTCMonth()]}${d.getUTCFullYear() !== new Date().getFullYear() ? ' ' + N(d.getUTCFullYear()) : ''}`;
 }
 const sourceName = (id: string) => (id === 'mine' ? 'ProNotes' : id === 'ai' ? 'ProNotes AI' : (() => { const s = sources.find((x) => x.id === id); return s ? (en ? s.en : s.bn) : id; })());
+/** a country's flag from its two letters (EU and UN have none of their own here) */
+const flag = (c: string) => (/^[A-Z]{2}$/.test(c) && c !== 'EU' && c !== 'UN' ? String.fromCodePoint(...[...c].map((ch) => 0x1f1a5 + ch.charCodeAt(0))) : '🌐');
+const countryName = (c: string) => { const n = countries[c]; return n ? (en ? n.en : n.bn) : c; };
 const shareUrl = (x: Item) => `${API}/news/n/${encodeURIComponent(x.id)}`;
 
 async function share(x: Item) {
@@ -114,6 +124,8 @@ function visible(): Item[] {
   // a headline already told in an AI story shows inside the story, not again in the list (unless searched for)
   const told = new Set(items.filter((x) => x.g === 'story').map((x) => x.id));
   return pool.filter((x) => sec.has(x)
+    && (state.region === 'all' || (state.region === 'intl') === (x.r === 'intl'))
+    && (!state.country || x.cc === state.country)
     && (words.length > 0 || !(x.st && told.has(x.st)))
     && (!state.topic || x.k.includes(state.topic))
     && (!state.lang || x.l === state.lang)
@@ -183,6 +195,7 @@ function card(x: Item): HTMLLIElement {
     li.append(img);
   }
   li.append(el('div', { className: 'nw-meta' },
+    x.cc ? el('span', { className: 'nw-country', textContent: `${flag(x.cc)} ${countryName(x.cc)}`, testid: 'nw-country' }) : null,
     el('span', { textContent: sourceName(x.s) }),
     el('span', { textContent: when(x.d) }),
     x.m ? el('span', { textContent: x.m }) : null,
@@ -211,6 +224,8 @@ function chips<T extends { id: string; bn: string; en: string }>(list: T[], curr
 }
 
 function draw() {
+  // a shared link's item shows even when the other region was chosen here (decisions.md 185)
+  if (state.focus) { const f = items.find((x) => x.id === state.focus); if (f && state.region !== 'all' && (state.region === 'intl') !== (f.r === 'intl')) state.region = f.r === 'intl' ? 'intl' : 'bd'; }
   const list = visible();
   const search = el('input', { type: 'search', className: 'nw-search', placeholder: L('খুঁজুন: শিরোনাম, দপ্তর, পত্রিকা…', 'Search headlines, offices, papers…'), value: state.text, testid: 'nw-search' });
   search.oninput = () => { state.text = search.value; state.shown = 40; drawList(); };
@@ -219,12 +234,25 @@ function draw() {
   langSel.onchange = () => { state.lang = langSel.value; draw(); };
   const srcSel = el('select', { className: 'nw-select', testid: 'nw-source' },
     el('option', { value: '', textContent: L('সব উৎস', 'All sources') }),
-    ...sources.map((s) => el('option', { value: s.id, textContent: en ? s.en : s.bn, selected: state.source === s.id })));
+    ...sources.filter((s) => state.region === 'all' || (state.region === 'intl') === (s.region === 'intl')).map((s) => el('option', { value: s.id, textContent: en ? s.en : s.bn, selected: state.source === s.id })));
   srcSel.onchange = () => { state.source = srcSel.value; draw(); };
-  const region = el('div', { className: 'nw-chips', testid: 'nw-region' },
-    el('button', { type: 'button', className: 'nw-chip', ariaPressed: 'true', textContent: L('বাংলাদেশ', 'Bangladesh') } as Partial<HTMLButtonElement>),
-    el('button', { type: 'button', className: 'nw-chip', disabled: true, title: L('পরের ধাপে আসছে', 'Coming next'), textContent: L('আন্তর্জাতিক — শীঘ্রই', 'International — soon') }));
-  const count = (id: string) => (SECTIONS.find((s) => s.id === id)!.has === SECTIONS[0].has ? items.length : (id === 'saved' ? saved.size : items.filter(SECTIONS.find((s) => s.id === id)!.has).length));
+  const regions: { id: Region; bn: string; en: string }[] = [{ id: 'bd', bn: '🇧🇩 বাংলাদেশ', en: '🇧🇩 Bangladesh' }, { id: 'intl', bn: '🌐 আন্তর্জাতিক', en: '🌐 International' }, { id: 'all', bn: 'দুটোই', en: 'Both' }];
+  const region = el('div', { className: 'nw-chips', testid: 'nw-region' }, ...regions.map((r) => {
+    const b = el('button', { type: 'button', className: 'nw-chip', textContent: L(r.bn, r.en), testid: 'nw-region-' + r.id });
+    b.setAttribute('aria-pressed', String(state.region === r.id));
+    b.onclick = () => { state.region = r.id; state.country = ''; state.shown = 40; try { localStorage.setItem(REGION_KEY, r.id); } catch { /* storage off */ } draw(); };
+    return b;
+  }));
+  // the countries of the international items, the most first (decisions.md 185)
+  const byCountry = new Map<string, number>();
+  for (const x of items) if (x.r === 'intl' && x.cc) byCountry.set(x.cc, (byCountry.get(x.cc) ?? 0) + 1);
+  const countrySel = el('select', { className: 'nw-select', testid: 'nw-country-select' },
+    el('option', { value: '', textContent: L('সব দেশ', 'All countries') }),
+    ...[...byCountry.entries()].sort((a, b) => b[1] - a[1]).map(([c, n]) => el('option', { value: c, textContent: `${flag(c)} ${countryName(c)} (${N(n)})`, selected: state.country === c })));
+  countrySel.onchange = () => { state.country = countrySel.value; state.shown = 40; draw(); };
+  countrySel.hidden = state.region === 'bd';
+  const inRegion = (x: Item) => state.region === 'all' || (state.region === 'intl') === (x.r === 'intl');
+  const count = (id: string) => (id === 'saved' ? saved.size : items.filter((x) => inRegion(x) && SECTIONS.find((s) => s.id === id)!.has(x)).length);
   const status = el('p', { className: 'nw-status', testid: 'nw-status' });
   status.textContent = error ? error : ran ? L(`সর্বশেষ হালনাগাদ: ${when(ran)}`, `Last updated: ${when(ran)}`) : '';
   const digest = el('button', { type: 'button', className: 'nw-act', textContent: L('আজকের সংকলন শেয়ার (WhatsApp)', 'Share today’s digest (WhatsApp)'), testid: 'nw-digest' });
@@ -241,10 +269,10 @@ function draw() {
   more.onclick = () => { if (visible().length > state.shown) { state.shown += 40; drawList(); } else { state.days = 90; void fetchFeed(); } };
   root.replaceChildren(
     search,
+    region,
     chips(SECTIONS, state.section, (id) => { state.section = id || 'all'; }, 'nw-section', count),
     chips(TOPICS, state.topic, (id) => { state.topic = id; }, 'nw-topic'),
-    el('div', { className: 'nw-row' }, langSel, srcSel),
-    region,
+    el('div', { className: 'nw-row' }, langSel, srcSel, countrySel),
     el('div', { className: 'nw-row' }, status, digest), ul, more,
     el('p', { className: 'nw-foot', textContent: L('শিরোনাম, ছবি ও খবরের স্বত্ব মূল পত্রিকা বা দপ্তরের। এখানে শুধু শিরোনাম আর লিংক দেখানো হয়; পুরো খবর পড়ুন মূল সাইটে। প্রতি ১৫ মিনিটে হালনাগাদ হয়।', 'Headlines, pictures and stories belong to their publishers. Only headlines and links are shown here; read the story on the original site. Updated every 15 minutes.') }),
     adminKey() ? adminBox() : '',
@@ -259,12 +287,12 @@ async function fetchFeed() {
   try {
     const r = await fetch(`${API}/news/feed?days=${state.days}`);
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const b = await r.json() as { items: Item[]; sources: Source[]; ran: string | null };
-    items = b.items; sources = b.sources; ran = b.ran; error = '';
+    const b = await r.json() as Feed;
+    items = b.items; sources = b.sources; ran = b.ran; countries = b.countries ?? {}; error = '';
     if (state.days === 14) store(CACHE, b);
   } catch {
-    const c = load<{ items: Item[]; sources: Source[]; ran: string | null } | null>(CACHE, null);
-    if (c) { items = c.items; sources = c.sources; ran = c.ran; }
+    const c = load<Feed | null>(CACHE, null);
+    if (c) { items = c.items; sources = c.sources; ran = c.ran; countries = c.countries ?? {}; }
     error = L('ইন্টারনেট পাওয়া যাচ্ছে না — আগের তালিকা দেখানো হচ্ছে।', 'Offline — showing the last list.');
   }
   draw();
@@ -358,7 +386,7 @@ function adminBox(): HTMLDetailsElement {
   return box;
 }
 
-const cached = load<{ items: Item[]; sources: Source[]; ran: string | null } | null>(CACHE, null);
-if (cached) { items = cached.items; sources = cached.sources; ran = cached.ran; }
+const cached = load<Feed | null>(CACHE, null);
+if (cached) { items = cached.items; sources = cached.sources; ran = cached.ran; countries = cached.countries ?? {}; }
 draw();
 void fetchFeed();

@@ -8,6 +8,7 @@
  */
 import { mailReady } from '../mail.js';
 import { sourceById } from './sources.js';
+import { COUNTRIES } from './countries.js';
 
 export const DIGEST_HOUR = 8;
 export const MAX_TO = 100;
@@ -30,15 +31,19 @@ export function digestFor(all, day, apps, self = '') {
   // an item already told in an AI story is not listed again
   const told = new Set(all.filter((x) => x.g === 'story').map((x) => x.id));
   const items = all.filter((x) => !(x.st && told.has(x.st)));
+  const home = items.filter((x) => x.r !== 'intl');
   const groups = new Map();
   for (const [g, name] of SECTION) {
-    const list = items.filter((x) => x.g === g);
+    const list = home.filter((x) => x.g === g);
     if (list.length) groups.set(name, [...(groups.get(name) ?? []), ...list]);
   }
+  // the world's legal news last, the 15 newest (decisions.md 185)
+  const world = items.filter((x) => x.r === 'intl').slice(0, 15);
+  if (world.length) groups.set('আন্তর্জাতিক', world);
   const [y, m, d] = day.split('-');
   const date = bnNum(`${d}-${m}-${y}`);
-  const subject = `আইনি খবর ${date}: ${bnNum(items.length)}টি`;
-  const src = (x) => (x.s === 'mine' ? 'ProNotes' : x.s === 'ai' ? `AI · ${(x.src ?? []).length}টি সূত্র` : sourceById(x.s)?.bn ?? '');
+  const subject = `আইনি খবর ${date}: ${bnNum(home.length)}টি`;
+  const src = (x) => [x.s === 'mine' ? 'ProNotes' : x.s === 'ai' ? `AI · ${(x.src ?? []).length}টি সূত্র` : sourceById(x.s)?.bn ?? '', x.cc ? COUNTRIES[x.cc]?.bn ?? '' : ''].filter(Boolean).join(' · ');
   const link = (x) => x.u || (self ? `${self}/news/n/${encodeURIComponent(x.id)}` : `${apps}/legal-news/?n=${encodeURIComponent(x.id)}`);
   let html = `<div style="font-family:sans-serif;font-size:15px;line-height:1.55;max-width:640px"><h2 style="font-size:18px">আইনি খবর — ${date}</h2>`;
   let text = `আইনি খবর — ${date}\n`;

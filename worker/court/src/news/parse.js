@@ -114,3 +114,18 @@ export function parseOg(html, base = '') {
   const ds = short(text(meta('og:description') || meta('description')));
   return { t: text(t), ...(i ? { i: abs(i, base) } : {}), ...(d ? { d } : {}), ...(ds ? { ds } : {}) };
 }
+
+/**
+ * GDELT's article list (decisions.md 185): [{ t, u, d, i?, o (the outlet's country) }]. Its time is
+ * "20261205T120000Z".
+ */
+export function parseGdelt(json) {
+  let b;
+  try { b = typeof json === 'string' ? JSON.parse(json) : json; } catch { return []; }
+  return (b?.articles ?? []).map((a) => {
+    const m = String(a.seendate ?? '').match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/);
+    const d = m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.000Z` : '';
+    const i = /^https:\/\//.test(a.socialimage ?? '') ? a.socialimage : '';
+    return { t: text(a.title), u: String(a.url ?? ''), d, ...(i ? { i } : {}), o: String(a.sourcecountry ?? '') };
+  }).filter((x) => x.t && /^https?:\/\//.test(x.u));
+}
