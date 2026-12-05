@@ -171,3 +171,26 @@ test('legal news: archive links, my copy, and a proposal added with one tap', as
   await expect(page.getByTestId('nw-suggest')).toContainText('প্রস্তাবিত উৎস (০)');
   expect(posted[0]).toEqual({ op: 'addSuggested', host: 'sample.test' });
 });
+
+// decisions.md 190: a shared Facebook post waits in the inbox; the owner gives it a headline and a section
+test('legal news: a shared post is published from the inbox with its section', async ({ page }) => {
+  const posted: unknown[] = [];
+  const pending = [{ id: 'p1', x: 'জেলা জজ আদালতে আগামী রবিবার ছুটি থাকবে', u: 'https://www.facebook.com/court/posts/1', from: 'facebook.com', at: now }];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') { posted.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true }, headers: h }); }
+    const body = u.pathname === '/news/feed' ? FEED : u.pathname === '/news/health' ? { sources: [] } : { pending, blocked: [], digest: { to: [] }, custom: [], maxCustom: 15, inbox: true, archive: { r2: false, ia: false, last: null } };
+    return route.fulfill({ json: body, headers: h });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  await page.getByTestId('nw-admin').locator('summary').click();
+  const box = page.getByTestId('nw-pending');
+  await expect(box).toContainText('facebook.com');
+  await expect(box.getByTestId('nw-pending-group')).toHaveValue('court');
+  await box.getByTestId('nw-pending-title').fill('জেলা জজ আদালতে রবিবার ছুটি');
+  await box.getByTestId('nw-pending-ok').click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toEqual({ op: 'approve', id: 'p1', item: { t: 'জেলা জজ আদালতে রবিবার ছুটি', g: 'court' } });
+});

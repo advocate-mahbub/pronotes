@@ -16,6 +16,7 @@ import { COURT_API, MAX_DAYS, counts, emptyQuery, nameIn, rowConditions, run as 
 import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName, typesFor, type MyCourt } from './courts';
 import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, toFile, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
 import * as db from './db';
+import * as vault from './vault';
 import { DISTRICTS, GROUPS as BC_GROUPS, districtOf } from './districts';
 import { FORMATS, FORMAT_NAMES, READS, diffEdits, fileName, fileOf, readRows, records, type Format } from './dir-files';
 import { PHONE_TAGS, allPhones, membersOf, api as wapi, benchOf, clearDir, dirApi, dirCount, dropDir, matchMembers, memberById, namesFrom, phonesOf, setWatchKey, subscribe, takeKeyFromAddress, syncDir, toCsv, watchKey, type Advocate, type Bar, type DayRec, type Edit, type Member, type PhoneTag } from './watch';
@@ -247,6 +248,7 @@ function drawCases(): void {
       <label class="dy-btn" style="display:inline-flex;align-items:center">${L('ফাইল থেকে আনুন', 'Bring from a file')}<input type="file" accept="application/json,.json" data-import hidden /></label>
     </div>
     <p class="dy-note">${L('ডায়েরির সব তথ্য শুধু এই ডিভাইসে থাকে। নিয়মিত ফাইলে রাখুন (নিজের Drive বা কম্পিউটারে)। ফাইল থেকে আনলে কিছু মোছে না; একই মামলার নতুন কপিটা থাকে।', 'The diary stays on this device only. Save it to a file regularly (your own Drive or computer). Bringing a file back deletes nothing; the newer copy of each case is kept.')}</p>
+    ${COURT_API && watchKey() ? '<div class="dy-cloud dy-noprint" data-cloud data-testid="dy-cloud"></div>' : ''}
     ${COURT_API && !watchKey() ? `<p class="dy-note dy-noprint"><a href="#" class="dy-link" data-admin data-testid="dy-admin">${L('অ্যাডমিন', 'Admin')}</a></p>` : ''}`;
   const s = root.querySelector<HTMLInputElement>('.dy-search')!;
   s.oninput = () => { st.q = s.value; const pos = s.selectionStart; drawCases(); const n = root.querySelector<HTMLInputElement>('.dy-search')!; n.focus(); n.setSelectionRange(pos, pos); };
@@ -261,6 +263,8 @@ function drawCases(): void {
   wireMyCourts();
   root.querySelector<HTMLButtonElement>('[data-export]')!.onclick = exportFile;
   root.querySelector<HTMLInputElement>('[data-import]')!.onchange = (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void importFile(f); };
+  const cloud = root.querySelector<HTMLDivElement>('[data-cloud]');
+  if (cloud) void drawCloud(cloud);
 }
 
 function drawCase(): void {
@@ -1483,7 +1487,14 @@ function exportFile(): void {
 }
 async function importFile(f: File): Promise<void> {
   try {
-    const b = JSON.parse(await f.text());
+    await applyBackup(JSON.parse(await f.text()));
+  } catch {
+    root.insertAdjacentHTML('afterbegin', `<p class="dy-note" style="color:var(--warn)" data-testid="dy-import-error">${L('এটা ডায়েরির ব্যাকআপ ফাইল নয়', 'This is not a diary backup file')}</p>`);
+  }
+}
+/** a backup merged in (a file or the cloud): the newer copy of each case, date, order and to-do wins; nothing is deleted */
+async function applyBackup(b: ReturnType<typeof toBackup>): Promise<void> {
+  {
     const m = merge({ cases: st.cases, hearings: st.hearings }, b);
     if (Array.isArray(b.courts)) {
       for (const c of b.courts as MyCourt[]) if (c && typeof c.name === 'string' && !st.courts.some((x) => x.name === c.name)) st.courts.push({ name: c.name, tier: c.tier });
@@ -1495,12 +1506,86 @@ async function importFile(f: File): Promise<void> {
     st.todos = mergeTasks(st.todos, b.todos);
     await db.putTasks(st.orders, st.todos);
     draw();
-  } catch {
-    root.insertAdjacentHTML('afterbegin', `<p class="dy-note" style="color:var(--warn)" data-testid="dy-import-error">${L('এটা ডায়েরির ব্যাকআপ ফাইল নয়', 'This is not a diary backup file')}</p>`);
   }
+}
+
+// ── the locked cloud backup (decisions.md 188) ─────────────────────────────────────────────────────────────────
+const nowBackup = () => toBackup(st.cases, st.hearings, st.courts, st.orders, st.todos);
+async function backupNow(): Promise<void> {
+  const k = await vault.savedKey();
+  if (!k) throw new Error('no key');
+  await vault.upload(COURT_API, watchKey(), await vault.lock(nowBackup(), k.key, k.salt));
+}
+/** once a day, when the diary opens on the owner's device, the locked copy goes up by itself */
+async function dailyBackup(): Promise<void> {
+  if (!COURT_API || !watchKey() || Date.now() - vault.lastCloud() < 20 * 3600_000) return;
+  if (!(await vault.savedKey()) || !st.cases.length) return;
+  try { await backupNow(); } catch { /* the next opening tries again */ }
+}
+async function drawCloud(box: HTMLDivElement): Promise<void> {
+  const k = await vault.savedKey();
+  const last = vault.lastCloud();
+  const lastTxt = last ? new Date(last).toLocaleString(en ? 'en-GB' : 'bn-BD', { dateStyle: 'medium', timeStyle: 'short' }) : L('এখনো হয়নি', 'not yet');
+  const msg = (t: string, warn = false) => { const p = box.querySelector<HTMLParagraphElement>('[data-cloud-msg]')!; p.textContent = t; p.style.color = warn ? 'var(--warn)' : ''; };
+  box.innerHTML = `<h3 class="dy-h3">${L('ক্লাউড ব্যাকআপ (তালাবদ্ধ, শুধু আপনার)', 'Cloud backup (locked, yours only)')}</h3>
+    <p class="dy-note">${L('ডায়েরি এই ডিভাইসেই আপনার পাসওয়ার্ডে তালাবদ্ধ হয়, তারপর আপনার নিজের Cloudflare R2-তে যায়। সার্ভার বা অন্য কেউ খুলতে পারে না। পাসওয়ার্ড ভুলে গেলে ব্যাকআপ আর খোলা যাবে না — কোথাও লিখে রাখুন।', 'The diary is locked here with your password, then goes to your own Cloudflare R2. Neither the server nor anyone else can open it. A forgotten password cannot be recovered — write it down.')}</p>
+    ${k ? `<p class="dy-note" data-testid="dy-cloud-last">${L('শেষ ক্লাউড ব্যাকআপ', 'Last cloud backup')}: ${esc(lastTxt)} · ${L('প্রতিদিন নিজে থেকে হয়', 'happens by itself every day')}</p>
+      <div class="dy-row"><button class="dy-btn" data-cloud-now data-testid="dy-cloud-now">${L('এখনই ব্যাকআপ', 'Back up now')}</button>
+      <select class="dy-input" data-cloud-pick data-testid="dy-cloud-pick"><option value="">${L('সর্বশেষ কপি', 'The latest copy')}</option></select>
+      <button class="dy-btn" data-cloud-get data-testid="dy-cloud-get">${L('ক্লাউড থেকে ফেরত আনুন', 'Bring back from the cloud')}</button>
+      <button class="dy-btn" data-cloud-forget>${L('এই ডিভাইসে পাসওয়ার্ড মুছুন', 'Forget the password on this device')}</button></div>`
+    : `<div class="dy-row"><input class="dy-input" type="password" autocomplete="new-password" data-pw1 data-testid="dy-cloud-pw1" placeholder="${L('পাসওয়ার্ড (অন্তত ৮ অক্ষর)', 'Password (8 characters or more)')}" />
+      <input class="dy-input" type="password" autocomplete="new-password" data-pw2 data-testid="dy-cloud-pw2" placeholder="${L('আবার একই পাসওয়ার্ড', 'The same password again')}" />
+      <button class="dy-btn" data-cloud-on data-testid="dy-cloud-on">${L('চালু করুন', 'Turn on')}</button></div>
+      <p class="dy-note">${L('নতুন ডিভাইস? আগের পাসওয়ার্ড দিয়ে ফেরত আনুন:', 'A new device? Bring the diary back with your password:')}</p>
+      <div class="dy-row"><input class="dy-input" type="password" autocomplete="current-password" data-pw3 data-testid="dy-cloud-pw3" placeholder="${L('আগের পাসওয়ার্ড', 'Your password')}" />
+      <button class="dy-btn" data-cloud-restore data-testid="dy-cloud-restore">${L('ক্লাউড থেকে ফেরত আনুন', 'Bring back from the cloud')}</button></div>`}
+    <p class="dy-note" data-cloud-msg data-testid="dy-cloud-msg"></p>`;
+  const q = <T extends Element>(sel: string) => box.querySelector<T>(sel);
+  q<HTMLButtonElement>('[data-cloud-on]')?.addEventListener('click', async () => {
+    const a = q<HTMLInputElement>('[data-pw1]')!.value; const b = q<HTMLInputElement>('[data-pw2]')!.value;
+    if (a.length < 8) { msg(L('পাসওয়ার্ড অন্তত ৮ অক্ষরের দিন', 'Use 8 characters or more'), true); return; }
+    if (a !== b) { msg(L('দুটো পাসওয়ার্ড মেলেনি', 'The two passwords differ'), true); return; }
+    msg(L('তালা বানানো হচ্ছে…', 'Making the lock…'));
+    const salt = vault.newSalt();
+    await vault.keepKey(await vault.keyFrom(a, salt), salt);
+    try { await backupNow(); msg(L('চালু হয়েছে — প্রথম ব্যাকআপ গেছে', 'On — the first backup is up')); } catch (e) { msg(L('চালু হয়েছে, কিন্তু পাঠানো যায়নি: ', 'On, but the upload failed: ') + (e as Error).message, true); }
+    void drawCloud(box);
+  });
+  q<HTMLButtonElement>('[data-cloud-restore]')?.addEventListener('click', async () => {
+    const pw = q<HTMLInputElement>('[data-pw3]')!.value;
+    try {
+      msg(L('আনছি…', 'Fetching…'));
+      const l = await vault.download(COURT_API, watchKey());
+      const key = await vault.keyFrom(pw, vault.saltOf(l));
+      const b = await vault.unlock(l, key);
+      await vault.keepKey(key, vault.saltOf(l));
+      await applyBackup(b);
+    } catch (e) { msg((e as Error).message === 'wrong password' ? L('পাসওয়ার্ড মেলেনি', 'Wrong password') : L('আনা গেল না: ', 'Could not bring it back: ') + (e as Error).message, true); }
+  });
+  q<HTMLButtonElement>('[data-cloud-now]')?.addEventListener('click', async () => {
+    msg(L('পাঠাচ্ছি…', 'Uploading…'));
+    try { await backupNow(); void drawCloud(box); } catch (e) { msg(L('পাঠানো যায়নি: ', 'Upload failed: ') + (e as Error).message, true); }
+  });
+  const pick = q<HTMLSelectElement>('[data-cloud-pick]');
+  if (pick) void vault.copies(COURT_API, watchKey()).then((cs) => { for (const c of cs) pick.append(new Option(`${c.at.slice(0, 16).replace('T', ' ')}${c.cases ? ` · ${c.cases} ${L('মামলা', 'cases')}` : ''}`, c.key)); });
+  q<HTMLButtonElement>('[data-cloud-get]')?.addEventListener('click', async () => {
+    try {
+      const k2 = await vault.savedKey();
+      const l = await vault.download(COURT_API, watchKey(), pick?.value || undefined);
+      // a copy made on another device with the same password has its own salt: the saved key fits only its own
+      const b = await vault.unlock(l, k2 && vault.saltOf(l).join() === k2.salt.join() ? k2.key : await vault.keyFrom(prompt(L('পাসওয়ার্ড দিন', 'Password')) ?? '', vault.saltOf(l)));
+      await applyBackup(b);
+    } catch (e) { msg((e as Error).message === 'wrong password' ? L('পাসওয়ার্ড মেলেনি', 'Wrong password') : L('আনা গেল না: ', 'Could not bring it back: ') + (e as Error).message, true); }
+  });
+  q<HTMLButtonElement>('[data-cloud-forget]')?.addEventListener('click', async () => {
+    if (!confirm(L('এই ডিভাইসে পাসওয়ার্ড মুছবেন? ক্লাউডের কপি থাকবে; আবার চালু করতে পাসওয়ার্ড লাগবে।', 'Forget the password on this device? The cloud copies stay; you will need the password to turn it on again.'))) return;
+    await vault.forgetKey();
+    void drawCloud(box);
+  });
 }
 
 // the admin key handed over by ProNotes, before the tabs are drawn (decisions.md 148)
 takeKeyFromAddress();
 draw();
-void db.loadAll().then((d) => { Object.assign(st, d); draw(); });
+void db.loadAll().then((d) => { Object.assign(st, d); draw(); void dailyBackup(); });

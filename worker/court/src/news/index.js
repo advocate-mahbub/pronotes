@@ -18,7 +18,7 @@ import { idOf } from './ids.js';
 import { detect, preview, makeSource } from './custom.js';
 import { archiveRound, ownCopy, monthIndex, r2Ready, iaReady } from './archive.js';
 import { discoverRound } from './discover.js';
-import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, slugWords, text } from './parse.js';
+import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, parsePortal, slugWords, text } from './parse.js';
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
@@ -57,6 +57,7 @@ export function makeItem(s, x, now, words) {
   if (x.m) item.m = x.m;
   if (x.p) item.p = x.p;
   if (x.ds) item.ds = nukta(x.ds).slice(0, 240);
+  if (x.f && /^https?:\/\//.test(x.f)) item.f = x.f;
   // international (decisions.md 185): r 'intl', cc the country (the headline's own, else the source's, else GDELT's)
   if (s.region === 'intl') {
     item.r = 'intl';
@@ -98,6 +99,8 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
         for (const x of parseFeed(await fetchText(url), url)) {
           if (s.legal === 'all' || ((isLegal(x.t, st.words) || (s.path && s.path.test(x.u))) && !isSport(x.t + ' ' + (x.ds ?? '')))) { add(s, x); found++; }
         }
+      } else if (s.kind === 'portal') {
+        for (const x of parsePortal(await fetchText(url), url)) if (!(s.skip && s.skip.test(x.t))) { add(s, x); found++; }
       } else if (s.kind === 'gazette') {
         for (const x of parseGazette(await fetchText(url), url)) if (gazetteWanted(x)) { add(s, x); found++; }
       } else if (s.kind === 'links') {
@@ -307,10 +310,14 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
     if (!env.NEWS_INBOX_KEY || !(await same(key, env.NEWS_INBOX_KEY))) return json({ error: 'inbox key needed' }, 401);
     const raw = await req.text();
     let body = {}; try { body = JSON.parse(raw); } catch { body = { text: raw }; }
-    const msg = nukta(text(body.text ?? body.message ?? body.msg ?? body.content ?? '')).slice(0, 2000);
-    if (!msg) return json({ error: 'text needed' }, 400);
+    let msg = nukta(text(body.text ?? body.message ?? body.msg ?? body.content ?? '')).slice(0, 2000);
+    // a post shared from Facebook or LinkedIn (decisions.md 190): its link, given apart or inside the text
+    const link = [body.url, body.link, msg].map((v) => String(v ?? '').match(/https?:\/\/[^\s<>"]+/)?.[0] ?? '').find(Boolean) ?? '';
+    if (link && msg.trim() === link) msg = '';
+    if (!msg && !link) return json({ error: 'text needed' }, 400);
+    const host = (() => { try { return new URL(link).hostname.replace(/^(www|m|mbasic|web)\./, ''); } catch { return ''; } })();
     const st = await getJSON(kv, 'news:state', {});
-    st.pending = [{ id: idOf('inbox:' + Date.now() + msg), x: msg, from: text(body.from ?? body.sender ?? '').slice(0, 60), at: new Date().toISOString() }, ...(st.pending ?? [])].slice(0, 200);
+    st.pending = [{ id: idOf('inbox:' + Date.now() + msg + link), x: msg, ...(link ? { u: link.slice(0, 500) } : {}), from: text(body.from ?? body.sender ?? host).slice(0, 60), at: new Date().toISOString() }, ...(st.pending ?? [])].slice(0, 200);
     await putJSON(kv, 'news:state', st);
     return json({ ok: true });
   }
@@ -383,7 +390,7 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       const t = nukta(text(b.item?.t ?? '')).slice(0, 300);
       if (!t) return json({ error: 'a headline is needed' }, 400);
       const g = ['news', 'gazette', 'court', 'bar', 'obit'].includes(b.item?.g) ? b.item.g : 'obit';
-      const u = /^https?:\/\//.test(b.item?.u ?? '') ? String(b.item.u).slice(0, 500) : '';
+      const u = /^https?:\/\//.test(b.item?.u ?? pend?.u ?? '') ? String(b.item?.u ?? pend.u).slice(0, 500) : '';
       const now = Date.now();
       const item = { id: idOf('mine:' + now + t), t, u, s: 'mine', d: new Date(now).toISOString(), g, l: /[ঀ-৿]/.test(t) ? 'bn' : 'en', k: topicsOf(t, st.words), x: nukta(text(b.item?.x ?? pend?.x ?? '')).slice(0, 2000) };
       if (/^https:\/\//.test(b.item?.i ?? '')) item.i = String(b.item.i).slice(0, 500);

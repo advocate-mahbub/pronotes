@@ -15,6 +15,7 @@ import { articleText } from './stories.js';
 export const ARCHIVE_PER_RUN = 10;
 export const IA_PER_RUN = 8;
 const TRIES = 3;
+/** the owner's own items have no page to open for their words (they are kept from the item) */
 const fileLike = (u) => /\.(pdf|jpe?g|png|gif|webp|docx?|xlsx?)(\?|#|$)/i.test(u);
 
 export const iaReady = (env) => Boolean(env.IA_ACCESS_KEY && env.IA_SECRET_KEY);
@@ -26,8 +27,8 @@ const dayPath = (iso) => iso.slice(0, 10).replace(/-/g, '/');
 /** which items still want a copy (r2) or a Wayback capture (ia), oldest first */
 export function wanting(items, now, kind) {
   const from = new Date(now - 7 * 86400e3).toISOString();
-  return items.filter((x) => x.r !== 'intl' && x.g !== 'story' && x.u && x.d >= from
-    && (kind === 'r2' ? !x.ar && !fileLike(x.u) && (x.arx ?? 0) < TRIES : !x.wb && (x.wbx ?? 0) < TRIES))
+  return items.filter((x) => x.r !== 'intl' && x.g !== 'story' && (x.u || (kind === 'r2' && x.s === 'mine')) && x.d >= from
+    && (kind === 'r2' ? !x.ar && (x.s === 'mine' || !fileLike(x.u)) && (x.arx ?? 0) < TRIES : !x.wb && (x.wbx ?? 0) < TRIES))
     .sort((a, b) => a.d.localeCompare(b.d));
 }
 
@@ -38,9 +39,11 @@ export async function archiveRound(env, items, now, { get, send = fetch }) {
     const months = new Map();
     for (const x of wanting(items, now, 'r2').slice(0, ARCHIVE_PER_RUN)) {
       try {
-        const words = articleText(await get(x.u), 60000);
+        // the owner's own item (a post shared from Facebook, an SMS): its words are already here; a social site's
+        // page needs a login and is not opened (decisions.md 190)
+        const words = x.s === 'mine' ? [x.t, x.x].filter(Boolean).join('\n\n') : articleText(await get(x.u), 60000);
         const key = `news/${dayPath(x.d)}/${x.id}.json`;
-        await env.ARCHIVE.put(key, JSON.stringify({ item: { id: x.id, t: x.t, u: x.u, s: x.s, d: x.d, g: x.g, k: x.k, m: x.m, ds: x.ds }, text: words, savedAt: new Date(now).toISOString() }), { httpMetadata: { contentType: 'application/json; charset=utf-8' } });
+        await env.ARCHIVE.put(key, JSON.stringify({ item: { id: x.id, t: x.t, u: x.u, s: x.s, d: x.d, g: x.g, k: x.k, m: x.m, ds: x.ds, f: x.f }, text: words, savedAt: new Date(now).toISOString() }), { httpMetadata: { contentType: 'application/json; charset=utf-8' } });
         x.ar = key;
         const month = x.d.slice(0, 7);
         if (!months.has(month)) months.set(month, []);

@@ -8,6 +8,7 @@
  *                  article's own og: tags, a few per run (FETCH_BUDGET)
  *         gazette  the Government Press's monthly list of extraordinary gazettes
  *         links    a page that lists notices as links (a bar association's notices)
+ *         portal   a government office's notice board on the national portal (a table; decisions.md 189)
  *         gdelt    the GDELT DOC 2.0 index of the world's news (free, no key): legal words in English (decisions.md 185)
  *   group news · gazette · court · bar   (the portal's sections; a death notice becomes 'obit' by its words)
  *   region 'intl' for the international sources (decisions.md 185); the rest are Bangladesh's
@@ -36,6 +37,11 @@ export const SOURCES = [
   { id: 'tbs', bn: 'দ্য বিজনেস স্ট্যান্ডার্ড', en: 'The Business Standard', kind: 'links', url: 'https://www.tbsnews.net/bangladesh/court', lang: 'en', group: 'news', legal: 'all', match: '/bangladesh/court/' },
   // ── the Government Press: extraordinary gazettes, this month's list
   { id: 'bgpress', bn: 'বিজি প্রেস (গেজেট)', en: 'BG Press (gazette)', kind: 'gazette', url: 'https://www.dpp.gov.bd/bgpress/index.php/document/extraordinary_gazettes_monthly/{month}-01', lang: 'bn', group: 'gazette', legal: 'all', ok: true },
+  // ── the courts' own offices (decisions.md 189): judges' transfers and postings, holidays, the law's notices
+  { id: 'lawjustice', bn: 'আইন ও বিচার বিভাগ', en: 'Law and Justice Division', kind: 'portal', url: 'https://lawjusticediv.gov.bd/site/view/notices', lang: 'bn', group: 'court', legal: 'all', ok: true,
+    // routine papers of one officer (foreign travel, a passport's NOC, earned leave) are left out
+    skip: /বিদেশ ভ্রমণ|পাসপোর্ট|এনওসি|অর্জিত ছুটি|শ্রান্তি|বহিঃবাংলাদেশ|বহিঃ বাংলাদেশ|চিকিৎসা ছুটি/ },
+  { id: 'supremecourt', bn: 'সুপ্রিম কোর্ট (নোটিশ)', en: 'Supreme Court (notices)', kind: 'links', url: 'https://www.supremecourt.gov.bd/web/indexn.php', lang: 'bn', group: 'court', legal: 'all', match: '/resources/contents/' },
   // ── the bar
   { id: 'scba', bn: 'সুপ্রিম কোর্ট আইনজীবী সমিতি', en: 'Supreme Court Bar Association', kind: 'links', url: 'https://scba.org.bd/', lang: 'bn', group: 'bar', legal: 'all', match: '/images/upload/notice/', ok: true },
   { id: 'barcouncil', bn: 'বাংলাদেশ বার কাউন্সিল', en: 'Bangladesh Bar Council', kind: 'rss', url: 'https://www.barcouncil.gov.bd/category/notice-board/feed/', lang: 'en', group: 'bar', legal: 'all' },

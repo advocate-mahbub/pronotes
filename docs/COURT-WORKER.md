@@ -157,3 +157,18 @@ Every half hour the Worker keeps a copy of each new Bangladesh item. Both parts 
    `IA_SECRET_KEY` → Deploy.
 
 The admin box on /legal-news/ → আর্কাইভ shows ✓/✗ for each, the last run, and the owner's copies month by month.
+
+### The case diary's locked cloud backup (decisions.md 188)
+
+Uses the same R2 bucket as the news archive (above), under `diary/`. On the owner's device (with the admin key):
+case diary → মামলা → ব্যাকআপ → ক্লাউড ব্যাকআপ → a password (twice) → চালু করুন. The diary is locked on the device
+before it leaves; the Worker refuses an unlocked one. Every day the diary backs itself up once when opened. A new
+device: the same box → the password → ক্লাউড থেকে ফেরত আনুন. **A forgotten password cannot be recovered.**
+
+### Sharing a Facebook or LinkedIn post to the inbox (decisions.md 190)
+
+Needs `NEWS_INBOX_KEY` (above). On the iPhone: Shortcuts → **+** → name it "ProNotes লিগাল নিউজ" → tap ⓘ (details)
+→ **Show in Share Sheet** on, receives **URLs** and **Text** → action **Get Contents of URL**: URL
+`<worker address>/news/inbox`, Method **POST**, Header `Authorization` = `Bearer <the key>`, Request Body **JSON**:
+`text` = *Shortcut Input*. In Facebook or LinkedIn: the post's **Share** (or ⋯ → Copy link → Share) → "ProNotes
+লিগাল নিউজ". The post waits in the admin box with its link; the owner writes the headline, picks the section, ✓.

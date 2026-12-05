@@ -12,6 +12,7 @@
 import { parseBenches, parseList } from './parse.js';
 import { handle as watch, scheduled as watchRun, same } from './watch.js';
 import { handle as news, run as newsRun, storiesRun, archiveRun } from './news/index.js';
+import { handle as diaryBackup } from './diary-backup.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** the news portal's trigger in wrangler.toml */
@@ -44,6 +45,10 @@ export default {
         (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store', ...extra }) }),
         (page, status = 200) => new Response(page, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }),
         same);
+    }
+    // the case diary's locked cloud backup (decisions.md 188)
+    if (url.pathname.startsWith('/diary/')) {
+      return diaryBackup(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }), same);
     }
     if (url.pathname.startsWith('/watch/') || url.pathname.startsWith('/dir/')) {
       return watch(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }));
