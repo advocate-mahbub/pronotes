@@ -7,6 +7,7 @@
  */
 import { currentLang, langButton } from '../law/lang';
 import { applySize, sizeButtons } from '../law/size';
+import { themeButton } from '../law/theme';
 import { addDays, bnNum, heads, short, today } from './dates';
 import { closedOn, deadline, type Forum } from './deadline';
 import { ORDER_KINDS, endOf, mergeTasks, monthMarks, monthWeeks, nextMonth, runningOut, todosFor, warnLevel, type Order, type OrderKind, type Todo } from './tasks';
@@ -56,7 +57,7 @@ function drawBar(): void {
     + (COURT_API && (watchKey() || st.view === 'lawyers') ? tab('lawyers', 'আইনজীবী', 'Advocates') : '');
   const tools = document.createElement('span');
   tools.className = 'law-tools';
-  tools.append(sizeButtons(), langButton());
+  tools.append(sizeButtons(), themeButton(), langButton());
   bar.append(tools);
   bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => {
     st.view = b.dataset.tab as View;

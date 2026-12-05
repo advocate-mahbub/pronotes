@@ -10,7 +10,7 @@ code fits together) and [`decisions.md`](decisions.md) (every product decision, 
 > মালিক merge করেন। অন্য কেউ (বা অন্য AI) কাজ ধরতে চাইলে এই ফাইল, `AGENTS.md`, `docs/ARCHITECTURE.md` আর
 > `docs/decisions.md`-এর শেষের সারিগুলো পড়ে শুরু করবেন। নিচে "Next work" অংশে পরের কাজের তালিকা আছে।
 
-Last updated: 2026-12-05 (decisions up to **183**).
+Last updated: 2026-12-05 (decisions up to **184**).
 
 ---
 

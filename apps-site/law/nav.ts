@@ -5,6 +5,7 @@
  */
 import { currentLang, langButton } from './lang';
 import { applySize, sizeButtons } from './size';
+import { themeButton } from './theme';
 
 // the chosen text size first, before the page is drawn (decisions.md 118)
 applySize();
@@ -97,11 +98,11 @@ export function drawTitleBar(bn: string, english: string): void {
   title.textContent = en ? english : bn;
   nav.replaceChildren(title, tools());
 }
-/** the bar's right end: text size, then the language toggle, staying there while the tabs scroll */
+/** the bar's right end: text size, day/night (decisions.md 184), then the language toggle, staying there while the tabs scroll */
 function tools(): HTMLSpanElement {
   const box = document.createElement('span');
   box.className = 'law-tools';
-  box.append(sizeButtons(), langButton());
+  box.append(sizeButtons(), themeButton(), langButton());
   return box;
 }
 const nav = document.getElementById('law-tabs');
