@@ -59,4 +59,13 @@ export const GDELT_PER_RUN = 8;
 export const MINISTRIES = [/law,? justice/i, /\bland\b/i, /housing/i, /home affairs/i, /parliament/i];
 export const INSTRUMENT = /(আইন|অধ্যাদেশ|বিধিমালা|প্রবিধানমালা|নীতিমালা),?\s*[০-৯0-9]{4}|\b(Act|Ordinance|Rules|Regulations),?\s*\d{4}/;
 
-export const sourceById = (id) => SOURCES.find((s) => s.id === id);
+/**
+ * The owner's own sources (decisions.md 186), added from the admin box and kept in KV (news:state custom):
+ * { id: 'c…', bn, en, kind: rss|links|sitemap, url, lang, group: 'news', legal: all|words, region?, match?, mine: true }.
+ * Whoever reads the state hands them here, so a source's name is found wherever an item is shown.
+ */
+let custom = [];
+export const MAX_CUSTOM = 15;
+export const setCustom = (list) => { custom = Array.isArray(list) ? list : []; };
+export const allSources = () => [...SOURCES, ...custom];
+export const sourceById = (id) => SOURCES.find((s) => s.id === id) ?? custom.find((s) => s.id === id);

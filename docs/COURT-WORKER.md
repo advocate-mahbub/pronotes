@@ -130,3 +130,9 @@ reads those articles, and publishes up to three stories written in Bangla with [
 "সূত্রে অমিল" list. The admin box on /legal-news/ shows the last run (or its error); each story has সম্পাদনা and
 লুকান for the owner. On Google's free tier what is sent (published news only) may be used by Google to improve its
 products, and the daily limits are Google's to change: if a run fails, the admin box says so.
+
+### The owner's own sources (decisions.md 186)
+
+/legal-news/ → admin box → নতুন উৎস যোগ করুন. Paste a newspaper's law & courts page (or an RSS feed), tap
+পরীক্ষা করুন: the Worker opens it and shows how it will read it and the first headlines. Add keeps it in KV
+(`news:state` → `custom`, at most 15); the next run reads it like the built-in ones; the health list shows it.

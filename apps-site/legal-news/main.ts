@@ -321,10 +321,16 @@ async function shareDigest() {
 }
 
 // ── the owner's side ───────────────────────────────────────────────────────────────────────────────────────────
+interface Custom { id: string; bn: string; url: string; kind: string; lang: string; legal: string; region?: string }
+interface Preview { kind: string; url: string; match?: string; total: number; legalCount: number; sample: { t: string; u: string; legal: boolean }[] }
 interface Digest { to: string[]; last?: string; err?: string; sent?: { day: string; n: number; items: number } }
-async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string } | null } | null> {
+async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string } | null; custom?: Custom[]; maxCustom?: number; preview?: Preview; error?: string } | null> {
   const r = await fetch(`${API}/news/admin`, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + adminKey(), 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  if (!r.ok) { toast(L('হলো না', 'Failed') + ' (' + r.status + ')'); return null; }
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({})) as { error?: string };
+    toast(L('হলো না', 'Failed') + (e.error ? ': ' + e.error : ' (' + r.status + ')'));
+    return null;
+  }
   return r.json();
 }
 function adminBox(): HTMLDetailsElement {
@@ -369,6 +375,7 @@ function adminBox(): HTMLDetailsElement {
       : dg.err ? L('শেষবার পাঠানো যায়নি: ', 'Last send failed: ') + dg.err
         : dg.sent ? L(`শেষবার: ${dg.sent.day}, ${N(dg.sent.n)} জনকে, ${N(dg.sent.items)}টি খবর`, `Last: ${dg.sent.day}, to ${dg.sent.n}, ${dg.sent.items} items`) : L('এখনো পাঠানো হয়নি।', 'Not sent yet.');
     body.replaceChildren(
+      addSourceBox(a.custom ?? [], a.maxCustom ?? 15, fill),
       el('h3', { textContent: L('সকাল ৮টার ইমেইল সংকলন', 'The 8 a.m. e-mail digest') }),
       el('p', { className: 'hint', textContent: L('প্রতিদিন সকাল ৮টায় আগের ২৪ ঘণ্টার আইনি খবর এই ঠিকানাগুলোতে যাবে। প্রতিটা মেইলে "বন্ধ করুন" লিংক থাকে। শুধু তাদের ঠিকানা দিন যারা পেতে রাজি।', 'Every day at 8 a.m. the last 24 hours’ legal news goes to these addresses. Each mail has a stop link. Add only people who agreed.') }),
       to, saveTo, el('p', { className: 'hint', textContent: dgNote, testid: 'nw-digest-note' }),
@@ -383,6 +390,57 @@ function adminBox(): HTMLDetailsElement {
       el('p', { className: 'hint', textContent: L(`শেষবার চলেছে: ${h?.ran ? when(h.ran) : '—'} · ⚠ = ঠিকানা এখনো যাচাই হয়নি`, `Last run: ${h?.ran ? when(h.ran) : '—'} · ⚠ = address not yet checked`) }),
       table);
   }
+  return box;
+}
+
+/**
+ * The owner's own sources (decisions.md 186): the guide, the address, a test that shows what it would bring, then
+ * add; the sources added so far, each with "মুছুন".
+ */
+function addSourceBox(list: Custom[], max: number, refresh: () => Promise<void> | void): HTMLElement {
+  const box = el('div', { testid: 'nw-sources-mine' });
+  const guide = el('details', { className: 'nw-guide' }, el('summary', { textContent: L('ঠিকানা কোথায় পাবেন? (গাইড)', 'Where to find the address (guide)') }),
+    el('ol', {},
+      el('li', { textContent: L('পত্রিকার ওয়েবসাইট খুলুন, মেনু থেকে "আইন-আদালত" বা "আইন ও বিচার" বিভাগে যান।', 'Open the paper’s site and go to its law / courts section from the menu.') }),
+      el('li', { textContent: L('ওপরে ঠিকানার বারে চাপুন, পুরো ঠিকানা কপি করুন (iPhone: ঠিকানায় চেপে ধরে "Copy")। যেমন: https://www.jugantor.com/law-justice', 'Tap the address bar and copy the whole address, e.g. https://www.jugantor.com/law-justice') }),
+      el('li', { textContent: L('নিচের "ঠিকানা" ঘরে বসান, "পরীক্ষা করুন" চাপুন। শিরোনামগুলো ঠিক দেখালে "যোগ করুন"।', 'Paste it below and tap Test. If the headlines look right, tap Add.') }),
+      el('li', { textContent: L('আইনের আলাদা বিভাগ না থাকলে: পত্রিকার নিচে (footer) RSS চিহ্ন খুঁজুন, অথবা মূল ঠিকানার শেষে /feed বা /rss.xml লাগিয়ে চেষ্টা করুন। তখন "ধরন"-এ "সাধারণ খবর — আইনি শব্দ দেখে ছাঁকবে" দিন।', 'No law section? Look for an RSS link in the footer, or add /feed or /rss.xml to the home address; then choose “General news — filter by legal words”.') })));
+  const name = el('input', { placeholder: L('নাম (যেমন: যুগান্তর আইন-আদালত)', 'Name (e.g. Jugantor law)'), testid: 'nw-src-name' });
+  const url = el('input', { type: 'url', placeholder: 'https://…', testid: 'nw-src-url' });
+  const legal = el('select', { testid: 'nw-src-legal' },
+    el('option', { value: 'all', textContent: L('শুধু আইনের বিভাগ/ফিড — সব খবর রাখবে', 'A law section/feed — keep everything') }),
+    el('option', { value: 'words', textContent: L('সাধারণ খবর — আইনি শব্দ দেখে ছাঁকবে', 'General news — filter by legal words') }));
+  const lang = el('select', { testid: 'nw-src-lang' }, el('option', { value: 'bn', textContent: 'বাংলা' }), el('option', { value: 'en', textContent: 'English' }));
+  const region = el('select', { testid: 'nw-src-region' }, el('option', { value: 'bd', textContent: L('বাংলাদেশ', 'Bangladesh') }), el('option', { value: 'intl', textContent: L('আন্তর্জাতিক', 'International') }));
+  const out = el('div', { className: 'nw-test', testid: 'nw-src-result' });
+  const add = el('button', { type: 'button', className: 'btn primary', textContent: L('যোগ করুন', 'Add'), disabled: true, testid: 'nw-src-add' });
+  const test = el('button', { type: 'button', className: 'btn', textContent: L('পরীক্ষা করুন', 'Test'), testid: 'nw-src-test' });
+  const body = () => ({ url: url.value.trim(), name: name.value, legal: legal.value, lang: lang.value, region: region.value });
+  const kindName: Record<string, [string, string]> = { rss: ['RSS ফিড', 'RSS feed'], links: ['বিভাগের পাতা', 'Section page'], sitemap: ['সাইটম্যাপ', 'Sitemap'] };
+  test.onclick = async () => {
+    add.disabled = true;
+    out.textContent = L('দেখছি…', 'Checking…');
+    const r = await admin({ op: 'test', ...body() });
+    if (!r?.preview) { out.textContent = L('এই ঠিকানা থেকে খবর পড়া গেল না। আইনের বিভাগের পাতা বা RSS ফিডের ঠিকানা দিন।', 'No news could be read from this address. Try the law section page or an RSS feed.'); return; }
+    const p = r.preview;
+    out.replaceChildren(
+      el('p', { textContent: L(`ধরন: ${kindName[p.kind]?.[0] ?? p.kind} · ${N(p.total)}টি খবর, তার ${N(p.legalCount)}টি আইনি`, `Type: ${kindName[p.kind]?.[1] ?? p.kind} · ${p.total} items, ${p.legalCount} legal`) }),
+      p.url !== body().url ? el('p', { className: 'hint', textContent: L('ফিডের ঠিকানা পাওয়া গেছে: ', 'Feed found: ') + p.url }) : '',
+      el('ul', {}, ...p.sample.map((x) => el('li', { textContent: (x.legal ? '✓ ' : '· ') + (x.t || x.u) }))));
+    add.disabled = p.legalCount === 0 || !name.value.trim();
+    if (!name.value.trim()) out.append(el('p', { className: 'hint', textContent: L('যোগ করতে একটা নাম দিন।', 'Give it a name to add it.') }));
+  };
+  name.oninput = () => { if (out.childElementCount) add.disabled = !name.value.trim(); };
+  add.onclick = async () => { if (await admin({ op: 'addSource', ...body() })) { toast(L('উৎস যোগ হয়েছে — পরের রানে (১৫ মিনিটের মধ্যে) খবর আসবে', 'Source added — news comes with the next run (within 15 minutes)')); await refresh(); } };
+  const mine = el('ul', { className: 'nw-mine', testid: 'nw-src-list' }, ...list.map((c) => {
+    const rm = el('button', { type: 'button', className: 'nw-act', textContent: L('মুছুন', 'Remove'), testid: 'nw-src-remove' });
+    rm.onclick = async () => { if (confirm(L(`"${c.bn}" উৎসটি মুছবেন?`, `Remove “${c.bn}”?`)) && await admin({ op: 'removeSource', id: c.id })) await refresh(); };
+    return el('li', {}, el('span', { textContent: `${c.bn} — ${kindName[c.kind]?.[en ? 1 : 0] ?? c.kind}` }), ' ', rm);
+  }));
+  box.append(
+    el('h3', { textContent: L(`নতুন উৎস যোগ করুন (${N(list.length)}/${N(max)})`, `Add a source (${list.length}/${max})`) }),
+    guide, name, url, el('div', { className: 'nw-row' }, legal, lang, region), el('div', { className: 'nw-row' }, test, add), out,
+    list.length ? el('p', { className: 'hint', textContent: L('আপনার যোগ করা উৎস:', 'Your sources:') }) : '', mine);
   return box;
 }
 

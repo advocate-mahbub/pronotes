@@ -12,8 +12,10 @@
  * Public: GET /news/feed, /news/n/<id>, /news/health, /news/stop (a digest recipient's own stop link). Owner only (ADMIN_KEY): /news/admin. The phone's forwarder
  * (a key of its own, NEWS_INBOX_KEY): POST /news/inbox — what comes in waits for the owner's ✓.
  */
-import { SOURCES, MINISTRIES, INSTRUMENT, GDELT_PER_RUN, sourceById } from './sources.js';
+import { MINISTRIES, INSTRUMENT, GDELT_PER_RUN, MAX_CUSTOM, sourceById, allSources, setCustom } from './sources.js';
 import { countryOf, COUNTRIES } from './countries.js';
+import { idOf } from './ids.js';
+import { detect, preview, makeSource } from './custom.js';
 import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, slugWords, text } from './parse.js';
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, cleanEmails, stopToken } from './digest.js';
@@ -33,12 +35,7 @@ export const APPS = 'https://apps.mahbuburrahman.bd';
 const getJSON = async (kv, k, d) => { const v = await kv.get(k); return v ? JSON.parse(v) : d; };
 const putJSON = (kv, k, v) => kv.put(k, JSON.stringify(v));
 
-/** a short id from the link (two FNV-1a hashes): the same article always gets the same id */
-export function idOf(u) {
-  let a = 0x811c9dc5; let b = 0x01000193;
-  for (let i = 0; i < u.length; i++) { const c = u.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; }
-  return a.toString(36) + b.toString(36).slice(0, 4);
-}
+export { idOf };
 const bd = (now) => new Date(now + 6 * 3600e3).toISOString();
 /** a source's address for now: {date} today in Bangladesh, {month} this month */
 export const addressOf = (s, now = Date.now()) => s.url.replace('{date}', bd(now).slice(0, 10)).replace('{month}', bd(now).slice(0, 7));
@@ -79,6 +76,7 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
   const kv = env.WATCH;
   const items = await getJSON(kv, 'news:items', []);
   const st = await getJSON(kv, 'news:state', {});
+  setCustom(st.custom);
   st.health ??= {}; st.queue ??= []; st.skip ??= []; st.blocked ??= []; st.hidden ??= []; st.words ??= {}; st.pending ??= [];
   const known = new Set(items.map((x) => x.u));
   for (const q of st.queue) known.add(q.u);
@@ -88,7 +86,7 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
   const add = (s, x) => { if (known.has(x.u)) return; known.add(x.u); added.push(makeItem(s, x, now, st.words)); };
   const fetchText = async (u) => { budget--; return get(u); };
 
-  for (const s of SOURCES) {
+  for (const s of allSources()) {
     if (st.blocked.includes(s.id) || budget < 6) continue;
     const h = (st.health[s.id] = { ...st.health[s.id], at: new Date(now).toISOString() });
     try {
@@ -180,6 +178,7 @@ export async function storiesRun(env, now = Date.now(), { get = fetch, read = pa
   const kv = env.WATCH;
   const items = await getJSON(kv, 'news:items', []);
   const st = await getJSON(kv, 'news:state', {});
+  setCustom(st.custom);
   let made = [];
   try { made = await storiesRound(env, items, now, { get, page: read }); st.ai = { at: new Date(now).toISOString(), n: made.length }; } catch (e) { st.ai = { at: new Date(now).toISOString(), err: String(e?.message ?? e).slice(0, 120) }; }
   if (made.length) await putJSON(kv, 'news:items', [...made, ...items]);
@@ -188,7 +187,7 @@ export async function storiesRun(env, now = Date.now(), { get = fetch, read = pa
 }
 
 // ── the public side ─────────────────────────────────────────────────────────────────────────────────────────────
-export const publicSources = () => SOURCES.map(({ id, bn, en, group, lang, url, region }) => ({ id, bn, en, group, lang, region: region ?? 'bd', home: new URL(url.replace(/\{[a-z]+\}/g, 'x')).origin }));
+export const publicSources = () => allSources().map(({ id, bn, en, group, lang, url, region }) => ({ id, bn, en, group, lang, region: region ?? 'bd', home: new URL(url.replace(/\{[a-z]+\}/g, 'x')).origin }));
 
 function storyBody(item) {
   const srcs = item.src ?? [];
@@ -233,10 +232,12 @@ ${item.g === 'story' ? '' : `<small>শিরোনাম ও লিংক ${esc
 }
 
 /** /news/* */
-export async function handle(req, env, url, json, html, same) {
+export async function handle(req, env, url, json, html, same, opts = {}) {
   const kv = env.WATCH;
   const p = url.pathname;
   if (!kv) return json({ error: 'not set up: KV namespace WATCH (docs/COURT-WORKER.md)' }, 503);
+  // the owner's own sources are known by name on every page (decisions.md 186)
+  setCustom((await getJSON(kv, 'news:state', {})).custom);
   if (p === '/news/feed' && req.method === 'GET') {
     const days = Math.min(KEEP_DAYS, Math.max(1, +(url.searchParams.get('days') ?? 14) || 14));
     const from = new Date(Date.now() - days * 86400e3).toISOString();
@@ -251,7 +252,7 @@ export async function handle(req, env, url, json, html, same) {
   }
   if (p === '/news/health' && req.method === 'GET') {
     const st = await getJSON(kv, 'news:state', {});
-    return json({ ran: st.ran ?? null, sources: SOURCES.map((s) => ({ id: s.id, bn: s.bn, checked: Boolean(s.ok), off: (st.blocked ?? []).includes(s.id), ...(st.health?.[s.id] ?? {}) })), queue: (st.queue ?? []).length });
+    return json({ ran: st.ran ?? null, sources: allSources().map((s) => ({ id: s.id, bn: s.bn, mine: Boolean(s.mine), checked: Boolean(s.ok), off: (st.blocked ?? []).includes(s.id), ...(st.health?.[s.id] ?? {}) })), queue: (st.queue ?? []).length });
   }
   const share = p.match(/^\/news\/n\/([a-z0-9]{4,16})$/);
   if (share && req.method === 'GET') {
@@ -287,14 +288,33 @@ export async function handle(req, env, url, json, html, same) {
     if (!env.ADMIN_KEY || !auth.startsWith('Bearer ') || !(await same(auth.slice(7), env.ADMIN_KEY))) return json({ error: 'admin key needed' }, 401);
     const st = await getJSON(kv, 'news:state', {});
     st.blocked ??= []; st.hidden ??= []; st.words ??= {}; st.pending ??= [];
-    if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), ai: aiReady(env), aiRun: st.ai ?? null, digest: st.digest ?? { to: [] } });
+    if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), ai: aiReady(env), aiRun: st.ai ?? null, custom: st.custom ?? [], maxCustom: MAX_CUSTOM, digest: st.digest ?? { to: [] } });
     if (req.method !== 'POST') return json({ error: 'GET or POST' }, 405);
     const b = await req.json().catch(() => ({}));
     let items = null;
     const toggle = (list, v, on) => (on ? [...new Set([...list, v])] : list.filter((x) => x !== v));
     if (b.op === 'hide' || b.op === 'show') st.hidden = toggle(st.hidden, String(b.id), b.op === 'hide');
     else if (b.op === 'block' || b.op === 'unblock') { if (!sourceById(b.source)) return json({ error: 'no such source' }, 400); st.blocked = toggle(st.blocked, b.source, b.op === 'block'); }
-    else if (b.op === 'edit') {
+    else if (b.op === 'test' || b.op === 'addSource') {
+      // the owner's own source (decisions.md 186): find how to read the address, show it, keep it if asked
+      let found;
+      try {
+        if (!/^https:\/\//.test(String(b.url ?? ''))) throw new Error('the address must start with https://');
+        found = await detect(String(b.url).trim(), opts.get ?? page);
+      } catch (e) { return json({ error: String(e?.message ?? e).slice(0, 160) }, 400); }
+      const pv = preview(found, b.legal, st.words);
+      if (b.op === 'test') return json({ ok: true, preview: pv });
+      st.custom ??= [];
+      if (st.custom.length >= MAX_CUSTOM) return json({ error: `at most ${MAX_CUSTOM} sources of your own` }, 400);
+      let src;
+      try { src = makeSource(b, found); } catch (e) { return json({ error: String(e?.message ?? e) }, 400); }
+      if (allSources().some((x) => x.url === src.url || x.id === src.id)) return json({ error: 'this source is already on the list' }, 400);
+      st.custom = [...st.custom, src];
+    } else if (b.op === 'removeSource') {
+      st.custom = (st.custom ?? []).filter((x) => x.id !== b.id);
+      st.blocked = st.blocked.filter((x) => x !== b.id);
+      if (st.health) delete st.health[b.id];
+    } else if (b.op === 'edit') {
       // the owner's review of an AI story: its headline, paragraphs and the sources' disagreements
       items = await getJSON(kv, 'news:items', []);
       const it = items.find((x) => x.id === b.id && x.g === 'story');
@@ -320,10 +340,10 @@ export async function handle(req, env, url, json, html, same) {
       items = [item, ...(await getJSON(kv, 'news:items', []))];
       if (pend) st.pending = st.pending.filter((x) => x.id !== pend.id);
     } else if (b.op === 'reject') st.pending = st.pending.filter((x) => x.id !== b.id);
-    else return json({ error: 'op: hide show block unblock words digest edit add approve reject' }, 400);
+    else return json({ error: 'op: hide show block unblock words digest edit add approve reject test addSource removeSource' }, 400);
     if (items) await putJSON(kv, 'news:items', items);
     await putJSON(kv, 'news:state', st);
-    return json({ ok: true, blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, digest: st.digest ?? { to: [] } });
+    return json({ ok: true, blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, digest: st.digest ?? { to: [] }, custom: st.custom ?? [] });
   }
   return json({ error: 'not found' }, 404);
 }

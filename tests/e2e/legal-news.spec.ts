@@ -114,3 +114,33 @@ test('legal news: international items sit apart, by country; the choice is kept'
   await page.getByTestId('nw-region-all').click();
   await expect(items).toHaveCount(7);
 });
+
+// decisions.md 186: the owner adds a source by its address, after a test that shows what it brings
+test('legal news: the owner tests and adds a source of their own', async ({ page }) => {
+  const custom: unknown[] = [];
+  const posted: { op: string }[] = [];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') {
+      const b = route.request().postDataJSON();
+      posted.push(b);
+      if (b.op === 'test') return route.fulfill({ json: { ok: true, preview: { kind: 'links', url: b.url, match: '/law-justice/', total: 3, legalCount: 3, sample: [{ t: 'হাইকোর্টে রিট খারিজ', u: 'https://p.test/1', legal: true }] } }, headers: h });
+      if (b.op === 'addSource') { custom.push({ id: 'c1', bn: b.name, url: b.url, kind: 'links', lang: 'bn', legal: 'all' }); return route.fulfill({ json: { ok: true, custom }, headers: h }); }
+    }
+    const body = u.pathname === '/news/feed' ? FEED : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], digest: { to: [] }, custom, maxCustom: 15 };
+    return route.fulfill({ json: body, headers: h });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  await page.getByTestId('nw-admin').locator('summary').click();
+  await page.getByTestId('nw-src-url').fill('https://paper.test/law-justice');
+  await page.getByTestId('nw-src-test').click();
+  await expect(page.getByTestId('nw-src-result')).toContainText('হাইকোর্টে রিট খারিজ');
+  await expect(page.getByTestId('nw-src-add')).toBeDisabled(); // a name first
+  await page.getByTestId('nw-src-name').fill('নমুনা আইন-আদালত');
+  await expect(page.getByTestId('nw-src-add')).toBeEnabled();
+  await page.getByTestId('nw-src-add').click();
+  await expect(page.getByTestId('nw-src-list')).toContainText('নমুনা আইন-আদালত');
+  expect(posted.map((x) => x.op)).toEqual(['test', 'addSource']);
+});
