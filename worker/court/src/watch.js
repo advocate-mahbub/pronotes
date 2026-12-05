@@ -236,4 +236,4 @@ export async function handle(req, env, url, json) {
   if (p === '/watch/test-push' && req.method === 'POST') { await notifyAll(env); return json({ sent: true }); }
   return json({ error: 'not found' }, 404);
 }
-export { unb64u };
+export { unb64u, same };

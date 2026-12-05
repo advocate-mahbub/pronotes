@@ -1,0 +1,84 @@
+/* global crypto, TextEncoder */
+/**
+ * The morning digest (decisions.md 181): at 08:00 Bangladesh time the legal news of the last 24 hours goes by e-mail
+ * to the people the owner listed (admin box). Through Resend, as the watch list's mail (mail.js); one batch call
+ * sends to everyone (Resend's free plan: 100 a day). Each mail has its own "stop" link; whoever uses it is taken
+ * off the list at once. WhatsApp is not sent to automatically (decisions.md 161): the page has a button that puts
+ * the same digest into WhatsApp with one tap.
+ */
+import { mailReady } from '../mail.js';
+import { sourceById } from './sources.js';
+
+export const DIGEST_HOUR = 8;
+export const MAX_TO = 100;
+const enc = new TextEncoder();
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const BN = '০১২৩৪৫৬৭৮৯';
+const bnNum = (v) => String(v).replace(/\d/g, (d) => BN[+d]);
+export const SECTION = [['news', 'আইনি খবর'], ['gazette', 'গেজেট ও প্রজ্ঞাপন'], ['bar', 'আদালত ও বার নোটিশ'], ['court', 'আদালত ও বার নোটিশ'], ['obit', 'শোক সংবাদ']];
+
+/** a recipient's own stop token: from the admin key and the address, so it cannot be guessed */
+export async function stopToken(env, email) {
+  const h = await crypto.subtle.digest('SHA-256', enc.encode(String(env.ADMIN_KEY ?? '') + '|' + email.toLowerCase()));
+  return [...new Uint8Array(h)].slice(0, 10).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+export const cleanEmails = (list) => [...new Set((Array.isArray(list) ? list : String(list ?? '').split(/[\s,;]+/))
+  .map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120))].slice(0, MAX_TO);
+
+/** the day's digest: the items of the last 24 hours, by section */
+export function digestFor(items, day, apps) {
+  const groups = new Map();
+  for (const [g, name] of SECTION) {
+    const list = items.filter((x) => x.g === g);
+    if (list.length) groups.set(name, [...(groups.get(name) ?? []), ...list]);
+  }
+  const [y, m, d] = day.split('-');
+  const date = bnNum(`${d}-${m}-${y}`);
+  const subject = `আইনি খবর ${date}: ${bnNum(items.length)}টি`;
+  const src = (x) => (x.s === 'mine' ? 'ProNotes' : sourceById(x.s)?.bn ?? '');
+  const link = (x) => x.u || `${apps}/legal-news/?n=${encodeURIComponent(x.id)}`;
+  let html = `<div style="font-family:sans-serif;font-size:15px;line-height:1.55;max-width:640px"><h2 style="font-size:18px">আইনি খবর — ${date}</h2>`;
+  let text = `আইনি খবর — ${date}\n`;
+  for (const [name, list] of groups) {
+    html += `<h3 style="font-size:16px;margin:18px 0 6px">${esc(name)}</h3><ul style="padding-left:18px">`;
+    text += `\n${name}\n`;
+    for (const x of list) {
+      html += `<li style="margin:4px 0"><a href="${esc(link(x))}">${esc(x.t)}</a> <small style="color:#777">— ${esc(src(x))}${x.m ? ' · ' + esc(x.m) : ''}</small>${x.x ? `<br><small>${esc(x.x)}</small>` : ''}</li>`;
+      text += `• ${x.t} — ${src(x)}\n  ${link(x)}\n`;
+    }
+    html += '</ul>';
+  }
+  html += `<p><a href="${apps}/legal-news/">সব আইনি খবর দেখুন</a></p>`;
+  return { subject, html, text };
+}
+
+/** whether it is time, and the mail sent once a day; returns how many were sent */
+export async function digestRound(env, st, items, now, { get, apps, self }) {
+  const dg = st.digest;
+  if (!mailReady(env) || !dg?.to?.length) return 0;
+  const bdNow = new Date(now + 6 * 3600e3);
+  const day = bdNow.toISOString().slice(0, 10);
+  if (bdNow.getUTCHours() < DIGEST_HOUR || dg.last === day) return 0;
+  const from = new Date(now - 24 * 3600e3).toISOString();
+  const hidden = new Set(st.hidden ?? []);
+  const fresh = items.filter((x) => x.d >= from && !hidden.has(x.id) && !(st.blocked ?? []).includes(x.s));
+  dg.last = day;
+  if (!fresh.length) return 0;
+  const base = digestFor(fresh, day, apps);
+  const mails = [];
+  for (const to of dg.to) {
+    const stop = `${self}/news/stop?e=${encodeURIComponent(to)}&t=${await stopToken(env, to)}`;
+    mails.push({
+      from: env.MAIL_FROM || 'ProNotes <notify@mahbuburrahman.bd>', to: [to], subject: base.subject,
+      html: base.html + `<p style="color:#888;font-size:12px">এই মেইল আর না চাইলে: <a href="${esc(stop)}">বন্ধ করুন</a></p></div>`,
+      text: base.text + `\nআর না চাইলে: ${stop}\n`,
+      headers: { 'List-Unsubscribe': `<${stop}>` },
+      ...(env.MAIL_REPLY_TO ? { reply_to: env.MAIL_REPLY_TO } : {}),
+    });
+  }
+  const r = await get('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(mails) });
+  if (!r.ok) { dg.err = 'Resend ' + r.status; dg.last = ''; return 0; }
+  dg.err = undefined;
+  dg.sent = { day, n: mails.length, items: fresh.length };
+  return mails.length;
+}

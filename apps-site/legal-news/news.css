@@ -1,0 +1,43 @@
+/* লিগাল নিউজ (decisions.md 180) */
+.nw { max-width: 860px; margin: 0 auto; padding: 12px 12px calc(24px + var(--safe-bottom)); }
+.nw-search { width: 100%; min-height: 46px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); color: var(--fg); font: inherit; font-size: 17px; padding: 0 14px; }
+.nw-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
+.nw-chips::-webkit-scrollbar { display: none; }
+.nw-chip { flex: none; border: 1px solid var(--line); border-radius: 999px; background: var(--sheet); color: var(--fg); font: inherit; font-size: 14px; padding: 6px 12px; cursor: pointer; }
+.nw-chip span { color: var(--muted); font-size: 12px; }
+.nw-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.nw-chip[aria-pressed="true"] span { color: inherit; opacity: .8; }
+.nw-chip:disabled { opacity: .5; cursor: default; }
+@media (prefers-color-scheme: dark) { .nw-chip[aria-pressed="true"] { color: #10192c; } }
+.nw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.nw-select { min-height: 38px; max-width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); color: var(--fg); font: inherit; font-size: 14px; padding: 0 8px; }
+.nw-status { color: var(--muted); font-size: 13px; margin: 6px 0 10px; }
+.nw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.nw-item { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 6px 12px; padding: 12px; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; }
+.nw-item.noimg { grid-template-columns: minmax(0, 1fr); }
+.nw-item.hl { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+.nw-item.obit { border-left: 4px solid var(--muted); }
+.nw-title { font-size: 16.5px; line-height: 1.5; color: var(--fg); text-decoration: none; font-weight: 600; }
+.nw-title:hover, .nw-title:focus-visible { color: var(--accent); text-decoration: underline; }
+.nw-img { width: 112px; height: 76px; object-fit: cover; border-radius: 10px; background: var(--line); grid-row: span 2; }
+.nw-note { font-size: 14px; line-height: 1.6; white-space: pre-line; margin: 0; }
+.nw-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--muted); }
+.nw-tag { display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
+.nw-acts { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+.nw-act { border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--accent); font: inherit; font-size: 13.5px; padding: 4px 12px; cursor: pointer; }
+a.nw-act { text-decoration: none; }
+.nw-act[aria-pressed="true"] { color: var(--gold); border-color: var(--gold); }
+.nw-more { display: block; width: 100%; min-height: 44px; margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--fg); font: inherit; cursor: pointer; }
+.nw-empty { color: var(--muted); padding: 24px 4px; text-align: center; line-height: 1.7; }
+.nw-foot { color: var(--muted); font-size: 12.5px; line-height: 1.6; margin-top: 18px; }
+.nw-toast { position: fixed; left: 50%; bottom: calc(18px + var(--safe-bottom)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 999px; font-size: 14px; z-index: 50; }
+.nw-admin { margin-top: 18px; border: 1px dashed var(--line); border-radius: 12px; padding: 8px 12px; }
+.nw-admin summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.nw-admin h3 { font-size: 15px; margin: 14px 0 6px; }
+.nw-admin input, .nw-admin textarea, .nw-admin select { width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 15px; padding: 6px 10px; margin: 3px 0; }
+.nw-admin textarea { min-height: 80px; }
+.nw-health { width: 100%; border-collapse: collapse; font-size: 13px; }
+.nw-health td { border-top: 1px solid var(--line); padding: 5px 4px; vertical-align: top; }
+.nw-ok { color: var(--ok); }
+.nw-bad { color: var(--warn); }
+@media (max-width: 520px) { .nw-item { grid-template-columns: minmax(0, 1fr) 88px; } .nw-img { width: 88px; height: 64px; } .nw-title { font-size: 16px; } }

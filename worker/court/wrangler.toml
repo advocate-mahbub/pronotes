@@ -11,4 +11,5 @@ keep_vars = true
 # The KV namespace (binding WATCH) is added at deploy time from the repository variable WATCH_KV_ID, and the
 # admin key is a Worker secret (ADMIN_KEY) set in the Cloudflare dashboard: neither is written here.
 [triggers]
-crons = ["*/5 * * * *"]
+# Every 15 minutes (at :07, :22, :37, :52): the legal news portal (decisions.md 180), on its own trigger.
+crons = ["*/5 * * * *", "7-59/15 * * * *"]
