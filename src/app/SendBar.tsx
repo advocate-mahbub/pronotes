@@ -10,7 +10,7 @@ import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { num, useT } from '../i18n';
 import { Popover } from './ui';
-import { contactByPhone, findContacts, latinDigits, toVcf, updateContact, useContacts, waState, type Contact } from './contacts';
+import { contactByPhone, findContacts, intlPhone, latinDigits, toVcf, updateContact, useContacts, waState, type Contact } from './contacts';
 import { WaBadge } from './ContactPicker';
 import { load, save } from './prefs';
 import { ContactBrowser, expandPick } from './ContactPicker';
@@ -150,7 +150,27 @@ export interface MyCard {
 export const loadMyCard = (): MyCard => ({ name: '', phone: '', email: '', company: '', address: '', logo: null, ...load<Partial<MyCard>>('myCard', {}) });
 export const saveMyCard = (c: MyCard) => save('myCard', c);
 export const cardLines = (c: MyCard, t: (s: string) => string) =>
-  c.name || c.phone ? `\n\n— ${[c.name, c.company].filter(Boolean).join(', ')}${c.phone ? '\n' + c.phone : ''}${c.email ? '\n' + c.email : ''}\n${t('(নম্বরটা সেভ করে রাখুন)')}` : '';
+  c.name || c.phone ? `\n\n— ${[c.name, c.company].filter(Boolean).join(', ')}${c.phone ? '\n' + intlPhone(c.phone) : ''}${c.email ? '\n' + c.email.trim() : ''}\n${t('(নম্বরটা সেভ করে রাখুন)')}` : '';
+
+// ---------- numbers and addresses sent to from here, kept on this device, suggested again (decisions.md 179) ----------
+interface Sent { name?: string; value: string; kind: 'phone' | 'mail'; at: number }
+const SENT_MAX = 300;
+function rememberSent(list: (Rcpt & { kind: 'phone' | 'mail' })[]) {
+  if (!list.length) return;
+  const old = load<Sent[]>('device.sentTo', []);
+  const keyOf = (x: { value: string; kind: string }) => x.kind + ':' + (x.kind === 'phone' ? latinDigits(x.value).replace(/\D/g, '') : x.value.toLowerCase());
+  const now = Date.now();
+  const fresh = list.map((r) => ({ ...(r.name ? { name: r.name } : {}), value: r.value, kind: r.kind, at: now }));
+  const seen = new Set(fresh.map(keyOf));
+  save('device.sentTo', [...fresh, ...old.filter((x) => !seen.has(keyOf(x)))].slice(0, SENT_MAX));
+}
+/** Those sent to who are not in the contacts, as contacts for the suggestions. */
+function sentAsContacts(kind: 'phone' | 'mail', contacts: Contact[]): Contact[] {
+  const known = new Set(contacts.flatMap((c) => (kind === 'phone' ? c.phones.map((p) => latinDigits(p).replace(/\D/g, '').replace(/^880/, '0')) : c.emails.map((e) => e.toLowerCase()))));
+  return load<Sent[]>('device.sentTo', []).filter((x) => x.kind === kind)
+    .filter((x) => !known.has(kind === 'phone' ? latinDigits(x.value).replace(/\D/g, '').replace(/^880/, '0') : x.value.toLowerCase()))
+    .map((x, i) => ({ id: 'sent-' + i, name: x.name || x.value, phones: kind === 'phone' ? [x.value] : [], emails: kind === 'mail' ? [x.value] : [], book: 'আগে পাঠানো' }));
+}
 
 /** A field that holds several numbers or e-mails as chips, with suggestions from the contacts as you type. */
 function RcptField({ kind, list, setList, contacts, onPerson, testid, placeholder, title }: {
@@ -161,7 +181,7 @@ function RcptField({ kind, list, setList, contacts, onPerson, testid, placeholde
   const [typed, setTyped] = useState('');
   const [open, setOpen] = useState(false);
   const inp = useRef<HTMLInputElement>(null);
-  const found = useMemo(() => (open && typed.trim() ? findContacts(contacts, typed, 40) : []), [contacts, typed, open]);
+  const found = useMemo(() => (open && typed.trim() ? findContacts([...contacts, ...sentAsContacts(kind, contacts)], typed, 40) : []), [contacts, typed, open, kind]);
   const commit = () => {
     const parts = typed.split(/[,;\n]+/).map((x) => x.trim()).filter((x) => (kind === 'phone' ? looksPhone(x) : looksMail(x)));
     if (parts.length) { setList(addTo(list, parts.map((value) => ({ value })))); setTyped(''); }
@@ -270,6 +290,7 @@ export function SendBar({ text, subject, say }: Props) {
     const all = numbers();
     const nums = x.id === 'whatsapp' ? onWhatsApp(all) : all;
     const adds = addresses();
+    rememberSent([...nums.map((r) => ({ ...r, kind: 'phone' as const })), ...adds.map((r) => ({ ...r, kind: 'mail' as const }))]);
     if (x.id === 'whatsapp' && !nums.length && all.length) return;
     if (x.id === 'whatsapp' && nums.length > 1) return startQueue('whatsapp', nums, s);
     if (x.id === 'whatsapp' && nums.length === 1) setLast(nums[0]);
@@ -361,8 +382,8 @@ export function SendBar({ text, subject, say }: Props) {
       )}
       <button type="button" className={'send-btn' + (drawer ? ' on' : '')} aria-pressed={drawer} data-testid="send-drawer-toggle" onPointerDown={keep}
         title={t('ডান পাশে কন্টাক্টের প্যানেল')} onClick={() => setDrawer(!drawer)}>▤ {t('প্যানেল')}</button>
-      {createPortal(
-        drawer ? (
+      {drawer && createPortal(
+        (
           <aside className="contacts-drawer glass" data-testid="contacts-drawer" aria-label={t('কন্টাক্ট')}>
             <header>
               <b>👥 {t('কন্টাক্ট')}</b>
@@ -376,8 +397,6 @@ export function SendBar({ text, subject, say }: Props) {
               say('{n} জন যোগ হলো', { n: String(people.length) });
             }} />
           </aside>
-        ) : (
-          <button type="button" className="contacts-edge" data-testid="contacts-edge" title={t('কন্টাক্টের প্যানেল খুলুন')} aria-label={t('কন্টাক্টের প্যানেল খুলুন')} onClick={() => setDrawer(true)}><span aria-hidden="true">👥</span> {t('কন্টাক্ট')}</button>
         ),
         document.body,
       )}

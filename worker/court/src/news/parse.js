@@ -1,0 +1,110 @@
+/* global URL -- a Cloudflare Worker's built-in (and Node's) */
+/**
+ * Readers for the legal news portal's sources (decisions.md 180): RSS/Atom, sitemaps, the Government Press's gazette
+ * list, a page of links, and an article's own og: tags. Plain text matching (a Worker has no DOM parser, and the
+ * tests run in Node); each reader takes what it needs and leaves the rest. Nothing here fetches.
+ */
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', hellip: '…' };
+export const unent = (s) => String(s ?? '')
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+  .replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m);
+export const text = (s) => unent(String(s ?? '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+const tag = (xml, name) => { const m = xml.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i')); return m ? m[1] : ''; };
+const attr = (el, name) => { const m = el.match(new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i')); return m ? unent(m[2] ?? m[3] ?? m[4] ?? '') : ''; };
+const iso = (s) => { const t = Date.parse(String(s ?? '').trim()); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
+const abs = (u, base) => { try { return (base ? new URL(unent(u).trim(), base) : new URL(unent(u).trim())).toString(); } catch { return ''; } };
+
+/** RSS 2.0 or Atom: [{ t, u, d, i }] */
+export function parseFeed(xml, base = '') {
+  const out = [];
+  const items = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) ?? [];
+  for (const it of items) {
+    let u = text(tag(it, 'link'));
+    if (!u) { const l = (it.match(/<link\b[^>]*>/gi) ?? []).find((x) => !/rel=["'](?!alternate)/i.test(x)); u = l ? attr(l, 'href') : ''; }
+    if (!u) u = text(tag(it, 'guid'));
+    const t = text(tag(it, 'title'));
+    const d = iso(text(tag(it, 'pubDate')) || text(tag(it, 'dc:date')) || text(tag(it, 'published')) || text(tag(it, 'updated')) || text(tag(it, 'date')));
+    const im = it.match(/<media:thumbnail\b[^>]*>/i) ?? it.match(/<media:content\b[^>]*medium=["']image[^>]*>/i) ?? it.match(/<media:content\b[^>]*url=["'][^"']+\.(?:jpe?g|png|webp)[^>]*>/i) ?? it.match(/<enclosure\b[^>]*type=["']image[^>]*>/i);
+    let i = im ? attr(im[0], 'url') : '';
+    if (!i) { const img = unent(tag(it, 'description') + tag(it, 'content:encoded')).match(/<img\b[^>]*>/i); if (img) i = attr(img[0], 'src'); }
+    if (t && u) out.push({ t, u: abs(u, base), d, ...(i ? { i: abs(i, base) } : {}) });
+  }
+  return out;
+}
+
+/** a sitemap: { index: [child urls, newest first] } or { urls: [{ u, d, t?, i? }] } */
+export function parseSitemap(xml) {
+  if (/<sitemapindex\b/i.test(xml)) {
+    const kids = (xml.match(/<sitemap>[\s\S]*?<\/sitemap>/gi) ?? []).map((s) => ({ u: text(tag(s, 'loc')), d: iso(text(tag(s, 'lastmod'))) }));
+    kids.sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+    return { index: kids.map((k) => k.u).filter(Boolean) };
+  }
+  const urls = (xml.match(/<url>[\s\S]*?<\/url>/gi) ?? []).map((s) => {
+    const t = text(tag(s, 'news:title'));
+    const i = text(tag(tag(s, 'image:image'), 'image:loc'));
+    return { u: text(tag(s, 'loc')), d: iso(text(tag(s, 'news:publication_date')) || text(tag(s, 'lastmod'))), ...(t ? { t } : {}), ...(i ? { i } : {}) };
+  }).filter((x) => x.u);
+  return { urls };
+}
+
+/** the words of a link's last part, for a first guess at what an article is about (the-high-court-stays… → words) */
+export const slugWords = (u) => { try { const p = new URL(u).pathname.split('/').filter(Boolean).pop() ?? ''; return decodeURIComponent(p).replace(/[-_]+/g, ' ').replace(/\b\d{4,}\b/g, '').trim(); } catch { return ''; } };
+
+const MONTH = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+/** "03-Dec-2026" or "03-12-2026" → 2026-12-03 */
+export function dmy(s) {
+  const m = String(s ?? '').match(/(\d{1,2})[-./ ]([A-Za-z]{3}|\d{1,2})[-./ ](\d{4})/);
+  if (!m) return '';
+  const mo = /\d/.test(m[2]) ? +m[2] : MONTH[m[2].toLowerCase()];
+  if (!mo || mo > 12 || +m[1] > 31) return '';
+  return `${m[3]}-${String(mo).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+}
+
+/** the Government Press's gazette list: [{ t, u, d (day), m (ministry), p (pages) }] */
+export function parseGazette(html, base = 'https://www.dpp.gov.bd/') {
+  const out = [];
+  for (const row of html.match(/<tr[\s>][\s\S]*?<\/tr>/gi) ?? []) {
+    const cells = row.match(/<td[\s>][\s\S]*?<\/td>/gi) ?? [];
+    if (cells.length < 3) continue;
+    const day = dmy(text(cells[0]));
+    const a = cells[1].match(/<a\b[^>]*>/i);
+    const t = text(cells[1]);
+    if (!day || !t || !a) continue;
+    out.push({ t, u: abs(attr(a[0], 'href'), base), d: day, m: text(cells[2]), p: cells[3] ? text(cells[3]) : '' });
+  }
+  return out;
+}
+
+/**
+ * A page of links: [{ t, u, d? }] for links whose address contains `match`. The date comes from the link's text
+ * ("09-Nov-2026 …", "…_05-11-2026") or its address (Notice_20260413_111.pdf); repeated links are kept once.
+ */
+export function parseLinks(html, base, match) {
+  const out = [];
+  const seen = new Set();
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const href = attr(' ' + m[1], 'href');
+    const u = href ? abs(href, base) : '';
+    if (!u || (match && !u.includes(match))) continue;
+    let t = text(m[2]) || attr(' ' + m[1], 'title');
+    if (!u || seen.has(u) || t.length < 8) continue;
+    seen.add(u);
+    const f = u.match(/(20\d\d)(\d\d)(\d\d)/);
+    const d = dmy(t) || (f ? `${f[1]}-${f[2]}-${f[3]}` : '');
+    t = t.replace(/^\d{1,2}-[A-Za-z]{3}-\d{4}\s*/, '').replace(/[_\s]+\d{1,2}[-.]\d{1,2}[-.]\d{4}\s*$/, '').trim();
+    out.push({ t, u, ...(d ? { d } : {}) });
+  }
+  return out;
+}
+
+/** an article's own og: tags: { t, i, d } */
+export function parseOg(html, base = '') {
+  const head = html.slice(0, 200000);
+  const meta = (k) => { for (const m of head.matchAll(/<meta\b[^>]*>/gi)) { const p = attr(m[0], 'property') || attr(m[0], 'name'); if (p.toLowerCase() === k) return attr(m[0], 'content'); } return ''; };
+  const t = meta('og:title') || text(tag(head, 'title'));
+  const i = meta('og:image') || meta('twitter:image');
+  const d = iso(meta('article:published_time') || meta('og:updated_time') || meta('pubdate'));
+  return { t: text(t), ...(i ? { i: abs(i, base) } : {}), ...(d ? { d } : {}) };
+}

@@ -18,7 +18,7 @@ const quiet = { logLevel: 'warn', configFile: false };
 
 // one page per app: the launcher at /, the inheritance calculator at /inheritance/, the hissa split at /hissa/;
 // /privacy/ is the Android app's privacy policy (Google Play asks for its address, decisions.md 114)
-const pages = { main: 'index.html', inheritance: 'inheritance/index.html', hissa: 'hissa/index.html', craft: 'craft/index.html', layout: 'layout/index.html', privacy: 'privacy/index.html', laws: 'laws/index.html', diary: 'diary/index.html' };
+const pages = { main: 'index.html', inheritance: 'inheritance/index.html', hissa: 'hissa/index.html', craft: 'craft/index.html', layout: 'layout/index.html', privacy: 'privacy/index.html', laws: 'laws/index.html', diary: 'diary/index.html', news: 'legal-news/index.html' };
 const input = Object.fromEntries(Object.entries(pages).map(([k, f]) => [k, path.join(site, f)]));
 // Keyman's compiler (the layout maker's .kmp button, decisions.md 111) runs in the page: its crash reporter
 // (@sentry/node) is swapped for a stand-in that sends nothing

@@ -1898,4 +1898,6 @@ export const EN: Record<string, string> = {
   "পেস্টের পরে 📋 ▾ বাটন (Word-এর মতো)": "A 📋 ▾ button after pasting (as in Word)",
   "প্রতিবার পেস্টের আগে জিজ্ঞেস করো": "Ask before every paste",
   "যেভাবে পেস্ট হবে": "Paste as",
+  "লিগাল নিউজ": "Legal News",
+  "বাংলাদেশের আইনি খবর, গেজেট, আদালত ও বারের নোটিশ, শোক সংবাদ — প্রতি ১৫ মিনিটে হালনাগাদ — নতুন ট্যাবে": "Bangladesh legal news, gazettes, court and bar notices, obituaries — updated every 15 minutes — in a new tab",
 };

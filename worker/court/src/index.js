@@ -10,9 +10,14 @@
  * And, for the owner only (admin key), the advocates' watch list and its evening check (watch.js, decisions.md 135).
  */
 import { parseBenches, parseList } from './parse.js';
-import { handle as watch, scheduled as watchRun } from './watch.js';
+import { handle as watch, scheduled as watchRun, same } from './watch.js';
+import { handle as news, run as newsRun, storiesRun } from './news/index.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
+/** the news portal's trigger in wrangler.toml */
+const NEWS_CRON = '7-59/15 * * * *';
+/** the AI stories' trigger (decisions.md 182): once an hour */
+const STORY_CRON = '40 * * * *';
 const ORIGINS = ['https://apps.mahbuburrahman.bd', 'http://localhost:4174', 'http://localhost:5173'];
 
 function headers(req, extra = {}) {
@@ -31,6 +36,13 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: { ...headers(req), 'Access-Control-Allow-Methods': 'GET, PUT, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
+    // the legal news portal (decisions.md 180): its feed, an item's shareable page, the owner's admin and the inbox
+    if (url.pathname.startsWith('/news/')) {
+      return news(req, env, url,
+        (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store', ...extra }) }),
+        (page, status = 200) => new Response(page, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }),
+        same);
+    }
     if (url.pathname.startsWith('/watch/') || url.pathname.startsWith('/dir/')) {
       return watch(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }));
     }
@@ -71,7 +83,10 @@ export default {
     return res;
   },
   // every 10 minutes in the evening (wrangler.toml): the watch list's check of the next working day's lists
-  async scheduled(_event, env, ctx) {
+  // and every 15 minutes, on a trigger of its own (its own 50 requests), the legal news portal (decisions.md 180)
+  async scheduled(event, env, ctx) {
+    if (event?.cron === NEWS_CRON) { ctx.waitUntil(newsRun(env)); return; }
+    if (event?.cron === STORY_CRON) { ctx.waitUntil(storiesRun(env)); return; }
     ctx.waitUntil(watchRun(env));
   },
 };

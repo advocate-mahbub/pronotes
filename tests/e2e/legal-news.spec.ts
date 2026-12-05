@@ -1,0 +1,90 @@
+import { test, expect } from '@playwright/test';
+
+// decisions.md 180: the legal news portal on the apps address, with a made-up Worker
+const APPS = 'http://localhost:4174';
+const now = new Date().toISOString();
+const FEED = {
+  ran: now,
+  sources: [
+    { id: 'prothomalo', bn: 'প্রথম আলো', en: 'Prothom Alo', group: 'news', lang: 'bn', home: 'https://www.prothomalo.com' },
+    { id: 'bgpress', bn: 'বিজি প্রেস (গেজেট)', en: 'BG Press (gazette)', group: 'gazette', lang: 'bn', home: 'https://www.dpp.gov.bd' },
+    { id: 'scba', bn: 'সুপ্রিম কোর্ট আইনজীবী সমিতি', en: 'Supreme Court Bar Association', group: 'bar', lang: 'bn', home: 'https://scba.org.bd' },
+  ],
+  items: [
+    { id: 'a1', t: 'হাইকোর্টের রুল জারি, নামজারি নিয়ে', u: 'https://news.test/a1', s: 'prothomalo', d: now, g: 'news', l: 'bn', k: ['hc'] },
+    { id: 'b2', t: 'High Court stays eviction order', u: 'https://news.test/b2', s: 'prothomalo', d: now, g: 'news', l: 'en', k: ['hc'] },
+    { id: 'c3', t: 'এস.আর.ও. নং ৪২৯-আইন/২০২৬।', u: 'https://gazette.test/c3.pdf', s: 'bgpress', d: now, g: 'gazette', l: 'bn', k: [], m: 'Ministry of Housing & Public Works' },
+    { id: 'd4', t: 'প্রবীণ আইনজীবী ক-এর ইন্তেকাল', u: '', s: 'mine', d: now, g: 'obit', l: 'bn', k: ['bar'], x: 'জানাজা বাদ জোহর, সুপ্রিম কোর্ট প্রাঙ্গণে।' },
+  ],
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.route('http://court.test/**', (route) => route.fulfill({ json: FEED, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.goto(APPS + '/legal-news/');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+});
+
+test('legal news: sections, topics, language and search narrow the list; saved stays on the device', async ({ page }) => {
+  await page.reload();
+  const items = page.getByTestId('nw-item');
+  await expect(items).toHaveCount(4);
+  await expect(page.getByTestId('nw-status')).toContainText('সর্বশেষ হালনাগাদ');
+  await page.getByTestId('nw-section-gazette').click();
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText('Ministry of Housing & Public Works');
+  await page.getByTestId('nw-section-obit').click();
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText('জানাজা বাদ জোহর');
+  await page.getByTestId('nw-section-all').click();
+  await page.getByTestId('nw-topic-hc').click();
+  await expect(items).toHaveCount(2);
+  await page.getByTestId('nw-lang').selectOption('en');
+  await expect(items).toHaveCount(1);
+  await page.getByTestId('nw-lang').selectOption('');
+  await page.getByTestId('nw-topic-hc').click();
+  await page.getByTestId('nw-search').fill('নামজারি');
+  await expect(items).toHaveCount(1);
+  await items.getByTestId('nw-save').click();
+  await page.getByTestId('nw-search').fill('');
+  await page.getByTestId('nw-section-saved').click();
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText('হাইকোর্টের রুল জারি');
+});
+
+test('legal news: a shared link opens the Worker’s own page; ?n= brings an item into view', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(APPS + '/legal-news/?n=c3');
+  await expect(page.locator('#n-c3')).toHaveClass(/hl/);
+  await page.evaluate(() => { (navigator as unknown as { share?: unknown }).share = undefined; });
+  await page.locator('#n-a1').getByTestId('nw-share').click();
+  await expect(page.getByTestId('nw-toast')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('http://court.test/news/n/a1');
+});
+
+// decisions.md 182: an AI story heads its sources; its headline opens its own page; the owner can edit it
+test('legal news: an AI story shows its sources folded in; the owner edits it', async ({ page }) => {
+  const story = { id: 'aiab', t: 'জমি অধিগ্রহণ নিয়ে হাইকোর্টের রুল', u: '', s: 'ai', d: now, g: 'story', l: 'bn', k: ['hc'], body: ['ঢাকার জমি অধিগ্রহণের বৈধতা প্রশ্নে রুল [১][২]।'], c: ['জবাবের সময়: চার সপ্তাহ [১], দুই সপ্তাহ [২]'],
+    src: [{ id: 'a1', t: 'হাইকোর্টের রুল জারি, নামজারি নিয়ে', u: 'https://news.test/a1', s: 'prothomalo' }, { id: 'b2', t: 'High Court stays eviction order', u: 'https://news.test/b2', s: 'prothomalo' }] };
+  const feed = { ...FEED, items: [story, ...FEED.items.map((x) => (x.id === 'a1' || x.id === 'b2' ? { ...x, st: 'aiab' } : x))] };
+  const posted: unknown[] = [];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') posted.push(route.request().postDataJSON());
+    const body = u.pathname === '/news/feed' ? feed : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], digest: { to: [] } };
+    await route.fulfill({ json: body, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  await expect(page.getByTestId('nw-story')).toHaveCount(1);
+  await expect(page.getByTestId('nw-item')).toHaveCount(2); // the two sources sit inside the story
+  const s = page.getByTestId('nw-story');
+  await expect(s).toContainText('সূত্রে অমিল আছে');
+  await expect(s.getByTestId('nw-title')).toHaveAttribute('href', 'http://court.test/news/n/aiab');
+  await page.getByTestId('nw-section-story').click();
+  await expect(page.getByTestId('nw-story')).toHaveCount(1);
+  await s.getByTestId('nw-edit').click();
+  await page.getByTestId('nw-edit-title').fill('সংশোধিত শিরোনাম');
+  await page.getByTestId('nw-edit-save').click();
+  await expect(page.getByTestId('nw-story')).toContainText('সংশোধিত শিরোনাম');
+  expect(posted[0]).toMatchObject({ op: 'edit', id: 'aiab', t: 'সংশোধিত শিরোনাম', body: ['ঢাকার জমি অধিগ্রহণের বৈধতা প্রশ্নে রুল [১][২]।'] });
+});

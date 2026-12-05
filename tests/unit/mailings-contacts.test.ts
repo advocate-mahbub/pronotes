@@ -147,3 +147,27 @@ describe('Contacts, phone-style (decisions.md 173)', () => {
     expect(contactData().contacts[0].phones).toEqual(['01711000001']);
   });
 });
+
+describe('Numbers in one piece, "mh" finds Mahfuz (decisions.md 179)', () => {
+  it('my card and .vcf numbers as +880…; no backslashes before commas', async () => {
+    const { intlPhone, toVcf } = await import('../../src/app/contacts');
+    expect(intlPhone('01711-600 747')).toBe('+8801711600747');
+    expect(intlPhone('+880 1711 600747')).toBe('+8801711600747');
+    expect(intlPhone('০১৭১১৬০০৭৪৭')).toBe('+8801711600747');
+    expect(intlPhone('+44 20 7946 0000')).toBe('+442079460000');
+    const v = toVcf([{ name: 'Adv. Test, Chamber', company: 'A, B', phones: ['01711-600747'], emails: [] }]);
+    expect(v).not.toContain('\\');
+    expect(v).toContain('TEL;TYPE=CELL:+8801711600747');
+  });
+  it('letters in order from a word\'s start find names; digits find numbers; the e-mail start finds e-mails', async () => {
+    const { findContacts } = await import('../../src/app/contacts');
+    const list = withIds([
+      { name: 'Mahfuz Alam', phones: ['01711000001'], emails: ['mahfuz@example.com'] },
+      { name: 'Mahbub Rahman', phones: ['01811000002'], emails: ['tbt.mahbub@example.com'] },
+      { name: 'Karim', phones: ['01911000003'], emails: [] },
+    ]);
+    expect(findContacts(list, 'MH').map((c) => c.name).sort()).toEqual(['Mahbub Rahman', 'Mahfuz Alam']);
+    expect(findContacts(list, '0181').map((c) => c.name)).toEqual(['Mahbub Rahman']);
+    expect(findContacts(list, 'tbt').map((c) => c.name)).toEqual(['Mahbub Rahman']);
+  });
+});

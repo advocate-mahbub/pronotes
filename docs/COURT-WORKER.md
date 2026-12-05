@@ -81,3 +81,52 @@ E-mail (Resend):
 
 SMS: the place is kept (`sendSms` in `worker/court/src/mail.js`, secrets `SMS_URL`, `SMS_KEY`); once a gateway is
 chosen its call is written there and the SMS button turns on.
+
+## The legal news portal (decisions.md 180)
+
+The Worker reads the news sources (`worker/court/src/news/sources.js`) every 15 minutes, on a trigger of its own
+(`7-59/15 * * * *` in wrangler.toml), and keeps the legal headlines in the same KV namespace (`news:items`,
+`news:state`). Nothing else to set up: it starts with the next deploy. The apps site's `/legal-news/` page reads
+`/news/feed`; each item's shareable page is `/news/n/<id>` on the Worker's address.
+
+- **Is every source working?** Open `<worker address>/news/health`. ✓ and a number = read; ✗ = the address answered
+  wrongly. Sources marked ⚠ in the admin box were not checked by hand yet.
+- **A publisher objects:** the admin box on /legal-news/ (the diary's admin key on that device) → উৎসের অবস্থা →
+  বন্ধ করুন. No deploy needed.
+- **Free plan:** one KV write of the state per run (96 a day) and one of the list when something is new.
+
+### The phone's inbox (death notices from SMS) — optional
+
+1. Cloudflare → Workers → pronotes-court → Settings → Variables and Secrets → add a **Secret** named
+   `NEWS_INBOX_KEY`, any long random text. Keep a copy only on the phone.
+2. **iPhone, messages that come by SMS or iMessage:** Shortcuts → Automation → + → **Message** → Sender: the bar's number or name (only that one) →
+   *Run Immediately* → the action **Get Contents of URL**: URL `<worker address>/news/inbox`, Method **POST**,
+   Headers `Authorization` = `Bearer <the key>`, Request Body **JSON**: `text` = *Shortcut Input → Message*,
+   `from` = *Sender*. ⚠ Whether iOS runs it without asking depends on the iOS version (17 and later can).
+   **iPhone, messages that come on WhatsApp:** iOS cannot read WhatsApp by itself. Make a shortcut (not an
+   automation) with the same **Get Contents of URL** action, `text` = *Shortcut Input*, and turn on *Show in Share
+   Sheet*. In WhatsApp: hold the message → Forward → Share (↑) → that shortcut. One tap per message.
+3. **Android:** an SMS forwarder app that can POST to a web address, filtered to the bar's number.
+
+What comes in waits in the admin box (ফোন থেকে আসা মেসেজ); nothing is published until the owner taps ✓.
+
+### The 8 a.m. e-mail digest (decisions.md 181) — optional
+
+Needs the same `RESEND_API_KEY` secret as the watch list's mail (and `MAIL_FROM`). In /legal-news/ → admin box →
+সকাল ৮টার ইমেইল সংকলন: one address per line, only people who agreed. From 08:00 Bangladesh time the first run of
+the day sends the last 24 hours' items to everyone in one call (Resend's free plan: 100 mails a day). Each mail has
+its own stop link (`/news/stop`), which takes the address off the list at once. WhatsApp is never sent to by
+itself: the page's "আজকের সংকলন শেয়ার" button opens the phone's share sheet with the same digest.
+
+### AI stories from several sources (decisions.md 182) — needs a Gemini key
+
+1. Get a free key at Google AI Studio (aistudio.google.com → Get API key), signed in with the owner's Google account.
+2. Cloudflare → pronotes-court → Settings → Variables and Secrets → add a **Secret** `GEMINI_API_KEY` with it.
+   It is never written in the repository.
+3. Optional: a plain variable `GEMINI_MODEL` if Google retires `gemini-2.5-flash`.
+
+Once an hour (at :40) the Worker groups the last 36 hours' headlines by event (two different sources at least),
+reads those articles, and publishes up to three stories written in Bangla with [১] [২] links to the sources and a
+"সূত্রে অমিল" list. The admin box on /legal-news/ shows the last run (or its error); each story has সম্পাদনা and
+লুকান for the owner. On Google's free tier what is sent (published news only) may be used by Google to improve its
+products, and the daily limits are Google's to change: if a run fails, the admin box says so.
