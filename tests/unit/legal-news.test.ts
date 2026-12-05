@@ -183,3 +183,33 @@ describe('the morning digest', () => {
     expect(JSON.parse(kv.m.get('news:state')!).digest.to).toEqual(['b@y.test']);
   });
 });
+
+// decisions.md 183: sport stays out, Bangla words count only from a word's start, the publisher's own summary
+describe('the portal’s second look', () => {
+  it('a sports report is not legal, even when a word looks like one', () => {
+    expect(isLegal('বাংলাদেশের বিপক্ষে সেঞ্চুরি করে বিশ্ব রেকর্ড প্রিটোরিয়াসের')).toBe(false);
+    expect(topicsOf('প্রিটোরিয়াসের রেকর্ড')).toEqual([]);
+    expect(isLegal('ক্রিকেট বোর্ডের নির্বাচন নিয়ে হাইকোর্টে রিট')).toBe(true);
+    expect(isLegal('Tennis: the court was wet')).toBe(false);
+    expect(topicsOf('রিটের শুনানি আজ')).toEqual(['hc']);
+    expect(isLegal('সরায়খানায় আগুন')).toBe(false);
+  });
+  it('keeps the feed’s own summary, cut short', () => {
+    const r = parseFeed('<rss><channel><item><title>হাইকোর্টের রুল</title><link>https://p.test/x</link><description><![CDATA[<p>জমির নামজারি নিয়ে রুল দিয়েছেন হাইকোর্ট।</p>]]></description></item></channel></rss>');
+    expect(r[0].ds).toBe('জমির নামজারি নিয়ে রুল দিয়েছেন হাইকোর্ট।');
+    expect(parseOg('<meta property="og:title" content="t"><meta name="description" content="' + 'ক '.repeat(200) + '">').ds?.endsWith('…')).toBe(true);
+  });
+  it('a run drops items the words no longer call legal, and stores the summary', async () => {
+    const kv = kvOf();
+    kv.m.set('news:items', JSON.stringify([
+      { id: 'old1', t: 'বাংলাদেশের বিপক্ষে সেঞ্চুরি করে বিশ্ব রেকর্ড প্রিটোরিয়াসের', u: 'https://pa.test/s', s: 'prothomalo', d: new Date(NOW).toISOString(), g: 'news', l: 'bn', k: ['hc'] },
+      { id: 'old2', t: 'এস.আর.ও. নং ১', u: 'https://g.test/1', s: 'bgpress', d: new Date(NOW).toISOString(), g: 'gazette', l: 'bn', k: [] },
+    ]));
+    const feed = '<rss><channel><item><title>হাইকোর্টের রুল</title><link>https://pa.test/r</link><description>জমির নামজারি নিয়ে রুল।</description></item></channel></rss>';
+    await run({ WATCH: kv }, NOW, { get: async (u: string) => { if (u === 'https://www.prothomalo.com/feed/') return feed; throw new Error('HTTP 404'); } });
+    const items = JSON.parse(kv.m.get('news:items')!);
+    expect(items.map((x: { id: string }) => x.id)).not.toContain('old1');
+    expect(items.map((x: { id: string }) => x.id)).toContain('old2');
+    expect(items.find((x: { u: string }) => x.u === 'https://pa.test/r').ds).toBe('জমির নামজারি নিয়ে রুল।');
+  });
+});

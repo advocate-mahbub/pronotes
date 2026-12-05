@@ -17,7 +17,7 @@ const BUILT: string = (import.meta as unknown as { env?: Record<string, string> 
 const LOCAL = (() => { try { return location.hostname === 'localhost' ? localStorage.getItem('pn-court-api') ?? '' : ''; } catch { return ''; } })();
 const API = (LOCAL || BUILT).replace(/\/$/, '');
 
-interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
+interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; ds?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
 interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string }
 type Group = 'news' | 'gazette' | 'court' | 'bar' | 'obit' | 'story';
 
@@ -118,7 +118,7 @@ function visible(): Item[] {
     && (!state.topic || x.k.includes(state.topic))
     && (!state.lang || x.l === state.lang)
     && (!state.source || x.s === state.source)
-    && words.every((w) => (x.t + ' ' + (x.m ?? '') + ' ' + (x.x ?? '') + ' ' + (x.body ?? []).join(' ') + ' ' + sourceName(x.s)).toLowerCase().includes(w)))
+    && words.every((w) => (x.t + ' ' + (x.m ?? '') + ' ' + (x.x ?? '') + ' ' + (x.ds ?? '') + ' ' + (x.body ?? []).join(' ') + ' ' + sourceName(x.s)).toLowerCase().includes(w)))
     .sort((a, b) => b.d.localeCompare(a.d));
 }
 
@@ -173,7 +173,10 @@ function card(x: Item): HTMLLIElement {
   const title = x.u
     ? el('a', { className: 'nw-title', href: x.u, target: '_blank', rel: 'noopener noreferrer', textContent: x.t, testid: 'nw-title' })
     : el('span', { className: 'nw-title', textContent: x.t, testid: 'nw-title' });
-  li.append(el('div', {}, title, x.x ? el('p', { className: 'nw-note', textContent: x.x }) : null));
+  // under the headline: the publisher's own short summary, or the owner's note (decisions.md 183)
+  li.append(el('div', {}, title,
+    x.ds ? el('p', { className: 'nw-sum', textContent: x.ds, testid: 'nw-sum' }) : null,
+    x.x ? el('p', { className: 'nw-note', textContent: x.x }) : null));
   if (x.i) {
     const img = el('img', { className: 'nw-img', src: x.i, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
     img.onerror = () => { img.remove(); li.classList.add('noimg'); };

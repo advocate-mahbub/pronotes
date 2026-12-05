@@ -5,20 +5,35 @@
  * A headline is legal when it names a court, a judge, a law or the bar (a "strong" word), or two of the everyday
  * words of a case (মামলা, জামিন…): "মামলা" alone is in most crime reports, which are not what the portal is for.
  */
-const W = (s) => new RegExp(s, 'i');
+/**
+ * A list of words as one pattern. A Bangla word must start a word (no Bangla letter just before it): "রিট" is in
+ * "প্রিটোরিয়াস", "রায়" in "সরায়"; endings after it are fine (রিটের, রায়ে). English words use \\b.
+ */
+const BN_LETTER = '[\\u0980-\\u09FF]';
+const W = (list) => new RegExp(list.split('|').map((w) => (new RegExp('^' + BN_LETTER).test(w) ? `(?<!${BN_LETTER})(?:${w})` : w)).join('|'), 'i');
 export const TOPICS = {
-  hc: W('হাইকোর্ট|হাই কোর্ট|আপিল বিভাগ|আপিল বিভাগে|সুপ্রিম কোর্ট|সুপ্রিম কোর্টে|প্রধান বিচারপতি|বিচারপতি|রিট|রুল জারি|High Court|HC bench|Appellate Division|Supreme Court|Chief Justice|\\bwrit\\b|\\bSC\\b'),
-  lower: W('জজ আদালত|জজ কোর্ট|ম্যাজিস্ট্রেট|দায়রা|মহানগর দায়রা|বিচারিক আদালত|আদালতে|আদালতের|আদালত|বিচারক|magistrate|sessions court|judge court|district judge|\\bcourt\\b|\\bjudge\\b'),
-  law: W('অধ্যাদেশ|আইন পাস|বিল পাস|সংশোধনী|বিধিমালা|প্রজ্ঞাপন|গেজেট|আইন সংশোধন|নতুন আইন|খসড়া আইন|ordinance|\\bbill\\b|\\bact\\b|amendment|\\brules\\b|gazette|legislation|law ministry|আইন মন্ত্রণালয়|আইন উপদেষ্টা|আইনমন্ত্রী|law adviser|law minister'),
+  hc: W('হাইকোর্ট|হাই কোর্ট|আপিল বিভাগ|সুপ্রিম কোর্ট|প্রধান বিচারপতি|বিচারপতি|রিট|রুল জারি|High Court|HC bench|Appellate Division|Supreme Court|Chief Justice|\\bwrit\\b'),
+  lower: W('জজ আদালত|জজ কোর্ট|ম্যাজিস্ট্রেট|দায়রা|বিচারিক আদালত|আদালত|বিচারক|magistrate|sessions court|judge court|district judge|\\bcourt\\b|\\bjudge\\b'),
+  law: W('অধ্যাদেশ|আইন পাস|বিল পাস|সংশোধনী|বিধিমালা|প্রজ্ঞাপন|গেজেট|আইন সংশোধন|নতুন আইন|খসড়া আইন|আইন মন্ত্রণালয়|আইন উপদেষ্টা|আইনমন্ত্রী|ordinance|\\bbill\\b|\\bact\\b|amendment|\\brules\\b|gazette|legislation|law ministry|law adviser|law minister'),
   tribunal: W('ট্রাইব্যুনাল|tribunal'),
-  bar: W('আইনজীবী|বার কাউন্সিল|আইনজীবী সমিতি|বার অ্যাসোসিয়েশন|ট্যাক্সেস বার|লেবার ল.?ইয়ার্স|অ্যাটর্নি জেনারেল|lawyer|advocate|bar council|bar association|taxes bar|labour lawyers|attorney general'),
+  bar: W('আইনজীবী|বার কাউন্সিল|বার অ্যাসোসিয়েশন|ট্যাক্সেস বার|লেবার ল.?ইয়ার্স|অ্যাটর্নি জেনারেল|lawyer|advocate|bar council|bar association|taxes bar|labour lawyers|attorney general'),
 };
 const WEAK = W('মামলা|জামিন|রায়|সাজা|অভিযোগপত্র|চার্জশিট|শুনানি|খালাস|রিমান্ড|লিগ্যাল নোটিশ|আইনি নোটিশ|\\bcase\\b|\\bbail\\b|verdict|sentenced|charge ?sheet|hearing|acquitted|remand|legal notice');
 const DEATH = W('মারা গেছেন|মারা যান|ইন্তেকাল|প্রয়াত|পরলোকগমন|শোক প্রকাশ|শোকবার্তা|শোক সংবাদ|জানাজা|দোয়া মাহফিল|died|passes away|passed away|demise|condolence|funeral');
-const LAWYER = W('আইনজীবী|অ্যাডভোকেট|ব্যারিস্টার|বিচারপতি|(^|\\s)বার(\\s|$)|বারের|lawyer|advocate|barrister|justice|\\bbar\\b');
+const LAWYER = W('আইনজীবী|অ্যাডভোকেট|ব্যারিস্টার|বিচারপতি|বার |বারের|lawyer|advocate|barrister|justice|\\bbar\\b');
+/**
+ * Sport (decisions.md 183): a match report is not legal news even when a word looks legal ("court" in tennis, a
+ * record "ruled out"); it is let in only by a court, a law or a tribunal of the land, never by the bar or "court".
+ */
+const SPORT = W('ক্রিকেট|ফুটবল|সেঞ্চুরি|উইকেট|ইনিংস|ম্যাচ|টেস্ট সিরিজ|বিশ্বকাপ|গোল করে|হকি|টেনিস|অলিম্পিক|ব্যাটার|বোলার|cricket|football|century|wicket|innings|\\bmatch\\b|world cup|tennis|olympic|batter|bowler|\\bgoal\\b|\\bfifa\\b|\\bicc\\b|\\bbcb\\b');
+const COURT_OF_LAND = W('হাইকোর্ট|হাই কোর্ট|আপিল বিভাগ|সুপ্রিম কোর্ট|রিট|অধ্যাদেশ|ট্রাইব্যুনাল|High Court|Supreme Court|Appellate Division|\\bwrit\\b|ordinance|tribunal');
 
-/** য় ড় ঢ় as one letter each (U+09DF, U+09DC, U+09DD), the way ProNotes writes them (AGENTS.md) */
-export const nukta = (s) => String(s ?? '').replace(/য়/g, 'য়').replace(/ড়/g, 'ড়').replace(/ঢ়/g, 'ঢ়');
+/** য় ড় ঢ় as one letter each (U+09DF, U+09DC, U+09DD), the way ProNotes writes them (AGENTS.md); built from code
+ * points so that no normaliser can fold the patterns into the letters they replace */
+const C = String.fromCharCode;
+const NUKTA = [[C(0x09AF, 0x09BC), C(0x09DF)], [C(0x09A1, 0x09BC), C(0x09DC)], [C(0x09A2, 0x09BC), C(0x09DD)]];
+export const nukta = (s) => NUKTA.reduce((t, [a, b]) => t.split(a).join(b), String(s ?? ''));
+export const isSport = (text) => { const t = nukta(text); return SPORT.test(t) && !COURT_OF_LAND.test(t); };
 
 /** the topics a headline touches */
 export function topicsOf(text, words = {}) {
@@ -38,6 +53,7 @@ export function isLegal(text, words = {}) {
   const t = nukta(text).toLowerCase();
   if ((words.less ?? []).some((w) => w && t.includes(String(w).toLowerCase()))) return false;
   if ((words.more ?? []).some((w) => w && t.includes(String(w).toLowerCase()))) return true;
+  if (isSport(t)) return false;
   if (topicsOf(t, words).length) return true;
   const weak = t.match(new RegExp(WEAK.source, 'gi')) ?? [];
   return new Set(weak.map((x) => x.toLowerCase())).size >= 2;
