@@ -24,9 +24,12 @@ interface Named { id: string; bn: string; en: string }
 const LAWS = (data as { laws: Law[]; fetched: string; source: string }).laws;
 const CATS = catsData as { subjects: Named[]; branches: Named[]; cats: Record<string, Cat>; parent: Record<string, number> };
 /** what changed, week by week (decisions.md 131); a new amendment knows its main law from its name */
-/** on localhost only, tests may add changes (localStorage pn-laws-changes), as the diary does for its Worker */
-const TEST_CHANGES = (() => { try { return location.hostname === 'localhost' ? JSON.parse(localStorage.getItem('pn-laws-changes') ?? '[]') as Change[] : []; } catch { return []; } })();
-const CHANGES = [...(changesData as { changes: Change[] }).changes, ...TEST_CHANGES];
+/**
+ * on localhost only, tests may set the changes (localStorage pn-laws-changes), as the diary does for its Worker; they
+ * then stand in for the week's real changes, so a test does not depend on what bdlaws changed this week
+ */
+const TEST_CHANGES = (() => { try { const v = location.hostname === 'localhost' ? localStorage.getItem('pn-laws-changes') : null; return v ? JSON.parse(v) as Change[] : null; } catch { return null; } })();
+const CHANGES = TEST_CHANGES ?? (changesData as { changes: Change[] }).changes;
 const NEW_PARENT = new Map(CHANGES.filter((x) => x.c === 'new' && x.of).map((x) => [x.id, x.of!]));
 const parentOf = (id: number) => CATS.parent[String(id)] ?? NEW_PARENT.get(id);
 const catOf = (l: Law): Cat | undefined => CATS.cats[String(l.id)] ?? CATS.cats[String(parentOf(l.id) ?? '')];
