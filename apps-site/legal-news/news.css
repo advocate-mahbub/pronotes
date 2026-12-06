@@ -53,3 +53,14 @@ a.nw-act { text-decoration: none; }
 .nw-editing { grid-column: 1 / -1; margin-top: 0; }
 .nw-sum { margin: 6px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .nw-item { align-items: start; }
+.nw-guide { font-size: 14px; line-height: 1.6; margin: 4px 0 8px; }
+.nw-guide summary { cursor: pointer; color: var(--accent); }
+.nw-guide ol { padding-left: 20px; margin: 6px 0; }
+.nw-test { font-size: 14px; line-height: 1.6; }
+.nw-test ul { padding-left: 18px; margin: 4px 0; }
+.nw-mine { list-style: none; padding: 0; margin: 4px 0; font-size: 14px; }
+.nw-mine li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); }
+.nw-copy-shade { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .5); display: flex; align-items: flex-start; justify-content: center; padding: calc(16px + var(--safe-top, 0px)) 12px 12px; overflow: auto; }
+.nw-copy { width: min(720px, 100%); background: var(--sheet); color: var(--fg); border-radius: 14px; padding: 14px 16px 20px; }
+.nw-copy h3 { font-size: 18px; line-height: 1.5; margin: 6px 0; }
+.nw-copy-text { white-space: pre-line; font-size: 16px; line-height: 1.8; }

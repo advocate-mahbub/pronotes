@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nameIn, skel, benchMatches, rowMatches, counts, searchDays, emptyQuery, rowConditions, type Row, type Bench } from '../../apps-site/diary/causelist';
+import { nameIn, skel, benchMatches, rowMatches, counts, searchDays, emptyQuery, rowConditions, matchRow, tenderIn, buildingOf, courtNoOf, benchTotals, type Row, type Bench } from '../../apps-site/diary/causelist';
 import { glance, mobileOk, statusOf, daysTo, type Case, type Hearing } from '../../apps-site/diary/model';
 // @ts-expect-error plain JS module of the Worker
 import { parseBenches } from '../../worker/court/src/parse.js';
@@ -91,5 +91,50 @@ describe('the cases at a glance', () => {
     expect(mobileOk('০১৮১২৩৪৫৬৭৮')).toBe(true);
     expect(mobileOk('01212345678')).toBe(false);
     expect(mobileOk('0171234567')).toBe(false);
+  });
+});
+
+// decisions.md 193: Tender numbers, the three buildings and court numbers
+describe('Tender number, buildings and court numbers', () => {
+  const T = R({ type: 'Tender', no: 14955, year: 0, tender: 14955, district: 'Cumilla', first: 'Ashraf', second: 'The State' });
+  it('a Tender number is read however it is written', () => {
+    expect(tenderIn('Tender 14955')).toBe(14955);
+    expect(tenderIn('টেন্ডার নং ১৪৯৫৫')).toBe(14955);
+    expect(tenderIn('tender no. : 17182')).toBe(17182);
+    expect(tenderIn('Civil Revision 246/2025')).toBeNull();
+  });
+  it('finds the row by the Tender box, the case number box, or a diary case kept by its Tender number', () => {
+    expect(rowMatches(Q({ tender: '14955' }), T).ok).toBe(true);
+    expect(rowMatches(Q({ tender: '১৪৯৫৫' }), T).ok).toBe(true);
+    expect(rowMatches(Q({ tender: '14956' }), T).ok).toBe(false);
+    expect(rowMatches(Q({ caseNo: 'Tender 14955' }), T).ok).toBe(true);
+    expect(rowConditions(Q({ tender: '14955' }))).toBe(true);
+    expect(matchRow({ caseNo: 'টেন্ডার ১৪৯৫৫' }, T)).toEqual({ match: true, sure: true });
+    // a row's Tender number is not a case number: Civil Revision 14955/2025 does not match it
+    expect(matchRow({ caseNo: 'Civil Revision 14955/2025' }, T).match).toBe(false);
+    expect(rowMatches(Q({ mine: true, cases: [{ caseNo: 'Tender 14955' } as never] }), T)).toMatchObject({ ok: true, mine: true });
+  });
+  it('the building and court number of a bench', () => {
+    expect(buildingOf('Main Building Court No. 14')).toBe('main');
+    expect(buildingOf('Annex Building Court No 10')).toBe('annex');
+    expect(buildingOf('Bijoy 71 Building Court No 23 (8th Floor)')).toBe('bijoy');
+    expect(buildingOf('Court No. 1')).toBe('');
+    expect(courtNoOf('Bijoy 71 Building Court No 23 (8th Floor)')).toBe(23);
+  });
+  it('buildings and the court number narrow the benches', () => {
+    const bijoy = B({ name: 'Bijoy 71 Building Court No 23 (8th Floor)' });
+    const annex = B({ name: 'Annex Building Court No 23' });
+    expect(benchMatches(Q({ buildings: ['bijoy'] }), bijoy)).toBe(true);
+    expect(benchMatches(Q({ buildings: ['bijoy'] }), annex)).toBe(false);
+    expect(benchMatches(Q({ buildings: ['annex', 'bijoy'], courtNo: '২৩' }), annex)).toBe(true);
+    expect(benchMatches(Q({ courtNo: '23' }), bijoy)).toBe(true);
+    expect(benchMatches(Q({ courtNo: '71' }), bijoy)).toBe(false); // 71 is the building's name, not its court
+    expect(benchMatches(Q({ courtNo: '23' }), B({ name: 'Main Building Court No. 3' }))).toBe(false);
+  });
+  it('counts by building; benches and their cases by building', () => {
+    const c = counts([{ date: '2026-11-24', row: T, bench: B({ name: 'Bijoy 71 Building Court No 23' }) }, { date: '2026-11-24', row: R({ no: 2 }), bench: B({ name: 'Main Building Court No. 4' }) }, { date: '2026-11-24', row: R({ no: 3 }), bench: B({ name: 'Main Building Court No. 5' }) }]);
+    expect(c.byBuilding).toEqual([['main', 2], ['bijoy', 1]]);
+    expect(benchTotals([{ bench: B({ name: 'Annex Building Court No 1', total: 30 }) }, { bench: B({ name: 'Bijoy 71 Building Court No 2', total: 10 }) }, { bench: B({ name: 'Annex Building Court No 3', total: null }) }]))
+      .toEqual([{ building: 'annex', benches: 2, cases: 30 }, { building: 'bijoy', benches: 1, cases: 10 }]);
   });
 });

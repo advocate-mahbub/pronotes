@@ -6,7 +6,7 @@ import { isLegal, isDeath, topicsOf, nukta } from '../../worker/court/src/news/l
 // @ts-expect-error plain JS module of the Worker
 import { run, handle, idOf, gazetteWanted, sharePage, bnDate } from '../../worker/court/src/news/index.js';
 // @ts-expect-error plain JS module of the Worker
-import { digestRound, digestFor, cleanEmails, stopToken } from '../../worker/court/src/news/digest.js';
+import { digestRound, digestTest, digestFor, cleanEmails, stopToken } from '../../worker/court/src/news/digest.js';
 
 // decisions.md 180: the legal news portal, on made-up pages shaped like the real sources
 
@@ -181,6 +181,41 @@ describe('the morning digest', () => {
     expect(JSON.parse(kv.m.get('news:state')!).digest.to).toHaveLength(2);
     await go('e=a%40x.test&t=' + t);
     expect(JSON.parse(kv.m.get('news:state')!).digest.to).toEqual(['b@y.test']);
+  });
+});
+
+// decisions.md 191: a test mail at once, to a listed address only, the day's digest untouched
+describe('the test mail', () => {
+  it('goes now to one listed address, marked as a test; a stranger is refused', async () => {
+    const env = { RESEND_API_KEY: 'r', ADMIN_KEY: 'k' };
+    const sent: { url: string; body: { to: string[]; subject: string; html: string } }[] = [];
+    const send = async (url: string, init: { body: string }) => { sent.push({ url, body: JSON.parse(init.body) }); return { ok: true, status: 200 }; };
+    const st = { digest: { to: ['a@x.test'] } } as { digest: { to: string[]; last?: string; test?: { ok: boolean; to: string } } };
+    const now = Date.parse('2026-12-05T04:00:00Z');
+    const items = [{ id: 'a', t: 'হাইকোর্টের রায়', u: 'https://p.test/a', s: 'prothomalo', d: '2026-12-05T01:00:00.000Z', g: 'news', l: 'bn', k: [] }];
+    expect(await digestTest(env, st, items, now, { get: send, apps: 'https://apps.test', self: 'https://w.test' }, 'stranger@y.test')).toMatchObject({ error: expect.any(String) });
+    expect(sent).toHaveLength(0);
+    expect(await digestTest(env, st, items, now, { get: send, apps: 'https://apps.test', self: 'https://w.test' }, '')).toMatchObject({ ok: true, to: 'a@x.test', items: 1 });
+    expect(sent[0].url).toBe('https://api.resend.com/emails');
+    expect(sent[0].body.subject.startsWith('পরীক্ষা: আইনি খবর')).toBe(true);
+    expect(sent[0].body.html).toContain('/news/stop?e=a%40x.test');
+    expect(st.digest.last).toBeUndefined();
+    expect(st.digest.test).toMatchObject({ ok: true, to: 'a@x.test' });
+    const bad = async () => ({ ok: false, status: 403, json: async () => ({ message: 'The domain is not verified' }) });
+    expect(await digestTest(env, st, [], now, { get: bad, apps: 'https://apps.test', self: 'https://w.test' }, 'a@x.test')).toEqual({ error: 'Resend 403: The domain is not verified' });
+    expect(await digestTest({ ADMIN_KEY: 'k' }, st, items, now, { get: send, apps: 'https://apps.test', self: 'https://w.test' }, 'a@x.test')).toMatchObject({ error: expect.any(String) });
+  });
+  it('the admin box asks for it by the op digestTest', async () => {
+    const kv = kvOf();
+    kv.m.set('news:state', JSON.stringify({ digest: { to: ['a@x.test'] } }));
+    const sent: string[] = [];
+    const send = async (url: string) => { sent.push(url); return { ok: true, status: 200 }; };
+    const json = (b: unknown, status = 200) => ({ b, status });
+    const r = await handle(new Request('https://w.test/news/admin', { method: 'POST', headers: { Authorization: 'Bearer k' }, body: JSON.stringify({ op: 'digestTest', to: 'a@x.test' }) }),
+      { WATCH: kv, ADMIN_KEY: 'k', RESEND_API_KEY: 'r' }, new URL('https://w.test/news/admin'), json, json, async (x: string, y: string) => x === y, { send });
+    expect(r).toMatchObject({ status: 200, b: { ok: true, to: 'a@x.test' } });
+    expect(sent).toEqual(['https://api.resend.com/emails']);
+    expect(JSON.parse(kv.m.get('news:state')!).digest.test.ok).toBe(true);
   });
 });
 

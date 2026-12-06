@@ -52,3 +52,7 @@
 .lb-alert { margin: 8px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .lb-alert ul { list-style: none; padding: 0; margin: 6px 0; }
 .lb-alert-acts { display: flex; gap: 8px; margin-top: 8px; }
+/* a section of a law, straight (decisions.md 193) */
+.lb-section { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.lb-sec-go { display: block; padding: 10px 12px; border: 1px solid var(--line, #ccc); border-radius: 10px; text-decoration: none; color: inherit; }
+.lb-sec-go.first { border-width: 2px; font-weight: 600; }

@@ -202,6 +202,46 @@ test('case diary: advanced search — my cases over 30 days with counts, the arc
   expect(asked.slice(before).every((a) => a.startsWith('/sc/benches'))).toBe(true);
 });
 
+// decisions.md 193: a building alone gives its benches and cases; a Tender number finds the fresh matter
+test('case diary: advanced search — by building and court number, and by Tender number', async ({ page }) => {
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    const body = u.pathname === '/sc/benches'
+      ? { benches: u.searchParams.get('div') === '1' ? [] : [
+        { court: 121, bench: 9122, name: 'Bijoy 71 Building Court No 23 (8th Floor)', judges: ['Justice A'], total: 500 },
+        { court: 20, bench: 8794, name: 'Annex Building Court No 23', judges: ['Justice B'], total: 120 },
+        { court: 9, bench: 10487, name: 'Main Building Court No. 7', judges: ['Justice C'], total: 40 }] }
+      : { source: 'https://supremecourt.gov.bd/web/?page=cause_list.php', rows: u.searchParams.get('court') === '121'
+        ? [{ sl: 82, type: 'Tender', no: 14955, year: 0, tender: 14955, district: 'Cumilla', first: 'Ashraf Ahammed Sumon', second: 'The State', advocates: [], result: '', heading: 'Application : 498' }]
+        : [{ sl: 1, type: 'Writ Petition', no: 5, year: 2026, district: 'Khulna', first: 'X', second: 'Y', advocates: [], result: '', heading: 'For Hearing' }] };
+    await route.fulfill({ json: body, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  await page.goto(APPS + '/diary/?day=2026-11-24');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  await page.getByTestId('dy-sc-mine').uncheck();
+  await page.getByTestId('dy-sc-more').click();
+  // the Bijoy 71 building alone: its benches and their cases
+  await page.getByTestId('dy-sc-b-bijoy').check();
+  await page.getByTestId('dy-sc-go').click();
+  await expect(page.getByTestId('dy-sc-bench')).toHaveCount(1);
+  await expect(page.getByTestId('dy-sc-buildings')).toContainText('বিজয় ৭১ ভবন');
+  await expect(page.getByTestId('dy-sc-buildings')).toContainText('৫০০');
+  // court 23 in any building: Bijoy 71 and Annex, by building
+  await page.getByTestId('dy-sc-b-bijoy').uncheck();
+  await page.getByTestId('dy-sc-courtNo').fill('২৩');
+  await page.getByTestId('dy-sc-go').click();
+  await expect(page.getByTestId('dy-sc-bench')).toHaveCount(2);
+  await expect(page.getByTestId('dy-sc-buildings')).toContainText('অ্যানেক্স ভবন');
+  // the Tender number
+  await page.getByTestId('dy-sc-courtNo').fill('');
+  await page.getByTestId('dy-sc-tender').fill('14955');
+  await page.getByTestId('dy-sc-go').click();
+  await expect(page.getByTestId('dy-sc-hit')).toHaveCount(1);
+  await expect(page.getByTestId('dy-sc-hit')).toContainText('টেন্ডার নং ১৪৯৫৫');
+  await expect(page.getByTestId('dy-sc-hit')).toContainText('Bijoy 71 Building Court No 23');
+});
+
 test('case diary: cases at a glance — status, kind, countdown, next date missing; phone check', async ({ page }) => {
   const t = new Date();
   const day = (n: number) => { const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

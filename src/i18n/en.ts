@@ -1900,4 +1900,12 @@ export const EN: Record<string, string> = {
   "যেভাবে পেস্ট হবে": "Paste as",
   "লিগাল নিউজ": "Legal News",
   "বাংলাদেশের আইনি খবর, গেজেট, আদালত ও বারের নোটিশ, শোক সংবাদ — প্রতি ১৫ মিনিটে হালনাগাদ — নতুন ট্যাবে": "Bangladesh legal news, gazettes, court and bar notices, obituaries — updated every 15 minutes — in a new tab",
+  "কার্যতালিকায় টেন্ডার নম্বর খুঁজবে": "Finds the Tender number in the cause lists",
+  "কার্যতালিকায় এই কোর্টের মামলা দেখাবে": "Shows this court's cases in the cause lists",
+  "এই ভবনের বেঞ্চ আর মামলার হিসাব দেখাবে": "Shows this building's benches and case counts",
+  "কার্যতালিকায় এই মামলা খুঁজবে": "Finds this case in the cause lists",
+  "আইনের বইয়ে সোজা এই ধারায় যাবে": "Goes straight to this section in the law book",
+  "আইনের বইয়ে আইনের নাম খুঁজবে": "Searches the law book by the law's name",
+  "খুঁজুন: টেন্ডার ১৪৯৫৫ · অ্যানেক্স ২৩ · ৪৯৮, দণ্ডবিধি · Civil Revision 246/2025": "Search: Tender 14955 · Annex 23 · 498, Penal Code · Civil Revision 246/2025",
+  "সব জায়গায় খুঁজুন": "Search everywhere",
 };

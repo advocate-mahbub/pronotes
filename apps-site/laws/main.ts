@@ -17,6 +17,7 @@ import { nowInForce, type Repeal } from './repeal';
 import changesData from './laws-changes.json';
 import { daysBefore, since, touching, type Change } from './changes.js';
 import { sound } from './search';
+import { sectionAsk, type SectionAsk } from './section';
 
 export interface Law { id: number; t: string; n: string; y: string; r: boolean; k: 'l' | 'a' | 'b' }
 interface Cat { s: string[]; b: string; p?: number }
@@ -93,6 +94,26 @@ export function search(q: string, o: { view: View; b: string; s: string; kind: K
   return out.sort((a, b) => year(b) - year(a) || b.id - a.id);
 }
 
+// ── a section of a law, straight (decisions.md 193) ─────────────────────────────────────────────────────────────
+/** the court Worker, which finds a section's page on bdlaws; set at build time, as for the case diary */
+const COURT_API = (() => {
+  const built = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_COURT_API ?? '';
+  try { return ((location.hostname === 'localhost' ? localStorage.getItem('pn-court-api') : null) || built).replace(/\/$/, ''); } catch { return built.replace(/\/$/, ''); }
+})();
+/** where a section opens: through the Worker to the section's own page; without the Worker, the law's page */
+const sectionUrl = (l: Law, sec: string) => COURT_API ? `${COURT_API}/law/section?act=${l.id}&s=${encodeURIComponent(sec)}&go=1` : `https://bdlaws.minlaw.gov.bd/act-${l.id}.html`;
+/** the laws a section search means, best first: main laws in force whose name or other names hold the words as
+ *  whole words ("PC" is the Penal Code, not the CPC), then the practice laws, then the rest */
+function sectionLaws(ask: SectionAsk): Law[] {
+  const words = sound(ask.law).split(' ').filter(Boolean);
+  const whole = (l: Law) => { const k = ` ${KEY.get(l.id)} `; return words.filter((w) => k.includes(` ${w} `)).length; };
+  return search(ask.law, { view: 'all', b: '', s: '', kind: 'l' })
+    .map((l, i) => ({ l, i, w: whole(l), p: CATS.cats[String(l.id)]?.p ? 1 : 0 }))
+    .sort((a, b) => b.w - a.w || b.p - a.p || a.i - b.i).map((x) => x.l).slice(0, 3);
+}
+/** the Constitution (English, and its Bangla text) is in articles, not sections */
+const isConstitution = (l: Law) => /constitution|সংবিধান/i.test(l.t) && !/amendment|সংশোধন/i.test(l.t);
+
 const root = document.getElementById('lb')!;
 drawTitleBar('আইনের বই', 'Law book');
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -109,7 +130,8 @@ root.innerHTML = `
   <p class="lead">${L(`বাংলাদেশের ${N(LAWS.length)}টা আইন, অধ্যাদেশ ও রেগুলেশন — বলবৎ না রহিত, কোন শাখা ও বিষয়ের। নামের যেকোনো অংশ বা সন লিখে খুঁজুন।`, `${LAWS.length} laws, ordinances and regulations of Bangladesh — in force or repealed, by branch and subject. Search by any part of the name or the year.`)}</p>
   <div data-testid="lb-alert-box"></div>
   <details class="lb-recent" data-testid="lb-recent" ${RECENT.length ? '' : 'hidden'}></details>
-  <input class="lb-search" type="search" data-testid="lb-search" placeholder="${L('যেমন: পারিবারিক আদালত, Penal Code, ২০২৩', 'e.g. Family Courts, Penal Code, 2023')}" aria-label="${L('আইন খুঁজুন', 'Search laws')}" />
+  <input class="lb-search" type="search" enterkeyhint="go" data-testid="lb-search" placeholder="${L('যেমন: পারিবারিক আদালত, ২০২৩, বা ধারা: ৪৯৮, দণ্ডবিধি', 'e.g. Family Courts, 2023, or a section: 498, Penal Code')}" aria-label="${L('আইন খুঁজুন', 'Search laws')}" />
+  <div class="lb-section" data-testid="lb-section" hidden></div>
   <div class="lb-filters">
     <span class="seg" role="radiogroup" data-testid="lb-view">${[['practice', L('প্র্যাকটিসের আইন', 'Practice laws')], ['all', L('সব বলবৎ আইন', 'All in force')], ['repealed', L('রহিত আইন', 'Repealed')], ['mine', L('আমার আইন ☆', 'My laws ☆')]].map(([v, t]) => `<label><input type="radio" name="vw" value="${v}" ${v === state.view ? 'checked' : ''}/>${t}</label>`).join('')}</span>
   </div>
@@ -130,6 +152,7 @@ const chips = root.querySelector<HTMLDivElement>('.lb-chips')!;
 const subjectSel = root.querySelector<HTMLSelectElement>('[data-testid=lb-subject]')!;
 const sortSel = root.querySelector<HTMLSelectElement>('[data-testid=lb-sort]')!;
 const allFilters = root.querySelector<HTMLDivElement>('.lb-more-filters')!;
+const secBox = root.querySelector<HTMLDivElement>('.lb-section')!;
 input.value = state.q;
 
 /** the address keeps the view, branch, subject and search, so a list can be sent as a link */
@@ -138,16 +161,19 @@ function keepUrl(): void {
   for (const [k, v] of [['view', state.view === 'practice' ? '' : state.view], ['b', state.b], ['cat', state.s], ['q', state.q], ['sort', state.sort === 'new' ? '' : state.sort]] as const) {
     if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
   }
+  u.searchParams.delete('go');
   history.replaceState(null, '', u);
 }
 
+/** what the list searches: a section search's law name, or what was typed (decisions.md 193) */
+const qNow = () => sectionAsk(state.q)?.law ?? state.q;
 function drawFilters(): void {
   const base = { view: state.view, kind: state.kind };
-  const byBranch = (b: string) => search(state.q, { ...base, b, s: state.s }).length;
+  const byBranch = (b: string) => search(qNow(), { ...base, b, s: state.s }).length;
   chips.innerHTML = [{ id: '', bn: 'সব শাখা', en: 'All branches' }, ...CATS.branches].map((b) =>
     `<button type="button" class="lb-chip-btn" data-b="${b.id}" data-testid="lb-branch-${b.id || 'all'}" aria-pressed="${state.b === b.id}">${name(b)} <span>${N(byBranch(b.id))}</span></button>`).join('');
   chips.querySelectorAll<HTMLButtonElement>('[data-b]').forEach((x) => (x.onclick = () => { state.b = x.dataset.b!; state.shown = 60; draw(); }));
-  const bySubject = (s: string) => search(state.q, { ...base, b: state.b, s }).length;
+  const bySubject = (s: string) => search(qNow(), { ...base, b: state.b, s }).length;
   subjectSel.innerHTML = [`<option value="">${L('সব বিষয়', 'All subjects')} (${N(bySubject(''))})</option>`,
     ...CATS.subjects.map((s) => ({ s, n: bySubject(s.id) })).filter((x) => x.n || x.s.id === state.s)
       .map(({ s, n }) => `<option value="${s.id}" ${s.id === state.s ? 'selected' : ''}>${esc(name(s))} (${N(n)})</option>`)].join('');
@@ -189,23 +215,41 @@ function item(l: Law): string {
 
 const VIEW_NAME: Record<View, string> = { practice: L('প্র্যাকটিসের আইনে', 'in practice laws'), all: L('সব বলবৎ আইনে', 'in all laws in force'), repealed: L('রহিত আইনে', 'in repealed laws'), mine: L('আমার আইনে', 'in my laws') };
 /** nothing here: where else the same search finds laws, with a button to go there */
-function elsewhere(): string {
+function elsewhere(q: string): string {
   const other = (['practice', 'all', 'repealed'] as View[]).filter((v) => v !== state.view)
-    .map((v) => ({ v, n: search(state.q, { view: v, b: '', s: '', kind: 'all' }).length })).filter((x) => x.n);
+    .map((v) => ({ v, n: search(q, { view: v, b: '', s: '', kind: 'all' }).length })).filter((x) => x.n);
   if (!other.length) return `<li class="lb-src" data-testid="lb-none">${L('কিছু পাওয়া যায়নি। নামের অন্য অংশ বা সন লিখে দেখুন।', 'Nothing found. Try another part of the name or the year.')}</li>`;
   return `<li class="lb-elsewhere" data-testid="lb-elsewhere">${L('এখানে নেই, তবে', 'Not here, but')} ${other.map((x) =>
     `<button type="button" class="lb-chip-btn" data-go-view="${x.v}">${VIEW_NAME[x.v]} ${L(`${N(x.n)}টা আছে — দেখুন`, `${x.n} found — show`)}</button>`).join(' ')}</li>`;
 }
 
+/** "498, Penal Code": the section's link above the list (decisions.md 193); the list shows the law itself */
+let firstSection = '';
+function drawSection(ask: SectionAsk | null): void {
+  const laws = ask ? sectionLaws(ask) : [];
+  firstSection = laws.length ? sectionUrl(laws[0], ask!.section) : '';
+  secBox.hidden = !ask;
+  if (!ask) { secBox.innerHTML = ''; return; }
+  const no = (l: Law) => `${isConstitution(l) ? L('অনুচ্ছেদ', 'Article') : L('ধারা', 'Section')} ${en ? ask.section : N(ask.section)}`;
+  secBox.innerHTML = laws.length
+    ? laws.map((l, i) => `<a class="lb-sec-go${i ? '' : ' first'}" href="${esc(sectionUrl(l, ask.section))}" target="_blank" rel="noopener" data-testid="lb-section-link">${no(l)} — ${esc(l.t)} ↗</a>`).join('')
+      + (COURT_API ? '' : `<p class="lb-src">${L('ধারার পাতায় সরাসরি যাওয়ার সার্ভার যুক্ত নেই; আইনের পাতা খুলবে, সেখানে ধারাটা বেছে নিন।', 'The server that finds a section’s page is not set; the law’s page opens, pick the section there.')}</p>`)
+    : `<p class="lb-src" data-testid="lb-section-none">${L(`“${esc(ask.law)}” নামে বলবৎ কোনো মূল আইন পাওয়া যায়নি। আইনের নাম অন্যভাবে লিখে দেখুন।`, `No main law in force named “${esc(ask.law)}”. Try the law’s name another way.`)}</p>`;
+}
+
 function draw(): void {
   drawFilters();
   keepUrl();
-  const found = search(state.q, { view: state.view, b: state.b, s: state.s, kind: state.kind, sort: state.sort });
+  // a section search lists the law by its name (the number is the section's, not part of a name)
+  const ask = sectionAsk(state.q);
+  drawSection(ask);
+  const q = ask ? ask.law : state.q;
+  const found = search(q, { view: state.view, b: state.b, s: state.s, kind: state.kind, sort: state.sort });
   count.textContent = L(`${N(found.length)}টা পাওয়া গেছে`, `${found.length} found`);
   list.innerHTML = found.slice(0, state.shown).map(item).join('')
     + (found.length > state.shown ? `<li><button class="lb-more" data-testid="lb-more">${L('আরও দেখুন', 'Show more')}</button></li>` : '')
     + (!found.length && state.view === 'mine' && !state.q ? `<li class="lb-src">${L('কোনো আইনে ☆ দিলে সেটা এখানে থাকবে (এই ডিভাইসে)।', 'Star a law with ☆ and it stays here (on this device).')}</li>` : '')
-    + (!found.length && (state.q || state.view !== 'mine') ? elsewhere() : '');
+    + (!found.length && (state.q || state.view !== 'mine') ? elsewhere(q) : '');
   list.querySelectorAll<HTMLButtonElement>('[data-go-view]').forEach((b) => (b.onclick = () => {
     state.view = b.dataset.goView as View; state.b = ''; state.s = ''; state.shown = 60;
     root.querySelector<HTMLInputElement>(`input[name=vw][value=${state.view}]`)!.checked = true;
@@ -221,12 +265,21 @@ function draw(): void {
   }));
 }
 let t = 0;
+// Enter (Go on a phone's keyboard) on a section search opens the section (decisions.md 193)
+input.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  state.q = input.value;
+  draw();
+  if (firstSection) { e.preventDefault(); window.open(firstSection, '_blank', 'noopener'); }
+});
 input.addEventListener('input', () => { clearTimeout(t); t = window.setTimeout(() => { state.q = input.value; state.shown = 60; draw(); }, 120); });
 subjectSel.onchange = () => { state.s = subjectSel.value; state.shown = 60; draw(); };
 sortSel.onchange = () => { state.sort = sortSel.value as Sort; state.shown = 60; draw(); };
 root.querySelectorAll<HTMLInputElement>('input[name=vw]').forEach((r) => r.addEventListener('change', () => { state.view = r.value as View; state.shown = 60; draw(); }));
 root.querySelectorAll<HTMLInputElement>('input[name=kd]').forEach((r) => r.addEventListener('change', () => { state.kind = r.value as Kind; state.shown = 60; draw(); }));
 draw();
+// ?q=498, Penal Code&go=1 — from the one search box (decisions.md 193): straight to the section, in this tab
+if (P.get('go') && firstSection) location.replace(firstSection);
 
 // ── সাম্প্রতিক পরিবর্তন and the notice of changes since the last visit (decisions.md 131) ──────────────────────
 /** one change in words: what happened, the law (linked), and for an amendment the law it amends */

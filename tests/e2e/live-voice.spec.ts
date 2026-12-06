@@ -98,3 +98,40 @@ test.describe('phone', () => {
     await expect(last.getByTestId('strip-mic')).toHaveCount(1);
   });
 });
+
+// decisions.md 192: off to WhatsApp and back: Live pauses while away and listens anew on return
+test('leaving the app pauses Live; coming back opens a fresh session by itself', async ({ page, context }) => {
+  await context.grantPermissions(['microphone']);
+  const urls: string[] = [];
+  let ends = 0;
+  await page.routeWebSocket(/generativelanguage\.googleapis\.com\/ws\//, (ws) => {
+    urls.push(ws.url());
+    ws.onMessage((m) => {
+      const msg = JSON.parse(String(m));
+      if (msg.setup) ws.send(JSON.stringify({ setupComplete: {} }));
+      if (msg.realtimeInput?.audioStreamEnd) ends++;
+    });
+  });
+  await page.route('https://generativelanguage.googleapis.com/**', (r) => r.fulfill({ json: { models: [] } }));
+  await page.goto('./');
+  await section(page, 'voice');
+  await page.getByTestId('ai-key-in').fill('AIzaTEST1234');
+  await page.getByTestId('ai-key-save').click();
+  await toggleSettings(page);
+  await page.getByTestId('editor').click();
+  await page.getByTestId('live-mic').click();
+  await page.getByTestId('live-ok').click();
+  await expect(page.getByTestId('live-strip')).toHaveClass(/live/);
+
+  const setVis = (v: 'hidden' | 'visible') => page.evaluate((s) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, v);
+  await setVis('hidden');
+  await expect(page.getByTestId('live-strip')).toHaveClass(/paused/);
+  expect(ends).toBe(1);
+  await setVis('visible');
+  await expect(page.getByTestId('live-strip')).toHaveClass(/live/);
+  await expect.poll(() => urls.length).toBe(2);
+  await page.getByTestId('live-stop').click();
+});

@@ -13,4 +13,7 @@ keep_vars = true
 [triggers]
 # Every 15 minutes (at :07, :22, :37, :52): the legal news portal (decisions.md 180), on its own trigger.
 # Every hour at :40: the AI stories from several sources (decisions.md 182; secret GEMINI_API_KEY).
-crons = ["*/5 * * * *", "7-59/15 * * * *", "40 * * * *"]
+# Every half hour (at :20 and :50): the news archive (R2 + archive.org) and the proposed sources (decisions.md 187).
+crons = ["*/5 * * * *", "7-59/15 * * * *", "40 * * * *", "20-59/30 * * * *"]
+# The news archive's R2 bucket (binding ARCHIVE) is added at deploy time from the repository variable
+# ARCHIVE_BUCKET, like the KV namespace; without it the archive keeps only the archive.org copy.

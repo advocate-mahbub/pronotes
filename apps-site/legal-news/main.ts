@@ -17,8 +17,10 @@ const BUILT: string = (import.meta as unknown as { env?: Record<string, string> 
 const LOCAL = (() => { try { return location.hostname === 'localhost' ? localStorage.getItem('pn-court-api') ?? '' : ''; } catch { return ''; } })();
 const API = (LOCAL || BUILT).replace(/\/$/, '');
 
-interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; ds?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
-interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string }
+interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; ds?: string; f?: string; r?: 'intl'; cc?: string; ar?: string; wb?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
+interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string; region?: string }
+type Countries = Record<string, { bn: string; en: string }>;
+type Feed = { items: Item[]; sources: Source[]; ran: string | null; countries?: Countries };
 type Group = 'news' | 'gazette' | 'court' | 'bar' | 'obit' | 'story';
 
 const en = currentLang() === 'en';
@@ -41,6 +43,8 @@ const TOPICS: { id: string; bn: string; en: string }[] = [
   { id: 'law', bn: 'আইন ও অধ্যাদেশ', en: 'Laws & ordinances' },
   { id: 'tribunal', bn: 'ট্রাইব্যুনাল', en: 'Tribunals' },
   { id: 'bar', bn: 'বার ও আইনজীবী', en: 'Bar & lawyers' },
+  { id: 'transfer', bn: 'বদলি ও পদায়ন', en: 'Transfers & postings' },
+  { id: 'holiday', bn: 'ছুটি ও অবকাশ', en: 'Holidays' },
 ];
 const GROUP_NAME: Record<Group, [string, string]> = { story: ['AI খবর', 'AI story'], news: ['খবর', 'News'], gazette: ['গেজেট', 'Gazette'], court: ['আদালত', 'Court'], bar: ['বার', 'Bar'], obit: ['শোক', 'Obituary'] };
 
@@ -55,9 +59,14 @@ const savedItems = new Map<string, Item>(load<Item[]>(SAVED + '-items', []).map(
 const adminKey = () => { try { return localStorage.getItem('pn-watch-key') ?? ''; } catch { return ''; } };
 
 const q = new URLSearchParams(location.search);
-const state = { section: q.get('tab') ?? 'all', topic: '', lang: '', source: '', text: '', days: 14, shown: 40, focus: q.get('n') ?? '' };
+/** Bangladesh, the world, or both (decisions.md 185); the choice is kept on this device */
+type Region = 'bd' | 'intl' | 'all';
+const REGION_KEY = 'pn-news-region';
+const savedRegion = (() => { try { const v = localStorage.getItem(REGION_KEY); return v === 'intl' || v === 'all' ? v : 'bd'; } catch { return 'bd'; } })() as Region;
+const state = { section: q.get('tab') ?? 'all', topic: '', lang: '', source: '', text: '', days: 14, shown: 40, focus: q.get('n') ?? '', region: savedRegion, country: '' };
 let items: Item[] = [];
 let sources: Source[] = [];
+let countries: Countries = {};
 let ran: string | null = null;
 let error = '';
 
@@ -91,6 +100,9 @@ function when(iso: string): string {
   return `${N(d.getUTCDate())} ${months[d.getUTCMonth()]}${d.getUTCFullYear() !== new Date().getFullYear() ? ' ' + N(d.getUTCFullYear()) : ''}`;
 }
 const sourceName = (id: string) => (id === 'mine' ? 'ProNotes' : id === 'ai' ? 'ProNotes AI' : (() => { const s = sources.find((x) => x.id === id); return s ? (en ? s.en : s.bn) : id; })());
+/** a country's flag from its two letters (EU and UN have none of their own here) */
+const flag = (c: string) => (/^[A-Z]{2}$/.test(c) && c !== 'EU' && c !== 'UN' ? String.fromCodePoint(...[...c].map((ch) => 0x1f1a5 + ch.charCodeAt(0))) : '🌐');
+const countryName = (c: string) => { const n = countries[c]; return n ? (en ? n.en : n.bn) : c; };
 const shareUrl = (x: Item) => `${API}/news/n/${encodeURIComponent(x.id)}`;
 
 async function share(x: Item) {
@@ -114,6 +126,8 @@ function visible(): Item[] {
   // a headline already told in an AI story shows inside the story, not again in the list (unless searched for)
   const told = new Set(items.filter((x) => x.g === 'story').map((x) => x.id));
   return pool.filter((x) => sec.has(x)
+    && (state.region === 'all' || (state.region === 'intl') === (x.r === 'intl'))
+    && (!state.country || x.cc === state.country)
     && (words.length > 0 || !(x.st && told.has(x.st)))
     && (!state.topic || x.k.includes(state.topic))
     && (!state.lang || x.l === state.lang)
@@ -183,6 +197,7 @@ function card(x: Item): HTMLLIElement {
     li.append(img);
   }
   li.append(el('div', { className: 'nw-meta' },
+    x.cc ? el('span', { className: 'nw-country', textContent: `${flag(x.cc)} ${countryName(x.cc)}`, testid: 'nw-country' }) : null,
     el('span', { textContent: sourceName(x.s) }),
     el('span', { textContent: when(x.d) }),
     x.m ? el('span', { textContent: x.m }) : null,
@@ -192,9 +207,14 @@ function card(x: Item): HTMLLIElement {
   star.setAttribute('aria-pressed', String(saved.has(x.id)));
   star.onclick = () => { toggleSave(x); star.textContent = saved.has(x.id) ? L('★ সেভ করা', '★ Saved') : L('☆ সেভ', '☆ Save'); star.setAttribute('aria-pressed', String(saved.has(x.id))); };
   const acts = el('div', { className: 'nw-acts' },
-    x.u ? el('a', { className: 'nw-act', href: x.u, target: '_blank', rel: 'noopener noreferrer', textContent: x.g === 'gazette' || x.g === 'bar' ? L('PDF / মূল নোটিশ', 'PDF / notice') : L('মূল খবর', 'Read'), testid: 'nw-open' }) : null,
+    x.u ? el('a', { className: 'nw-act', href: x.u, target: '_blank', rel: 'noopener noreferrer', textContent: x.g === 'gazette' || x.g === 'bar' || x.g === 'court' ? L('মূল নোটিশ', 'Notice') : L('মূল খবর', 'Read'), testid: 'nw-open' }) : null,
+    // a notice board's PDF beside its own page (decisions.md 189)
+    x.f && x.f !== x.u ? el('a', { className: 'nw-act', href: x.f, target: '_blank', rel: 'noopener noreferrer', textContent: 'PDF', testid: 'nw-pdf' }) : null,
     el('button', { type: 'button', className: 'nw-act', textContent: L('শেয়ার', 'Share'), testid: 'nw-share', onclick: () => void share(x) }),
     star);
+  // the archive (decisions.md 187): the public Wayback copy for everyone, the owner's own copy for the owner
+  if (x.wb) acts.append(el('a', { className: 'nw-act', href: x.wb, target: '_blank', rel: 'noopener noreferrer', textContent: L('আর্কাইভ', 'Archive'), title: 'archive.org', testid: 'nw-wayback' }));
+  if (adminKey() && x.ar) acts.append(el('button', { type: 'button', className: 'nw-act', textContent: L('আমার কপি', 'My copy'), testid: 'nw-copy', onclick: () => void showCopy(x.id, x.d) }));
   if (adminKey()) acts.append(el('button', { type: 'button', className: 'nw-act', textContent: L('লুকান', 'Hide'), testid: 'nw-hide', onclick: () => void admin({ op: 'hide', id: x.id }).then(() => { items = items.filter((y) => y.id !== x.id); draw(); }) }));
   li.append(acts);
   return li;
@@ -211,6 +231,8 @@ function chips<T extends { id: string; bn: string; en: string }>(list: T[], curr
 }
 
 function draw() {
+  // a shared link's item shows even when the other region was chosen here (decisions.md 185)
+  if (state.focus) { const f = items.find((x) => x.id === state.focus); if (f && state.region !== 'all' && (state.region === 'intl') !== (f.r === 'intl')) state.region = f.r === 'intl' ? 'intl' : 'bd'; }
   const list = visible();
   const search = el('input', { type: 'search', className: 'nw-search', placeholder: L('খুঁজুন: শিরোনাম, দপ্তর, পত্রিকা…', 'Search headlines, offices, papers…'), value: state.text, testid: 'nw-search' });
   search.oninput = () => { state.text = search.value; state.shown = 40; drawList(); };
@@ -219,12 +241,25 @@ function draw() {
   langSel.onchange = () => { state.lang = langSel.value; draw(); };
   const srcSel = el('select', { className: 'nw-select', testid: 'nw-source' },
     el('option', { value: '', textContent: L('সব উৎস', 'All sources') }),
-    ...sources.map((s) => el('option', { value: s.id, textContent: en ? s.en : s.bn, selected: state.source === s.id })));
+    ...sources.filter((s) => state.region === 'all' || (state.region === 'intl') === (s.region === 'intl')).map((s) => el('option', { value: s.id, textContent: en ? s.en : s.bn, selected: state.source === s.id })));
   srcSel.onchange = () => { state.source = srcSel.value; draw(); };
-  const region = el('div', { className: 'nw-chips', testid: 'nw-region' },
-    el('button', { type: 'button', className: 'nw-chip', ariaPressed: 'true', textContent: L('বাংলাদেশ', 'Bangladesh') } as Partial<HTMLButtonElement>),
-    el('button', { type: 'button', className: 'nw-chip', disabled: true, title: L('পরের ধাপে আসছে', 'Coming next'), textContent: L('আন্তর্জাতিক — শীঘ্রই', 'International — soon') }));
-  const count = (id: string) => (SECTIONS.find((s) => s.id === id)!.has === SECTIONS[0].has ? items.length : (id === 'saved' ? saved.size : items.filter(SECTIONS.find((s) => s.id === id)!.has).length));
+  const regions: { id: Region; bn: string; en: string }[] = [{ id: 'bd', bn: '🇧🇩 বাংলাদেশ', en: '🇧🇩 Bangladesh' }, { id: 'intl', bn: '🌐 আন্তর্জাতিক', en: '🌐 International' }, { id: 'all', bn: 'দুটোই', en: 'Both' }];
+  const region = el('div', { className: 'nw-chips', testid: 'nw-region' }, ...regions.map((r) => {
+    const b = el('button', { type: 'button', className: 'nw-chip', textContent: L(r.bn, r.en), testid: 'nw-region-' + r.id });
+    b.setAttribute('aria-pressed', String(state.region === r.id));
+    b.onclick = () => { state.region = r.id; state.country = ''; state.shown = 40; try { localStorage.setItem(REGION_KEY, r.id); } catch { /* storage off */ } draw(); };
+    return b;
+  }));
+  // the countries of the international items, the most first (decisions.md 185)
+  const byCountry = new Map<string, number>();
+  for (const x of items) if (x.r === 'intl' && x.cc) byCountry.set(x.cc, (byCountry.get(x.cc) ?? 0) + 1);
+  const countrySel = el('select', { className: 'nw-select', testid: 'nw-country-select' },
+    el('option', { value: '', textContent: L('সব দেশ', 'All countries') }),
+    ...[...byCountry.entries()].sort((a, b) => b[1] - a[1]).map(([c, n]) => el('option', { value: c, textContent: `${flag(c)} ${countryName(c)} (${N(n)})`, selected: state.country === c })));
+  countrySel.onchange = () => { state.country = countrySel.value; state.shown = 40; draw(); };
+  countrySel.hidden = state.region === 'bd';
+  const inRegion = (x: Item) => state.region === 'all' || (state.region === 'intl') === (x.r === 'intl');
+  const count = (id: string) => (id === 'saved' ? saved.size : items.filter((x) => inRegion(x) && SECTIONS.find((s) => s.id === id)!.has(x)).length);
   const status = el('p', { className: 'nw-status', testid: 'nw-status' });
   status.textContent = error ? error : ran ? L(`সর্বশেষ হালনাগাদ: ${when(ran)}`, `Last updated: ${when(ran)}`) : '';
   const digest = el('button', { type: 'button', className: 'nw-act', textContent: L('আজকের সংকলন শেয়ার (WhatsApp)', 'Share today’s digest (WhatsApp)'), testid: 'nw-digest' });
@@ -241,10 +276,10 @@ function draw() {
   more.onclick = () => { if (visible().length > state.shown) { state.shown += 40; drawList(); } else { state.days = 90; void fetchFeed(); } };
   root.replaceChildren(
     search,
+    region,
     chips(SECTIONS, state.section, (id) => { state.section = id || 'all'; }, 'nw-section', count),
     chips(TOPICS, state.topic, (id) => { state.topic = id; }, 'nw-topic'),
-    el('div', { className: 'nw-row' }, langSel, srcSel),
-    region,
+    el('div', { className: 'nw-row' }, langSel, srcSel, countrySel),
     el('div', { className: 'nw-row' }, status, digest), ul, more,
     el('p', { className: 'nw-foot', textContent: L('শিরোনাম, ছবি ও খবরের স্বত্ব মূল পত্রিকা বা দপ্তরের। এখানে শুধু শিরোনাম আর লিংক দেখানো হয়; পুরো খবর পড়ুন মূল সাইটে। প্রতি ১৫ মিনিটে হালনাগাদ হয়।', 'Headlines, pictures and stories belong to their publishers. Only headlines and links are shown here; read the story on the original site. Updated every 15 minutes.') }),
     adminKey() ? adminBox() : '',
@@ -259,12 +294,12 @@ async function fetchFeed() {
   try {
     const r = await fetch(`${API}/news/feed?days=${state.days}`);
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const b = await r.json() as { items: Item[]; sources: Source[]; ran: string | null };
-    items = b.items; sources = b.sources; ran = b.ran; error = '';
+    const b = await r.json() as Feed;
+    items = b.items; sources = b.sources; ran = b.ran; countries = b.countries ?? {}; error = '';
     if (state.days === 14) store(CACHE, b);
   } catch {
-    const c = load<{ items: Item[]; sources: Source[]; ran: string | null } | null>(CACHE, null);
-    if (c) { items = c.items; sources = c.sources; ran = c.ran; }
+    const c = load<Feed | null>(CACHE, null);
+    if (c) { items = c.items; sources = c.sources; ran = c.ran; countries = c.countries ?? {}; }
     error = L('ইন্টারনেট পাওয়া যাচ্ছে না — আগের তালিকা দেখানো হচ্ছে।', 'Offline — showing the last list.');
   }
   draw();
@@ -293,10 +328,19 @@ async function shareDigest() {
 }
 
 // ── the owner's side ───────────────────────────────────────────────────────────────────────────────────────────
-interface Digest { to: string[]; last?: string; err?: string; sent?: { day: string; n: number; items: number } }
-async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string } | null } | null> {
+interface ArchiveState { r2: boolean; ia: boolean; last: { at: string; r2: number; ia: number; errors: string[]; looked: string[] } | null }
+interface Suggest { host: string; name: string; url: string; kind: string; legal: string; lang: string; legalCount: number; total: number; sample: string[] }
+interface Copy { item: { t: string; u: string; d: string }; text: string; savedAt: string }
+interface Custom { id: string; bn: string; url: string; kind: string; lang: string; legal: string; region?: string }
+interface Preview { kind: string; url: string; match?: string; total: number; legalCount: number; sample: { t: string; u: string; legal: boolean }[] }
+interface Digest { to: string[]; last?: string; err?: string; sent?: { day: string; n: number; items: number }; test?: { at: string; to: string; ok: boolean; err?: string } }
+async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; u?: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string } | null; custom?: Custom[]; maxCustom?: number; preview?: Preview; error?: string; archive?: ArchiveState; suggest?: Suggest[] } | null> {
   const r = await fetch(`${API}/news/admin`, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + adminKey(), 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  if (!r.ok) { toast(L('হলো না', 'Failed') + ' (' + r.status + ')'); return null; }
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({})) as { error?: string };
+    toast(L('হলো না', 'Failed') + (e.error ? ': ' + e.error : ' (' + r.status + ')'));
+    return null;
+  }
   return r.json();
 }
 function adminBox(): HTMLDetailsElement {
@@ -315,12 +359,18 @@ function adminBox(): HTMLDetailsElement {
     const add = el('button', { type: 'button', className: 'btn primary', textContent: L('যোগ করুন', 'Add'), testid: 'nw-add' });
     add.onclick = async () => { if (!t.value.trim()) return; if (await admin({ op: 'add', item: { t: t.value, x: x.value, u: u.value, g: g.value } })) { toast(L('যোগ হয়েছে', 'Added')); await fetchFeed(); } };
     const pend = el('ul', { className: 'nw-list', testid: 'nw-pending' }, ...a.pending.map((p) => {
-      const title = el('input', { value: p.x.split(/[।\n]/)[0].slice(0, 120) });
-      const ok = el('button', { type: 'button', className: 'nw-act', textContent: L('✓ প্রকাশ', '✓ Publish') });
-      ok.onclick = async () => { if (await admin({ op: 'approve', id: p.id, item: { t: title.value, g: 'obit' } })) await fetchFeed(); };
+      // an SMS, or a post shared from Facebook or LinkedIn (decisions.md 190): the owner gives the headline and the section
+      const title = el('input', { value: p.x.split(/[।\n]/)[0].slice(0, 120), placeholder: L('শিরোনাম লিখুন', 'Write a headline'), testid: 'nw-pending-title' });
+      const death = /মারা|ইন্তেকাল|প্রয়াত|শোক|জানাজা|died|passed away/i.test(p.x);
+      const g = el('select', { testid: 'nw-pending-group' }, ...(['obit', 'court', 'bar', 'news'] as Group[]).map((v) => el('option', { value: v, textContent: L(...GROUP_NAME[v]), selected: v === (death ? 'obit' : 'court') })));
+      const ok = el('button', { type: 'button', className: 'nw-act', textContent: L('✓ প্রকাশ', '✓ Publish'), testid: 'nw-pending-ok' });
+      ok.onclick = async () => { if (!title.value.trim()) { toast(L('একটা শিরোনাম দিন', 'Give it a headline')); return; } if (await admin({ op: 'approve', id: p.id, item: { t: title.value, g: g.value } })) await fetchFeed(); };
       const no = el('button', { type: 'button', className: 'nw-act', textContent: L('✗ বাদ', '✗ Drop') });
       no.onclick = async () => { if (await admin({ op: 'reject', id: p.id })) void fill(); };
-      return el('li', { className: 'nw-item noimg' }, el('p', { className: 'nw-note', textContent: `${p.from ? p.from + ' · ' : ''}${when(p.at)}\n${p.x}` }), title, el('div', { className: 'nw-acts' }, ok, no));
+      return el('li', { className: 'nw-item noimg' },
+        el('p', { className: 'nw-note', textContent: `${p.from ? p.from + ' · ' : ''}${when(p.at)}${p.x ? '\n' + p.x : ''}` }),
+        p.u ? el('a', { className: 'nw-act', href: p.u, target: '_blank', rel: 'noopener noreferrer', textContent: L('মূল পোস্ট', 'The post') }) : '',
+        title, g, el('div', { className: 'nw-acts' }, ok, no));
     }));
     const rows = (h?.sources ?? []) as { id: string; bn: string; ok?: boolean; n?: number; err?: string; okAt?: string; off: boolean; checked: boolean }[];
     const table = el('table', { className: 'nw-health', testid: 'nw-health' }, ...rows.map((s) => {
@@ -337,19 +387,33 @@ function adminBox(): HTMLDetailsElement {
     const to = el('textarea', { value: dg.to.join('\n'), placeholder: L('একেক লাইনে একটা ইমেইল ঠিকানা', 'One e-mail address per line'), testid: 'nw-digest-to' });
     const saveTo = el('button', { type: 'button', className: 'btn', textContent: L('সেভ করুন', 'Save'), testid: 'nw-digest-save' });
     saveTo.onclick = async () => { const r = await admin({ op: 'digest', to: to.value }); if (r) { toast(L(`${N(r.digest?.to.length ?? 0)}টি ঠিকানা রাখা হলো`, `${r.digest?.to.length ?? 0} addresses kept`)); } };
+    const testNow = el('button', { type: 'button', className: 'btn', textContent: L('এখনই টেস্ট মেইল পাঠান', 'Send a test mail now'), testid: 'nw-digest-test' });
+    testNow.onclick = async () => {
+      const first = to.value.split(/[\s,;]+/).find((x) => x.includes('@')) ?? '';
+      testNow.disabled = true;
+      const r = await admin({ op: 'digestTest', to: first }) as { to?: string; items?: number } | null;
+      testNow.disabled = false;
+      if (r) toast(L(`টেস্ট মেইল গেল: ${r.to} (${N(r.items ?? 0)}টি খবর)। Spam-ও দেখবেন।`, `Test mail sent to ${r.to} (${r.items ?? 0} items). Check spam too.`));
+      void fill();
+    };
+    const tst = dg.test;
+    const testNote = tst ? (tst.ok ? L(`শেষ টেস্ট: ${tst.to}-এ গেছে`, `Last test: sent to ${tst.to}`) : L('শেষ টেস্ট যায়নি: ', 'Last test failed: ') + (tst.err ?? '')) : '';
     const dgNote = !a.mail ? L('ইমেইল চালু হয়নি: RESEND_API_KEY secret লাগবে (docs/COURT-WORKER.md)।', 'E-mail is not set up: the RESEND_API_KEY secret is needed.')
       : dg.err ? L('শেষবার পাঠানো যায়নি: ', 'Last send failed: ') + dg.err
         : dg.sent ? L(`শেষবার: ${dg.sent.day}, ${N(dg.sent.n)} জনকে, ${N(dg.sent.items)}টি খবর`, `Last: ${dg.sent.day}, to ${dg.sent.n}, ${dg.sent.items} items`) : L('এখনো পাঠানো হয়নি।', 'Not sent yet.');
     body.replaceChildren(
+      suggestBox(a.suggest ?? [], fill),
+      addSourceBox(a.custom ?? [], a.maxCustom ?? 15, fill),
+      archiveBox(a.archive),
       el('h3', { textContent: L('সকাল ৮টার ইমেইল সংকলন', 'The 8 a.m. e-mail digest') }),
       el('p', { className: 'hint', textContent: L('প্রতিদিন সকাল ৮টায় আগের ২৪ ঘণ্টার আইনি খবর এই ঠিকানাগুলোতে যাবে। প্রতিটা মেইলে "বন্ধ করুন" লিংক থাকে। শুধু তাদের ঠিকানা দিন যারা পেতে রাজি।', 'Every day at 8 a.m. the last 24 hours’ legal news goes to these addresses. Each mail has a stop link. Add only people who agreed.') }),
-      to, saveTo, el('p', { className: 'hint', textContent: dgNote, testid: 'nw-digest-note' }),
+      to, el('div', { className: 'nw-row' }, saveTo, testNow), el('p', { className: 'hint', textContent: dgNote + (testNote ? ' · ' + testNote : ''), testid: 'nw-digest-note' }),
       el('h3', { textContent: L('AI খবর', 'AI stories') }),
       el('p', { className: 'hint', testid: 'nw-ai-note', textContent: !a.ai ? L('চালু হয়নি: Cloudflare-এ GEMINI_API_KEY secret দিন (docs/COURT-WORKER.md)।', 'Not set up: add the GEMINI_API_KEY secret (docs/COURT-WORKER.md).')
         : a.aiRun?.err ? L('শেষবার হয়নি: ', 'Last run failed: ') + a.aiRun.err
           : a.aiRun ? L(`শেষবার: ${when(a.aiRun.at)}, ${N(a.aiRun.n ?? 0)}টি নতুন খবর। প্রতিটা খবরে "সম্পাদনা" আর "লুকান" আছে।`, `Last run: ${when(a.aiRun.at)}, ${a.aiRun.n ?? 0} new. Each story has Edit and Hide.`) : L('এখনো চলেনি (ঘণ্টায় একবার, :৪০-এ)।', 'Not run yet (hourly, at :40).') }),
       el('h3', { textContent: L('নিজে যোগ করুন', 'Add an item') }), t, x, u, g, add,
-      el('h3', { textContent: L(`ফোন থেকে আসা মেসেজ (${N(a.pending.length)})`, `From the phone (${a.pending.length})`) }),
+      el('h3', { textContent: L(`ফোন থেকে আসা মেসেজ ও শেয়ার করা পোস্ট (${N(a.pending.length)})`, `From the phone: messages and shared posts (${a.pending.length})`) }),
       a.inbox ? pend : el('p', { className: 'hint', textContent: L('ইনবক্স চালু হয়নি: Cloudflare-এ NEWS_INBOX_KEY secret দিন (docs/COURT-WORKER.md)।', 'Inbox not set up: add the NEWS_INBOX_KEY secret (docs/COURT-WORKER.md).') }),
       el('h3', { textContent: L('উৎসের অবস্থা', 'Sources') }),
       el('p', { className: 'hint', textContent: L(`শেষবার চলেছে: ${h?.ran ? when(h.ran) : '—'} · ⚠ = ঠিকানা এখনো যাচাই হয়নি`, `Last run: ${h?.ran ? when(h.ran) : '—'} · ⚠ = address not yet checked`) }),
@@ -358,7 +422,113 @@ function adminBox(): HTMLDetailsElement {
   return box;
 }
 
-const cached = load<{ items: Item[]; sources: Source[]; ran: string | null } | null>(CACHE, null);
-if (cached) { items = cached.items; sources = cached.sources; ran = cached.ran; }
+/**
+ * The owner's own sources (decisions.md 186): the guide, the address, a test that shows what it would bring, then
+ * add; the sources added so far, each with "মুছুন".
+ */
+function addSourceBox(list: Custom[], max: number, refresh: () => Promise<void> | void): HTMLElement {
+  const box = el('div', { testid: 'nw-sources-mine' });
+  const guide = el('details', { className: 'nw-guide' }, el('summary', { textContent: L('ঠিকানা কোথায় পাবেন? (গাইড)', 'Where to find the address (guide)') }),
+    el('ol', {},
+      el('li', { textContent: L('পত্রিকার ওয়েবসাইট খুলুন, মেনু থেকে "আইন-আদালত" বা "আইন ও বিচার" বিভাগে যান।', 'Open the paper’s site and go to its law / courts section from the menu.') }),
+      el('li', { textContent: L('ওপরে ঠিকানার বারে চাপুন, পুরো ঠিকানা কপি করুন (iPhone: ঠিকানায় চেপে ধরে "Copy")। যেমন: https://www.jugantor.com/law-justice', 'Tap the address bar and copy the whole address, e.g. https://www.jugantor.com/law-justice') }),
+      el('li', { textContent: L('নিচের "ঠিকানা" ঘরে বসান, "পরীক্ষা করুন" চাপুন। শিরোনামগুলো ঠিক দেখালে "যোগ করুন"।', 'Paste it below and tap Test. If the headlines look right, tap Add.') }),
+      el('li', { textContent: L('আইনের আলাদা বিভাগ না থাকলে: পত্রিকার নিচে (footer) RSS চিহ্ন খুঁজুন, অথবা মূল ঠিকানার শেষে /feed বা /rss.xml লাগিয়ে চেষ্টা করুন। তখন "ধরন"-এ "সাধারণ খবর — আইনি শব্দ দেখে ছাঁকবে" দিন।', 'No law section? Look for an RSS link in the footer, or add /feed or /rss.xml to the home address; then choose “General news — filter by legal words”.') })));
+  const name = el('input', { placeholder: L('নাম (যেমন: যুগান্তর আইন-আদালত)', 'Name (e.g. Jugantor law)'), testid: 'nw-src-name' });
+  const url = el('input', { type: 'url', placeholder: 'https://…', testid: 'nw-src-url' });
+  const legal = el('select', { testid: 'nw-src-legal' },
+    el('option', { value: 'all', textContent: L('শুধু আইনের বিভাগ/ফিড — সব খবর রাখবে', 'A law section/feed — keep everything') }),
+    el('option', { value: 'words', textContent: L('সাধারণ খবর — আইনি শব্দ দেখে ছাঁকবে', 'General news — filter by legal words') }));
+  const lang = el('select', { testid: 'nw-src-lang' }, el('option', { value: 'bn', textContent: 'বাংলা' }), el('option', { value: 'en', textContent: 'English' }));
+  const region = el('select', { testid: 'nw-src-region' }, el('option', { value: 'bd', textContent: L('বাংলাদেশ', 'Bangladesh') }), el('option', { value: 'intl', textContent: L('আন্তর্জাতিক', 'International') }));
+  const out = el('div', { className: 'nw-test', testid: 'nw-src-result' });
+  const add = el('button', { type: 'button', className: 'btn primary', textContent: L('যোগ করুন', 'Add'), disabled: true, testid: 'nw-src-add' });
+  const test = el('button', { type: 'button', className: 'btn', textContent: L('পরীক্ষা করুন', 'Test'), testid: 'nw-src-test' });
+  const body = () => ({ url: url.value.trim(), name: name.value, legal: legal.value, lang: lang.value, region: region.value });
+  const kindName: Record<string, [string, string]> = { rss: ['RSS ফিড', 'RSS feed'], links: ['বিভাগের পাতা', 'Section page'], sitemap: ['সাইটম্যাপ', 'Sitemap'] };
+  test.onclick = async () => {
+    add.disabled = true;
+    out.textContent = L('দেখছি…', 'Checking…');
+    const r = await admin({ op: 'test', ...body() });
+    if (!r?.preview) { out.textContent = L('এই ঠিকানা থেকে খবর পড়া গেল না। আইনের বিভাগের পাতা বা RSS ফিডের ঠিকানা দিন।', 'No news could be read from this address. Try the law section page or an RSS feed.'); return; }
+    const p = r.preview;
+    out.replaceChildren(
+      el('p', { textContent: L(`ধরন: ${kindName[p.kind]?.[0] ?? p.kind} · ${N(p.total)}টি খবর, তার ${N(p.legalCount)}টি আইনি`, `Type: ${kindName[p.kind]?.[1] ?? p.kind} · ${p.total} items, ${p.legalCount} legal`) }),
+      p.url !== body().url ? el('p', { className: 'hint', textContent: L('ফিডের ঠিকানা পাওয়া গেছে: ', 'Feed found: ') + p.url }) : '',
+      el('ul', {}, ...p.sample.map((x) => el('li', { textContent: (x.legal ? '✓ ' : '· ') + (x.t || x.u) }))));
+    add.disabled = p.legalCount === 0 || !name.value.trim();
+    if (!name.value.trim()) out.append(el('p', { className: 'hint', textContent: L('যোগ করতে একটা নাম দিন।', 'Give it a name to add it.') }));
+  };
+  name.oninput = () => { if (out.childElementCount) add.disabled = !name.value.trim(); };
+  add.onclick = async () => { if (await admin({ op: 'addSource', ...body() })) { toast(L('উৎস যোগ হয়েছে — পরের রানে (১৫ মিনিটের মধ্যে) খবর আসবে', 'Source added — news comes with the next run (within 15 minutes)')); await refresh(); } };
+  const mine = el('ul', { className: 'nw-mine', testid: 'nw-src-list' }, ...list.map((c) => {
+    const rm = el('button', { type: 'button', className: 'nw-act', textContent: L('মুছুন', 'Remove'), testid: 'nw-src-remove' });
+    rm.onclick = async () => { if (confirm(L(`"${c.bn}" উৎসটি মুছবেন?`, `Remove “${c.bn}”?`)) && await admin({ op: 'removeSource', id: c.id })) await refresh(); };
+    return el('li', {}, el('span', { textContent: `${c.bn} — ${kindName[c.kind]?.[en ? 1 : 0] ?? c.kind}` }), ' ', rm);
+  }));
+  box.append(
+    el('h3', { textContent: L(`নতুন উৎস যোগ করুন (${N(list.length)}/${N(max)})`, `Add a source (${list.length}/${max})`) }),
+    guide, name, url, el('div', { className: 'nw-row' }, legal, lang, region), el('div', { className: 'nw-row' }, test, add), out,
+    list.length ? el('p', { className: 'hint', textContent: L('আপনার যোগ করা উৎস:', 'Your sources:') }) : '', mine);
+  return box;
+}
+
+/** the owner's own copy of an item, read from R2 through the Worker (decisions.md 187) */
+async function showCopy(id: string, d: string) {
+  const r = await fetch(`${API}/news/admin?copy=${encodeURIComponent(id)}&d=${encodeURIComponent(d.slice(0, 10))}`, { headers: { Authorization: 'Bearer ' + adminKey() } });
+  if (!r.ok) { toast(L('কপি পাওয়া গেল না', 'No copy found')); return; }
+  const c = await r.json() as Copy;
+  const shade = el('div', { className: 'nw-copy-shade', testid: 'nw-copy-view' });
+  const close = el('button', { type: 'button', className: 'nw-act', textContent: L('বন্ধ', 'Close'), onclick: () => shade.remove() });
+  shade.append(el('div', { className: 'nw-copy' },
+    el('div', { className: 'nw-acts' }, close),
+    el('h3', { textContent: c.item.t }),
+    el('p', { className: 'hint', textContent: L(`সংরক্ষণ: ${when(c.savedAt)} · মূল: `, `Saved: ${when(c.savedAt)} · original: `) + c.item.u }),
+    el('div', { className: 'nw-copy-text', textContent: c.text || L('(পাতা থেকে লেখা পাওয়া যায়নি)', '(no text could be read from the page)') })));
+  shade.onclick = (e) => { if (e.target === shade) shade.remove(); };
+  document.body.append(shade);
+}
+
+/** proposed sources (decisions.md 187): one tap adds, one tap turns down for good */
+function suggestBox(list: Suggest[], refresh: () => Promise<void> | void): HTMLElement {
+  const box = el('div', { testid: 'nw-suggest' }, el('h3', { textContent: L(`প্রস্তাবিত উৎস (${N(list.length)})`, `Proposed sources (${list.length})`) }));
+  if (!list.length) box.append(el('p', { className: 'hint', textContent: L('এখনো কিছু নেই। সার্ভার প্রতি আধা ঘণ্টায় দুটো করে পত্রিকা দেখে আইনের বিভাগ খোঁজে; পাওয়া গেলে এখানে আসবে।', 'Nothing yet. Every half hour the server looks at two papers for a law section; what it finds comes here.') }));
+  const ul = el('ul', { className: 'nw-list' }, ...list.map((sg) => {
+    const add = el('button', { type: 'button', className: 'nw-act', textContent: L('✓ যোগ করুন', '✓ Add'), testid: 'nw-suggest-add' });
+    add.onclick = async () => { if (await admin({ op: 'addSuggested', host: sg.host })) { toast(L('যোগ হয়েছে', 'Added')); await refresh(); } };
+    const no = el('button', { type: 'button', className: 'nw-act', textContent: L('✗ বাদ দিন', '✗ Turn down'), testid: 'nw-suggest-no' });
+    no.onclick = async () => { if (await admin({ op: 'dismiss', host: sg.host })) await refresh(); };
+    return el('li', { className: 'nw-item noimg' },
+      el('div', {}, el('strong', { textContent: sg.name }), el('p', { className: 'hint', textContent: `${sg.url} · ${sg.legal === 'all' ? L('আইনের বিভাগ', 'law section') : L('সাধারণ ফিড, ছেঁকে', 'general feed, filtered')} · ${L(`${N(sg.total)}টির ${N(sg.legalCount)}টি আইনি`, `${sg.legalCount} of ${sg.total} legal`)}` }),
+        el('ul', { className: 'nw-test' }, ...sg.sample.map((t) => el('li', { textContent: t })))),
+      el('div', { className: 'nw-acts' }, add, no));
+  }));
+  box.append(ul);
+  return box;
+}
+
+/** the archive's state, and the owner's copies month by month (decisions.md 187) */
+function archiveBox(a?: ArchiveState): HTMLElement {
+  const on = (b?: boolean) => (b ? '✓' : '✗');
+  const box = el('div', { testid: 'nw-archive' }, el('h3', { textContent: L('আর্কাইভ', 'Archive') }),
+    el('p', { className: 'hint', textContent: L(`নিজের কপি (R2): ${on(a?.r2)} · archive.org: ${on(a?.ia)}`, `Own copy (R2): ${on(a?.r2)} · archive.org: ${on(a?.ia)}`) + (a?.last ? L(` · শেষবার ${when(a.last.at)}: ${N(a.last.r2)}টি নিজের কপি, ${N(a.last.ia)}টি archive.org`, ` · last ${when(a.last.at)}: ${a.last.r2} own, ${a.last.ia} archive.org`) : '') }));
+  if (a?.last?.errors?.length) box.append(el('p', { className: 'hint nw-bad', textContent: a.last.errors.join(' · ') }));
+  if (!a?.r2 || !a?.ia) box.append(el('p', { className: 'hint', textContent: L('চালু করার ধাপ: docs/COURT-WORKER.md → "The legal news archive"।', 'To turn on: docs/COURT-WORKER.md → “The legal news archive”.') }));
+  if (a?.r2) {
+    const month = el('input', { type: 'month', value: new Date().toISOString().slice(0, 7), testid: 'nw-archive-month' });
+    const list = el('ul', { className: 'nw-mine', testid: 'nw-archive-list' });
+    const show = el('button', { type: 'button', className: 'btn', textContent: L('এই মাসের আর্কাইভ দেখুন', 'Show this month'), testid: 'nw-archive-show' });
+    show.onclick = async () => {
+      const r = await fetch(`${API}/news/admin?month=${encodeURIComponent(month.value)}`, { headers: { Authorization: 'Bearer ' + adminKey() } });
+      const b = r.ok ? await r.json() as { items: { id: string; t: string; d: string; u: string }[] } : { items: [] };
+      list.replaceChildren(...(b.items.length ? b.items.map((x) => el('li', {}, el('span', { textContent: `${when(x.d)} — ${x.t}` }), el('button', { type: 'button', className: 'nw-act', textContent: L('আমার কপি', 'My copy'), onclick: () => void showCopy(x.id, x.d) }))) : [el('li', { textContent: L('এই মাসে কিছু নেই।', 'Nothing this month.') })]));
+    };
+    box.append(el('div', { className: 'nw-row' }, month, show), list);
+  }
+  return box;
+}
+
+const cached = load<Feed | null>(CACHE, null);
+if (cached) { items = cached.items; sources = cached.sources; ran = cached.ran; countries = cached.countries ?? {}; }
 draw();
 void fetchFeed();

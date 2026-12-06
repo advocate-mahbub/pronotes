@@ -10,6 +10,7 @@ import path from 'node:path';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { fetchApps } from './fetch-craft-apps.mjs';
+import { themeCss } from './theme-css.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const site = path.join(here, '..', 'apps-site');
@@ -23,7 +24,9 @@ const input = Object.fromEntries(Object.entries(pages).map(([k, f]) => [k, path.
 // Keyman's compiler (the layout maker's .kmp button, decisions.md 111) runs in the page: its crash reporter
 // (@sentry/node) is swapped for a stand-in that sends nothing
 const resolve = { alias: { '@sentry/node': path.join(site, 'layout', 'no-sentry.ts') } };
-await build({ ...quiet, root: site, base: '/', publicDir: path.join(site, 'public'), resolve, build: { outDir: out, emptyOutDir: true, rolldownOptions: { input } } });
+// the day/night button's colours (decisions.md 184)
+const css = { postcss: { plugins: [themeCss()] } };
+await build({ ...quiet, root: site, base: '/', publicDir: path.join(site, 'public'), resolve, css, build: { outDir: out, emptyOutDir: true, rolldownOptions: { input } } });
 for (const name of ['sw', 'bridge']) {
   await build({
     ...quiet, publicDir: false,

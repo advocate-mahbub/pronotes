@@ -28,6 +28,7 @@ import { InterimText } from './interim';
 import { FindReplace } from './find-replace';
 import { Pagination, type PageLayout } from './pagination';
 import { TableTools } from './table-tools';
+import { TabKey } from './tab-key';
 import { TableTouch, TouchTableView } from './table-touch';
 import { WordShortcuts } from './word-shortcuts';
 import { SelectionKeys } from './selection-keys';
@@ -115,6 +116,8 @@ export function editorExtensions(bornona: Partial<BornonaOptions> & Pick<Bornona
     LineNumbers.configure({ getLayout: opts.getLayout ?? (() => ({ on: false }) as PageLayout) }),
     // before the typing engine: Shift+←/→ move the selection's moving end (decisions.md 142)
     SelectionKeys,
+    // Tab types a tab (Word's way); lists and tables keep their own Tab (decisions.md 192)
+    TabKey,
     BornonaExtension.configure(bornona),
     WordShortcuts.configure({
       getBijoyFont: () => bornona.getConfig().ansi?.bijoyFont,

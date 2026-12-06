@@ -114,3 +114,42 @@ export function parseOg(html, base = '') {
   const ds = short(text(meta('og:description') || meta('description')));
   return { t: text(t), ...(i ? { i: abs(i, base) } : {}), ...(d ? { d } : {}), ...(ds ? { ds } : {}) };
 }
+
+/**
+ * GDELT's article list (decisions.md 185): [{ t, u, d, i?, o (the outlet's country) }]. Its time is
+ * "20261205T120000Z".
+ */
+export function parseGdelt(json) {
+  let b;
+  try { b = typeof json === 'string' ? JSON.parse(json) : json; } catch { return []; }
+  return (b?.articles ?? []).map((a) => {
+    const m = String(a.seendate ?? '').match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/);
+    const d = m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.000Z` : '';
+    const i = /^https:\/\//.test(a.socialimage ?? '') ? a.socialimage : '';
+    return { t: text(a.title), u: String(a.url ?? ''), d, ...(i ? { i } : {}), o: String(a.sourcecountry ?? '') };
+  }).filter((x) => x.t && /^https?:\/\//.test(x.u));
+}
+
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+export const asciiDigits = (s) => String(s ?? '').replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
+
+/**
+ * A government office's notice board on the national portal (lawjusticediv.gov.bd/site/view/notices and its kind;
+ * decisions.md 189): a table, one notice a row — the title, the PDF, the date (Bangla digits), and the notice's
+ * own page under /pages/notices/. [{ t, u (the page, else the PDF), f (the PDF), d }]
+ */
+export function parsePortal(html, base) {
+  const out = [];
+  for (const row of html.match(/<tr[\s>][\s\S]*?<\/tr>/gi) ?? []) {
+    const cells = row.match(/<td[\s>][\s\S]*?<\/td>/gi) ?? [];
+    if (cells.length < 3) continue;
+    const hrefs = [...row.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map((m) => abs(m[1], base)).filter(Boolean);
+    const page = hrefs.find((h) => /\/pages\/notices\//.test(decodeURI(h))) ?? '';
+    const pdf = hrefs.find((h) => /\.pdf(\?|$)/i.test(h)) ?? '';
+    const t = text(cells[1]);
+    const day = cells.map((c) => dmy(asciiDigits(text(c)))).find(Boolean) ?? '';
+    if (!t || !(page || pdf)) continue;
+    out.push({ t, u: page || pdf, ...(pdf ? { f: pdf } : {}), ...(day ? { d: day } : {}) });
+  }
+  return out;
+}

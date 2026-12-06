@@ -49,7 +49,7 @@ test('law book: year in English digits finds Bangla years; English page has Engl
 });
 
 test('law book: spelling-forgiving search, other names, nothing-here help, sorting, repealed by', async ({ page }) => {
-  // decisions.md 125: বারি / ভারী find বাড়ী ভাড়া; দণ্ডবিধি finds the Penal Code; থামাধি finds তামাদি
+  // decisions.md 125: বারি / ভারী find বাড়ী ভাড়া; দণ্ডবিধি finds the Penal Code; থামাধি finds তামাদি
   for (const q of ['বারি ভারা', 'ভারী']) {
     await page.goto(APPS + '/laws/?q=' + encodeURIComponent(q));
     await expect(page.locator('[data-testid=lb-link][href$="/act-748.html"]')).toBeVisible();
@@ -102,4 +102,29 @@ test('law book: recent changes, new chip, and a notice of changes since the last
   await page.goto(APPS + '/laws/?view=all&q=' + encodeURIComponent('ভোটার তালিকা সংশোধন ২০২৬'));
   await page.getByTestId('lb-all-filters').getByText('সব ধরন').click();
   await expect(page.getByTestId('lb-item').filter({ hasText: 'ভোটার তালিকা (সংশোধন) আইন, ২০২৬' }).getByTestId('lb-new')).toBeVisible();
+});
+
+// decisions.md 193: "498, Penal Code" — the section's link above the list; ?go=1 goes there in the same tab
+test('law book: a section search links straight to the section', async ({ page }) => {
+  await page.goto(APPS + '/laws/');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  await page.getByTestId('lb-search').fill('৪৯৮, দণ্ডবিধি');
+  const go = page.getByTestId('lb-section-link').first();
+  await expect(go).toContainText('ধারা ৪৯৮');
+  await expect(go).toContainText('Penal Code');
+  await expect(go).toHaveAttribute('href', 'http://court.test/law/section?act=11&s=498&go=1');
+  // the list shows the law itself
+  await expect(page.getByTestId('lb-list')).toContainText('Penal Code');
+  await page.getByTestId('lb-search').fill('অনুচ্ছেদ ১০২ সংবিধান');
+  await expect(page.getByTestId('lb-section-link').first()).toContainText('অনুচ্ছেদ ১০২');
+  await page.getByTestId('lb-search').fill('CrPC 498');
+  await expect(page.getByTestId('lb-section-link').first()).toHaveAttribute('href', /act=75&s=498/);
+  // a plain search has no section box
+  await page.getByTestId('lb-search').fill('পারিবারিক আদালত');
+  await expect(page.getByTestId('lb-section')).toBeHidden();
+  // from the one search box: straight to the section
+  await page.route('http://court.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>section page</h1>' }));
+  await page.goto(APPS + '/laws/?q=' + encodeURIComponent('498, penal code') + '&go=1');
+  await expect(page).toHaveURL(/court\.test\/law\/section\?act=11&s=498&go=1/);
 });

@@ -65,3 +65,7 @@
 .app-icon-name { max-width: 100%; font: 500 13px var(--f-sans); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-icon-dot { position: absolute; top: 0; right: calc(50% - 36px); width: 12px; height: 12px; border-radius: 50%; background: var(--gold); border: 2px solid var(--bg); }
 .app-icon-info { position: absolute; z-index: 5; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 240px; margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 8px 22px rgba(0, 0, 0, .2); font: 13px/1.45 var(--f-sans); color: var(--fg); }
+/* one search box for everything (decisions.md 193) */
+.craft-omni { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 12px; }
+.craft-omni input { flex: 1 1 220px; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--line, #ccc); border-radius: 10px; font: inherit; background: var(--sheet, #fff); color: inherit; }
+.craft-omni-where { flex-basis: 100%; margin: 0; font-size: 13px; opacity: .75; }

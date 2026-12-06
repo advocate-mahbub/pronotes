@@ -16,6 +16,9 @@ export const TOPICS = {
   lower: W('জজ আদালত|জজ কোর্ট|ম্যাজিস্ট্রেট|দায়রা|বিচারিক আদালত|আদালত|বিচারক|magistrate|sessions court|judge court|district judge|\\bcourt\\b|\\bjudge\\b'),
   law: W('অধ্যাদেশ|আইন পাস|বিল পাস|সংশোধনী|বিধিমালা|প্রজ্ঞাপন|গেজেট|আইন সংশোধন|নতুন আইন|খসড়া আইন|আইন মন্ত্রণালয়|আইন উপদেষ্টা|আইনমন্ত্রী|ordinance|\\bbill\\b|\\bact\\b|amendment|\\brules\\b|gazette|legislation|law ministry|law adviser|law minister'),
   tribunal: W('ট্রাইব্যুনাল|tribunal'),
+  // judges' and officers' transfers and postings, and the courts' holidays (decisions.md 189)
+  transfer: W('বদলি|পদায়ন|অবমুক্ত|যোগদান|পদোন্নতি|বেঞ্চ গঠন|বেঞ্চ পুনর্গঠন|transferred|posting|bench reconstituted'),
+  holiday: W('ছুটি|অবকাশ|বন্ধ থাকবে|holiday|vacation'),
   bar: W('আইনজীবী|বার কাউন্সিল|বার অ্যাসোসিয়েশন|ট্যাক্সেস বার|লেবার ল.?ইয়ার্স|অ্যাটর্নি জেনারেল|lawyer|advocate|bar council|bar association|taxes bar|labour lawyers|attorney general'),
 };
 const WEAK = W('মামলা|জামিন|রায়|সাজা|অভিযোগপত্র|চার্জশিট|শুনানি|খালাস|রিমান্ড|লিগ্যাল নোটিশ|আইনি নোটিশ|\\bcase\\b|\\bbail\\b|verdict|sentenced|charge ?sheet|hearing|acquitted|remand|legal notice');
@@ -54,7 +57,8 @@ export function isLegal(text, words = {}) {
   if ((words.less ?? []).some((w) => w && t.includes(String(w).toLowerCase()))) return false;
   if ((words.more ?? []).some((w) => w && t.includes(String(w).toLowerCase()))) return true;
   if (isSport(t)) return false;
-  if (topicsOf(t, words).length) return true;
+  // a transfer or a holiday word alone does not make news legal ("ঈদের ছুটি"); it only tags what is (decisions.md 189)
+  if (topicsOf(t, words).some((k) => k !== 'transfer' && k !== 'holiday')) return true;
   const weak = t.match(new RegExp(WEAK.source, 'gi')) ?? [];
   return new Set(weak.map((x) => x.toLowerCase())).size >= 2;
 }

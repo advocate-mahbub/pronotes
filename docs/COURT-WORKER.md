@@ -118,6 +118,11 @@ the day sends the last 24 hours' items to everyone in one call (Resend's free pl
 its own stop link (`/news/stop`), which takes the address off the list at once. WhatsApp is never sent to by
 itself: the page's "আজকের সংকলন শেয়ার" button opens the phone's share sheet with the same digest.
 
+To check the mail without waiting for 08:00 (decisions.md 191): the "এখনই টেস্ট মেইল পাঠান" button beside Save sends
+today's digest at once to the first address in the box (it must be saved on the list first), with "পরীক্ষা:" before
+the subject. The day's real digest is not touched. The note under the box shows whether the last test went, and
+Resend's own reason when it did not (for example an unverified domain or a wrong key).
+
 ### AI stories from several sources (decisions.md 182) — needs a Gemini key
 
 1. Get a free key at Google AI Studio (aistudio.google.com → Get API key), signed in with the owner's Google account.
@@ -130,3 +135,51 @@ reads those articles, and publishes up to three stories written in Bangla with [
 "সূত্রে অমিল" list. The admin box on /legal-news/ shows the last run (or its error); each story has সম্পাদনা and
 লুকান for the owner. On Google's free tier what is sent (published news only) may be used by Google to improve its
 products, and the daily limits are Google's to change: if a run fails, the admin box says so.
+
+### The owner's own sources (decisions.md 186)
+
+/legal-news/ → admin box → নতুন উৎস যোগ করুন. Paste a newspaper's law & courts page (or an RSS feed), tap
+পরীক্ষা করুন: the Worker opens it and shows how it will read it and the first headlines. Add keeps it in KV
+(`news:state` → `custom`, at most 15); the next run reads it like the built-in ones; the health list shows it.
+
+### The legal news archive (decisions.md 187)
+
+Every half hour the Worker keeps a copy of each new Bangladesh item. Both parts are optional:
+
+**The owner's own copy (Cloudflare R2)**
+1. Cloudflare → **R2 Object Storage** → (first time: turn R2 on; Cloudflare may ask for a card even for the free
+   10 GB) → **Create bucket** → name `pronotes-news-archive`, location Automatic → Create. Keep it private (no
+   public access).
+2. GitHub → the repository → Settings → Secrets and variables → Actions → **Variables** → New repository
+   variable: `ARCHIVE_BUCKET` = `pronotes-news-archive`.
+3. Run the "Court worker" workflow again (Actions → Court worker → Run workflow), or wait for the next deploy.
+   ⚠ The Cloudflare token must be allowed to use R2 ("Workers R2 Storage: Edit"); if the deploy says the bucket
+   cannot be found or is not allowed, add that permission to the token.
+
+**The archive.org copy**
+1. Make a free account at archive.org (the owner's own e-mail), then open archive.org/account/s3.php → the two keys.
+2. Cloudflare → pronotes-court → Settings → Variables and Secrets → two **Secrets**: `IA_ACCESS_KEY` and
+   `IA_SECRET_KEY` → Deploy.
+
+The admin box on /legal-news/ → আর্কাইভ shows ✓/✗ for each, the last run, and the owner's copies month by month.
+
+### The case diary's locked cloud backup (decisions.md 188)
+
+Uses the same R2 bucket as the news archive (above), under `diary/`. On the owner's device (with the admin key):
+case diary → মামলা → ব্যাকআপ → ক্লাউড ব্যাকআপ → a password (twice) → চালু করুন. The diary is locked on the device
+before it leaves; the Worker refuses an unlocked one. Every day the diary backs itself up once when opened. A new
+device: the same box → the password → ক্লাউড থেকে ফেরত আনুন. **A forgotten password cannot be recovered.**
+
+### Sharing a Facebook or LinkedIn post to the inbox (decisions.md 190)
+
+Needs `NEWS_INBOX_KEY` (above). On the iPhone: Shortcuts → **+** → name it "ProNotes লিগাল নিউজ" → tap ⓘ (details)
+→ **Show in Share Sheet** on, receives **URLs** and **Text** → action **Get Contents of URL**: URL
+`<worker address>/news/inbox`, Method **POST**, Header `Authorization` = `Bearer <the key>`, Request Body **JSON**:
+`text` = *Shortcut Input*. In Facebook or LinkedIn: the post's **Share** (or ⋯ → Copy link → Share) → "ProNotes
+লিগাল নিউজ". The post waits in the admin box with its link; the owner writes the headline, picks the section, ✓.
+
+## Straight to a section of a law (decisions.md 193)
+
+`GET /law/section?act=11&s=498` reads the law's page on bdlaws (kept a day) and answers with the section's own page;
+with `&go=1` it sends the browser there, or to the law's page when the section is not listed. The law book and the
+one search box on ProNotes' apps screen use it. Nothing to set up: it is part of the same Worker.

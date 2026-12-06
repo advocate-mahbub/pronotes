@@ -88,3 +88,132 @@ test('legal news: an AI story shows its sources folded in; the owner edits it', 
   await expect(page.getByTestId('nw-story')).toContainText('সংশোধিত শিরোনাম');
   expect(posted[0]).toMatchObject({ op: 'edit', id: 'aiab', t: 'সংশোধিত শিরোনাম', body: ['ঢাকার জমি অধিগ্রহণের বৈধতা প্রশ্নে রুল [১][২]।'] });
 });
+
+// decisions.md 185: Bangladesh, the world, or both; the world's items by country, with a flag
+test('legal news: international items sit apart, by country; the choice is kept', async ({ page }) => {
+  const feed = { ...FEED,
+    sources: [...FEED.sources, { id: 'gdelt', bn: 'বিশ্বের পত্রিকা (GDELT)', en: 'World press (GDELT)', group: 'news', lang: 'en', home: 'https://api.gdeltproject.org', region: 'intl' }],
+    countries: { IN: { bn: 'ভারত', en: 'India' }, GB: { bn: 'যুক্তরাজ্য', en: 'United Kingdom' } },
+    items: [...FEED.items,
+      { id: 'w1', t: 'Indian Supreme Court strikes down sedition law', u: 'https://w.test/1', s: 'gdelt', d: now, g: 'news', l: 'en', k: ['hc'], r: 'intl', cc: 'IN' },
+      { id: 'w2', t: 'UK court rules on asylum plan', u: 'https://w.test/2', s: 'gdelt', d: now, g: 'news', l: 'en', k: ['lower'], r: 'intl', cc: 'GB' },
+      { id: 'w3', t: 'Delhi High Court on bail', u: 'https://w.test/3', s: 'gdelt', d: now, g: 'news', l: 'en', k: ['hc'], r: 'intl', cc: 'IN' }],
+  };
+  await page.route('http://court.test/**', (route) => route.fulfill({ json: feed, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.reload();
+  const items = page.getByTestId('nw-item');
+  await expect(items).toHaveCount(4); // Bangladesh first
+  await expect(page.getByTestId('nw-country-select')).toBeHidden();
+  await page.getByTestId('nw-region-intl').click();
+  await expect(items).toHaveCount(3);
+  await expect(items.first().getByTestId('nw-country')).toContainText(/ভারত|যুক্তরাজ্য/);
+  await page.getByTestId('nw-country-select').selectOption('IN');
+  await expect(items).toHaveCount(2);
+  await page.reload();
+  await expect(page.getByTestId('nw-region-intl')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('nw-region-all').click();
+  await expect(items).toHaveCount(7);
+});
+
+// decisions.md 186: the owner adds a source by its address, after a test that shows what it brings
+test('legal news: the owner tests and adds a source of their own', async ({ page }) => {
+  const custom: unknown[] = [];
+  const posted: { op: string }[] = [];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') {
+      const b = route.request().postDataJSON();
+      posted.push(b);
+      if (b.op === 'test') return route.fulfill({ json: { ok: true, preview: { kind: 'links', url: b.url, match: '/law-justice/', total: 3, legalCount: 3, sample: [{ t: 'হাইকোর্টে রিট খারিজ', u: 'https://p.test/1', legal: true }] } }, headers: h });
+      if (b.op === 'addSource') { custom.push({ id: 'c1', bn: b.name, url: b.url, kind: 'links', lang: 'bn', legal: 'all' }); return route.fulfill({ json: { ok: true, custom }, headers: h }); }
+    }
+    const body = u.pathname === '/news/feed' ? FEED : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], digest: { to: [] }, custom, maxCustom: 15 };
+    return route.fulfill({ json: body, headers: h });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  await page.getByTestId('nw-admin').locator('summary').click();
+  await page.getByTestId('nw-src-url').fill('https://paper.test/law-justice');
+  await page.getByTestId('nw-src-test').click();
+  await expect(page.getByTestId('nw-src-result')).toContainText('হাইকোর্টে রিট খারিজ');
+  await expect(page.getByTestId('nw-src-add')).toBeDisabled(); // a name first
+  await page.getByTestId('nw-src-name').fill('নমুনা আইন-আদালত');
+  await expect(page.getByTestId('nw-src-add')).toBeEnabled();
+  await page.getByTestId('nw-src-add').click();
+  await expect(page.getByTestId('nw-src-list')).toContainText('নমুনা আইন-আদালত');
+  expect(posted.map((x) => x.op)).toEqual(['test', 'addSource']);
+});
+
+// decisions.md 187: the archive links, the owner's own copy, and a proposed source added with one tap
+test('legal news: archive links, my copy, and a proposal added with one tap', async ({ page }) => {
+  const feed = { ...FEED, items: FEED.items.map((x) => (x.id === 'a1' ? { ...x, wb: 'https://web.archive.org/web/https://news.test/a1', ar: 'news/2026/12/05/a1.json' } : x)) };
+  let suggest = [{ host: 'sample.test', name: 'নমুনা বার্তা', url: 'https://www.sample.test/law-courts', kind: 'links', legal: 'all', lang: 'bn', legalCount: 3, total: 3, sample: ['হাইকোর্টে রিট খারিজ'] }];
+  const posted: { op: string }[] = [];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') { posted.push(route.request().postDataJSON()); suggest = []; return route.fulfill({ json: { ok: true, suggest, custom: [] }, headers: h }); }
+    if (u.searchParams.get('copy')) return route.fulfill({ json: { item: { t: 'হাইকোর্টের রুল জারি', u: 'https://news.test/a1', d: now }, text: 'পুরো খবরের লেখা এখানে।', savedAt: now }, headers: h });
+    const body = u.pathname === '/news/feed' ? feed : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], digest: { to: [] }, custom: [], maxCustom: 15, suggest, archive: { r2: true, ia: true, last: null } };
+    return route.fulfill({ json: body, headers: h });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  const a1 = page.locator('#n-a1');
+  await expect(a1.getByTestId('nw-wayback')).toHaveAttribute('href', 'https://web.archive.org/web/https://news.test/a1');
+  await a1.getByTestId('nw-copy').click();
+  await expect(page.getByTestId('nw-copy-view')).toContainText('পুরো খবরের লেখা এখানে।');
+  await page.getByTestId('nw-copy-view').getByRole('button').first().click();
+  await page.getByTestId('nw-admin').locator('summary').click();
+  await expect(page.getByTestId('nw-suggest')).toContainText('নমুনা বার্তা');
+  await page.getByTestId('nw-suggest-add').click();
+  await expect(page.getByTestId('nw-suggest')).toContainText('প্রস্তাবিত উৎস (০)');
+  expect(posted[0]).toEqual({ op: 'addSuggested', host: 'sample.test' });
+});
+
+// decisions.md 190: a shared Facebook post waits in the inbox; the owner gives it a headline and a section
+test('legal news: a shared post is published from the inbox with its section', async ({ page }) => {
+  const posted: unknown[] = [];
+  const pending = [{ id: 'p1', x: 'জেলা জজ আদালতে আগামী রবিবার ছুটি থাকবে', u: 'https://www.facebook.com/court/posts/1', from: 'facebook.com', at: now }];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') { posted.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true }, headers: h }); }
+    const body = u.pathname === '/news/feed' ? FEED : u.pathname === '/news/health' ? { sources: [] } : { pending, blocked: [], digest: { to: [] }, custom: [], maxCustom: 15, inbox: true, archive: { r2: false, ia: false, last: null } };
+    return route.fulfill({ json: body, headers: h });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  await page.getByTestId('nw-admin').locator('summary').click();
+  const box = page.getByTestId('nw-pending');
+  await expect(box).toContainText('facebook.com');
+  await expect(box.getByTestId('nw-pending-group')).toHaveValue('court');
+  await box.getByTestId('nw-pending-title').fill('জেলা জজ আদালতে রবিবার ছুটি');
+  await box.getByTestId('nw-pending-ok').click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toEqual({ op: 'approve', id: 'p1', item: { t: 'জেলা জজ আদালতে রবিবার ছুটি', g: 'court' } });
+});
+
+// decisions.md 191: a test mail at once from the admin box
+test('legal news: the test mail button sends to the first saved address', async ({ page }) => {
+  const posted: { op: string; to?: string }[] = [];
+  let digest: { to: string[]; test?: { at: string; to: string; ok: boolean } } = { to: ['me@x.test'] };
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') {
+      posted.push(route.request().postDataJSON());
+      digest = { ...digest, test: { at: now, to: 'me@x.test', ok: true } };
+      return route.fulfill({ json: { ok: true, to: 'me@x.test', items: 2, digest }, headers: h });
+    }
+    const body = u.pathname === '/news/feed' ? FEED : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], mail: true, digest, custom: [], maxCustom: 15, archive: { r2: false, ia: false, last: null } };
+    return route.fulfill({ json: body, headers: h });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  await page.getByTestId('nw-admin').locator('summary').click();
+  await page.getByTestId('nw-digest-test').click();
+  await expect(page.getByTestId('nw-digest-note')).toContainText('me@x.test');
+  expect(posted[0]).toEqual({ op: 'digestTest', to: 'me@x.test' });
+});
