@@ -111,6 +111,37 @@ describe('Gemini Live engine', () => {
     expect(mic.close).toHaveBeenCalled();
   });
 
+  // decisions.md 192: back from WhatsApp, the old session hears but gives no text
+  it('it worked before, then goes deaf: a fresh microphone and connection before giving up', async () => {
+    const e = make();
+    await start(e);
+    FakeWS.all[0].say({ serverContent: { inputTranscription: { text: 'আগে কাজ করছিল' } } });
+    await flush();
+    const firstMic = mic;
+    for (let s = 0; s <= DEAF_MS / 1000 + 1; s++) { t += 1000; mic.feed(0.1); vi.advanceTimersByTime(1000); await flush(); }
+    expect(FakeWS.all.length).toBe(2); // the first retry: a new connection
+    for (let s = 0; s <= DEAF_MS / 1000 + 1; s++) { t += 1000; mic.feed(0.1); vi.advanceTimersByTime(1000); await flush(); }
+    expect(states.at(-1)).toBe('live'); // not "deaf" yet: started again from scratch
+    expect(firstMic.close).toHaveBeenCalled();
+    expect(mic.open).toHaveBeenCalledTimes(2);
+    expect(FakeWS.all.length).toBe(3);
+    for (let s = 0; s <= DEAF_MS / 1000 + 1; s++) { t += 1000; mic.feed(0.1); vi.advanceTimersByTime(1000); await flush(); }
+    expect(states.at(-1)).toBe('cut:deaf'); // still nothing: now it says so
+  });
+
+  it('pause and a quick ▶: the new connection is not closed by the old pause', async () => {
+    const e = make();
+    await start(e);
+    const p = e.pause();
+    await flush();
+    const r = e.resume();
+    await flush();
+    vi.advanceTimersByTime(1300);
+    await p; await r; await flush();
+    expect(states.at(-1)).toBe('live');
+    expect(FakeWS.all.at(-1)!.readyState).toBe(1);
+  });
+
   it('a silent microphone is reported', async () => {
     const e = make();
     await start(e);

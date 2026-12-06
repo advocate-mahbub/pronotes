@@ -38,6 +38,33 @@ export function useLiveVoice(o: Opts) {
   opts.current = o;
 
   useEffect(() => () => { void eng.current?.stop(); clearInterval(clock.current); }, []);
+
+  // Leaving the app while Live listens (decisions.md 192): sending the text to WhatsApp and coming back used to
+  // leave a stale microphone and connection behind; Gemini then got sound but gave no text, and the "free limit"
+  // message came up. Now Live pauses when the page is hidden (the words heard so far go in first) and, when the
+  // page is shown again, listens anew with a fresh microphone and connection. A pause the user made stays.
+  const stateNow = useRef<LiveState>('stopped');
+  stateNow.current = state;
+  const away = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    const onVis = () => {
+      const e = eng.current;
+      if (!e) return;
+      if (document.visibilityState === 'hidden') {
+        if (stateNow.current !== 'live' || away.current) return;
+        setInterim(opts.current.editor.view, '');
+        away.current = e.pause().catch(() => {});
+        return;
+      }
+      const was = away.current;
+      if (!was) return;
+      away.current = null;
+      // the pause finishes first (it closes the old connection), then a new one opens
+      void was.then(() => { if (eng.current === e && (stateNow.current === 'paused' || stateNow.current === 'cut')) void e.resume(); });
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
   // the time shown beside ●: runs only while it is listening
   useEffect(() => {
     clearInterval(clock.current);

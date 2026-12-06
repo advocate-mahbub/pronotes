@@ -264,10 +264,40 @@ export class GeminiLive implements LiveEngine {
         void this.connectAny().catch(() => this.stopQuiet('network'));
         return;
       }
+      // It worked earlier in this session (text came back) and now does not: the session went stale, most often after
+      // the phone left the app for a while (WhatsApp, a call) and came back. Not the free limit: once more from
+      // scratch, a new microphone and a new connection, before saying it does not work (decisions.md 192).
+      if (this.everText && !this.fresh) {
+        this.fresh = true;
+        void this.restartAll();
+        return;
+      }
       this.stopQuiet('deaf');
     }
   }
   private everText = false;
+  /** A from-scratch restart was tried in this session (decisions.md 192). */
+  private fresh = false;
+
+  /** Close the microphone and the connection, open both again, and listen on. */
+  private async restartAll() {
+    this.flush();
+    this.mic.close();
+    const old = this.ws;
+    this.ws = null;
+    try { old?.close(); } catch { /* gone */ }
+    clearInterval(this.watch);
+    this.set('starting');
+    this.hookMic();
+    try {
+      await Promise.all([this.mic.open(), this.connectAny()]);
+      this.goLive();
+      this.retried = true; // the fresh session counts as the one retry
+    } catch (e) {
+      this.mic.close();
+      this.set('cut', (e as Error).message || 'network');
+    }
+  }
 
   private stopQuiet(why: string) {
     this.flush();
@@ -318,11 +348,12 @@ export class GeminiLive implements LiveEngine {
   /** Let the last words arrive, then close. */
   private async wind() {
     clearInterval(this.watch);
-    try { this.ws?.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); } catch { /* closed */ }
+    // the connection being closed is the one open now: a ▶ during the wait opens a new one, which must stay
+    const ws = this.ws;
+    try { ws?.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); } catch { /* closed */ }
     await new Promise((r) => setTimeout(r, 1200));
     this.flush();
-    const ws = this.ws;
-    this.ws = null;
+    if (this.ws === ws) this.ws = null;
     try { ws?.close(); } catch { /* gone */ }
   }
 
@@ -331,11 +362,13 @@ export class GeminiLive implements LiveEngine {
     this.state = 'paused';
     this.mic.close();
     await this.wind();
-    this.set('paused');
+    // a ▶ during the wait has started it again: that stays (decisions.md 192)
+    if (this.state === 'paused') this.set('paused');
   }
 
   async resume() {
     this.set('starting');
+    this.fresh = false;
     this.hookMic();
     try {
       await Promise.all([this.mic.open(), this.connectAny()]);
