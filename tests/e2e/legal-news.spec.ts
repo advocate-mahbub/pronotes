@@ -194,3 +194,26 @@ test('legal news: a shared post is published from the inbox with its section', a
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]).toEqual({ op: 'approve', id: 'p1', item: { t: 'জেলা জজ আদালতে রবিবার ছুটি', g: 'court' } });
 });
+
+// decisions.md 191: a test mail at once from the admin box
+test('legal news: the test mail button sends to the first saved address', async ({ page }) => {
+  const posted: { op: string; to?: string }[] = [];
+  let digest: { to: string[]; test?: { at: string; to: string; ok: boolean } } = { to: ['me@x.test'] };
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') {
+      posted.push(route.request().postDataJSON());
+      digest = { ...digest, test: { at: now, to: 'me@x.test', ok: true } };
+      return route.fulfill({ json: { ok: true, to: 'me@x.test', items: 2, digest }, headers: h });
+    }
+    const body = u.pathname === '/news/feed' ? FEED : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], mail: true, digest, custom: [], maxCustom: 15, archive: { r2: false, ia: false, last: null } };
+    return route.fulfill({ json: body, headers: h });
+  });
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  await page.getByTestId('nw-admin').locator('summary').click();
+  await page.getByTestId('nw-digest-test').click();
+  await expect(page.getByTestId('nw-digest-note')).toContainText('me@x.test');
+  expect(posted[0]).toEqual({ op: 'digestTest', to: 'me@x.test' });
+});

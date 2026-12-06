@@ -60,6 +60,42 @@ export function digestFor(all, day, apps, self = '') {
   return { subject, html, text };
 }
 
+/** one recipient's mail, with their own stop link */
+async function mailOf(env, base, to, self) {
+  const stop = `${self}/news/stop?e=${encodeURIComponent(to)}&t=${await stopToken(env, to)}`;
+  return {
+    from: env.MAIL_FROM || 'ProNotes <notify@mahbuburrahman.bd>', to: [to], subject: base.subject,
+    html: base.html + `<p style="color:#888;font-size:12px">এই মেইল আর না চাইলে: <a href="${esc(stop)}">বন্ধ করুন</a></p></div>`,
+    text: base.text + `\nআর না চাইলে: ${stop}\n`,
+    headers: { 'List-Unsubscribe': `<${stop}>` },
+    ...(env.MAIL_REPLY_TO ? { reply_to: env.MAIL_REPLY_TO } : {}),
+  };
+}
+
+/**
+ * A test mail now (decisions.md 191): the owner presses a button in the admin box and one address on the list
+ * gets today's digest at once, marked as a test, so the mail need not wait for 08:00. The day's real digest is
+ * not touched. Only an address already on the list, so the button cannot mail strangers.
+ */
+export async function digestTest(env, st, items, now, { get, apps, self }, want) {
+  if (!mailReady(env)) return { error: 'RESEND_API_KEY নেই' };
+  const list = st.digest?.to ?? [];
+  const to = cleanEmails(want)[0] ?? list[0];
+  if (!to || !list.includes(to)) return { error: 'ঠিকানাটা আগে তালিকায় সেভ করুন' };
+  const day = new Date(now + 6 * 3600e3).toISOString().slice(0, 10);
+  const from = new Date(now - 24 * 3600e3).toISOString();
+  const hidden = new Set(st.hidden ?? []);
+  const fresh = items.filter((x) => x.d >= from && !hidden.has(x.id) && !(st.blocked ?? []).includes(x.s));
+  const base = fresh.length ? digestFor(fresh, day, apps, self)
+    : { subject: 'আইনি খবর', html: '<div style="font-family:sans-serif;font-size:15px"><p>গত ২৪ ঘণ্টায় কোনো খবর নেই। মেইল ঠিকমতো আসছে, এটুকু দেখানোর জন্য এই মেইল।</p>', text: 'গত ২৪ ঘণ্টায় কোনো খবর নেই।\n' };
+  const mail = await mailOf(env, { ...base, subject: 'পরীক্ষা: ' + base.subject }, to, self);
+  const r = await get('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(mail) });
+  let why = '';
+  if (!r.ok) { try { why = String((await r.json())?.message ?? '').slice(0, 160); } catch { /* no body */ } }
+  st.digest = { ...(st.digest ?? {}), test: { at: new Date(now).toISOString(), to, ok: r.ok, ...(r.ok ? {} : { err: `Resend ${r.status}${why ? ': ' + why : ''}` }) } };
+  return r.ok ? { ok: true, to, items: fresh.length } : { error: st.digest.test.err };
+}
+
 /** whether it is time, and the mail sent once a day; returns how many were sent */
 export async function digestRound(env, st, items, now, { get, apps, self }) {
   const dg = st.digest;
@@ -74,16 +110,7 @@ export async function digestRound(env, st, items, now, { get, apps, self }) {
   if (!fresh.length) return 0;
   const base = digestFor(fresh, day, apps, self);
   const mails = [];
-  for (const to of dg.to) {
-    const stop = `${self}/news/stop?e=${encodeURIComponent(to)}&t=${await stopToken(env, to)}`;
-    mails.push({
-      from: env.MAIL_FROM || 'ProNotes <notify@mahbuburrahman.bd>', to: [to], subject: base.subject,
-      html: base.html + `<p style="color:#888;font-size:12px">এই মেইল আর না চাইলে: <a href="${esc(stop)}">বন্ধ করুন</a></p></div>`,
-      text: base.text + `\nআর না চাইলে: ${stop}\n`,
-      headers: { 'List-Unsubscribe': `<${stop}>` },
-      ...(env.MAIL_REPLY_TO ? { reply_to: env.MAIL_REPLY_TO } : {}),
-    });
-  }
+  for (const to of dg.to) mails.push(await mailOf(env, base, to, self));
   const r = await get('https://api.resend.com/emails/batch', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(mails) });
   if (!r.ok) { dg.err = 'Resend ' + r.status; dg.last = ''; return 0; }
   dg.err = undefined;

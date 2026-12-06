@@ -333,7 +333,7 @@ interface Suggest { host: string; name: string; url: string; kind: string; legal
 interface Copy { item: { t: string; u: string; d: string }; text: string; savedAt: string }
 interface Custom { id: string; bn: string; url: string; kind: string; lang: string; legal: string; region?: string }
 interface Preview { kind: string; url: string; match?: string; total: number; legalCount: number; sample: { t: string; u: string; legal: boolean }[] }
-interface Digest { to: string[]; last?: string; err?: string; sent?: { day: string; n: number; items: number } }
+interface Digest { to: string[]; last?: string; err?: string; sent?: { day: string; n: number; items: number }; test?: { at: string; to: string; ok: boolean; err?: string } }
 async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; u?: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string } | null; custom?: Custom[]; maxCustom?: number; preview?: Preview; error?: string; archive?: ArchiveState; suggest?: Suggest[] } | null> {
   const r = await fetch(`${API}/news/admin`, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + adminKey(), 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
   if (!r.ok) {
@@ -387,6 +387,17 @@ function adminBox(): HTMLDetailsElement {
     const to = el('textarea', { value: dg.to.join('\n'), placeholder: L('একেক লাইনে একটা ইমেইল ঠিকানা', 'One e-mail address per line'), testid: 'nw-digest-to' });
     const saveTo = el('button', { type: 'button', className: 'btn', textContent: L('সেভ করুন', 'Save'), testid: 'nw-digest-save' });
     saveTo.onclick = async () => { const r = await admin({ op: 'digest', to: to.value }); if (r) { toast(L(`${N(r.digest?.to.length ?? 0)}টি ঠিকানা রাখা হলো`, `${r.digest?.to.length ?? 0} addresses kept`)); } };
+    const testNow = el('button', { type: 'button', className: 'btn', textContent: L('এখনই টেস্ট মেইল পাঠান', 'Send a test mail now'), testid: 'nw-digest-test' });
+    testNow.onclick = async () => {
+      const first = to.value.split(/[\s,;]+/).find((x) => x.includes('@')) ?? '';
+      testNow.disabled = true;
+      const r = await admin({ op: 'digestTest', to: first }) as { to?: string; items?: number } | null;
+      testNow.disabled = false;
+      if (r) toast(L(`টেস্ট মেইল গেল: ${r.to} (${N(r.items ?? 0)}টি খবর)। Spam-ও দেখবেন।`, `Test mail sent to ${r.to} (${r.items ?? 0} items). Check spam too.`));
+      void fill();
+    };
+    const tst = dg.test;
+    const testNote = tst ? (tst.ok ? L(`শেষ টেস্ট: ${tst.to}-এ গেছে`, `Last test: sent to ${tst.to}`) : L('শেষ টেস্ট যায়নি: ', 'Last test failed: ') + (tst.err ?? '')) : '';
     const dgNote = !a.mail ? L('ইমেইল চালু হয়নি: RESEND_API_KEY secret লাগবে (docs/COURT-WORKER.md)।', 'E-mail is not set up: the RESEND_API_KEY secret is needed.')
       : dg.err ? L('শেষবার পাঠানো যায়নি: ', 'Last send failed: ') + dg.err
         : dg.sent ? L(`শেষবার: ${dg.sent.day}, ${N(dg.sent.n)} জনকে, ${N(dg.sent.items)}টি খবর`, `Last: ${dg.sent.day}, to ${dg.sent.n}, ${dg.sent.items} items`) : L('এখনো পাঠানো হয়নি।', 'Not sent yet.');
@@ -396,7 +407,7 @@ function adminBox(): HTMLDetailsElement {
       archiveBox(a.archive),
       el('h3', { textContent: L('সকাল ৮টার ইমেইল সংকলন', 'The 8 a.m. e-mail digest') }),
       el('p', { className: 'hint', textContent: L('প্রতিদিন সকাল ৮টায় আগের ২৪ ঘণ্টার আইনি খবর এই ঠিকানাগুলোতে যাবে। প্রতিটা মেইলে "বন্ধ করুন" লিংক থাকে। শুধু তাদের ঠিকানা দিন যারা পেতে রাজি।', 'Every day at 8 a.m. the last 24 hours’ legal news goes to these addresses. Each mail has a stop link. Add only people who agreed.') }),
-      to, saveTo, el('p', { className: 'hint', textContent: dgNote, testid: 'nw-digest-note' }),
+      to, el('div', { className: 'nw-row' }, saveTo, testNow), el('p', { className: 'hint', textContent: dgNote + (testNote ? ' · ' + testNote : ''), testid: 'nw-digest-note' }),
       el('h3', { textContent: L('AI খবর', 'AI stories') }),
       el('p', { className: 'hint', testid: 'nw-ai-note', textContent: !a.ai ? L('চালু হয়নি: Cloudflare-এ GEMINI_API_KEY secret দিন (docs/COURT-WORKER.md)।', 'Not set up: add the GEMINI_API_KEY secret (docs/COURT-WORKER.md).')
         : a.aiRun?.err ? L('শেষবার হয়নি: ', 'Last run failed: ') + a.aiRun.err

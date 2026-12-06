@@ -118,6 +118,11 @@ the day sends the last 24 hours' items to everyone in one call (Resend's free pl
 its own stop link (`/news/stop`), which takes the address off the list at once. WhatsApp is never sent to by
 itself: the page's "আজকের সংকলন শেয়ার" button opens the phone's share sheet with the same digest.
 
+To check the mail without waiting for 08:00 (decisions.md 191): the "এখনই টেস্ট মেইল পাঠান" button beside Save sends
+today's digest at once to the first address in the box (it must be saved on the list first), with "পরীক্ষা:" before
+the subject. The day's real digest is not touched. The note under the box shows whether the last test went, and
+Resend's own reason when it did not (for example an unverified domain or a wrong key).
+
 ### AI stories from several sources (decisions.md 182) — needs a Gemini key
 
 1. Get a free key at Google AI Studio (aistudio.google.com → Get API key), signed in with the owner's Google account.

@@ -20,7 +20,7 @@ import { archiveRound, ownCopy, monthIndex, r2Ready, iaReady } from './archive.j
 import { discoverRound } from './discover.js';
 import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, parsePortal, slugWords, text } from './parse.js';
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
-import { digestRound, cleanEmails, stopToken } from './digest.js';
+import { digestRound, digestTest, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
 import { storiesRound, aiReady } from './stories.js';
 
@@ -382,6 +382,11 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       if (Array.isArray(b.c)) it.c = b.c.map((p) => nukta(String(p)).trim().slice(0, 500)).filter(Boolean);
       it.edited = new Date().toISOString();
     } else if (b.op === 'digest') st.digest = { ...(st.digest ?? {}), to: cleanEmails(b.to) };
+    else if (b.op === 'digestTest') {
+      const r = await digestTest(env, st, await getJSON(kv, 'news:items', []), Date.now(), { get: opts.send ?? fetch, apps: APPS, self: st.self || env.NEWS_SELF || url.origin }, b.to);
+      await putJSON(kv, 'news:state', st);
+      return r.ok ? json({ ...r, digest: st.digest }) : json({ ...r, digest: st.digest }, 502);
+    }
     else if (b.op === 'words') st.words = { more: clean(b.words?.more), less: clean(b.words?.less) };
     else if (b.op === 'add' || b.op === 'approve') {
       // the owner's own item: a death in a district bar, a small bar's notice (decisions.md 180)
@@ -397,7 +402,7 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       items = [item, ...(await getJSON(kv, 'news:items', []))];
       if (pend) st.pending = st.pending.filter((x) => x.id !== pend.id);
     } else if (b.op === 'reject') st.pending = st.pending.filter((x) => x.id !== b.id);
-    else return json({ error: 'op: hide show block unblock words digest edit add approve reject test addSource removeSource addSuggested dismiss' }, 400);
+    else return json({ error: 'op: hide show block unblock words digest digestTest edit add approve reject test addSource removeSource addSuggested dismiss' }, 400);
     if (items) await putJSON(kv, 'news:items', items);
     await putJSON(kv, 'news:state', st);
     return json({ ok: true, blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, digest: st.digest ?? { to: [] }, custom: st.custom ?? [], suggest: st.disc?.suggest ?? [] });
