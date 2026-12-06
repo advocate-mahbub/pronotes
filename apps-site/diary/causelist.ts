@@ -18,7 +18,8 @@ const LOCAL = (() => { try { return location.hostname === 'localhost' ? localSto
 export const COURT_API: string = (LOCAL || BUILT).replace(/\/$/, '');
 
 export interface Bench { court: number; bench: number; name: string; judges: string[]; note?: string; total: number | null }
-export interface Row { sl: number; type: string; no: number; mark?: string; year: number; district: string; first: string; second: string; advocates: string[]; result: string; heading: string }
+/** a row of a list; a fresh matter not yet given a case number has its Tender number instead, type "Tender", year 0 */
+export interface Row { sl: number; type: string; no: number; mark?: string; year: number; district: string; first: string; second: string; advocates: string[]; result: string; heading: string; tender?: number }
 export interface Hit { date: string; div: 1 | 2; bench: Bench; row: Row; kase?: Case; mine: boolean; sure: boolean; source: string }
 export interface BenchHit { date: string; div: 1 | 2; bench: Bench }
 
@@ -44,8 +45,21 @@ export function numberOf(caseNo: string): { no: number; year: number; type: stri
   const y = +m[2];
   return { no: +m[1], year: y < 100 ? (y > 50 ? 1900 + y : 2000 + y) : y, type: TYPES.find(([re]) => re.test(caseNo))?.[1] ?? '' };
 }
+/**
+ * A Tender number written in a case number or a search box: "Tender 14955", "টেন্ডার নং ১৪৯৫৫"
+ * (decisions.md 193). The Tender number runs in one series for the whole High Court Division, so the number alone
+ * finds the matter; there is no year.
+ */
+export function tenderIn(s: string): number | null {
+  const m = latin(s).match(/(?:tender|টেন্ডার)\s*(?:no\.?|নং|নম্বর|নাম্বার)?\s*[-:.]?\s*(\d{1,7})\b/i);
+  return m ? +m[1] : null;
+}
 /** does a row of the list look like this case: same number and year; and the type, when the case names one */
 export function matchRow(c: Pick<Case, 'caseNo'> & Partial<Pick<Case, 'kind'>>, r: Row): { match: boolean; sure: boolean } {
+  // a case kept in the diary by its Tender number, before the case number is given (decisions.md 193)
+  const t = tenderIn(c.caseNo);
+  if (t != null && !numberOf(c.caseNo)) return { match: r.tender === t, sure: true };
+  if (r.tender) return { match: false, sure: false };
   const n = numberOf(c.caseNo);
   if (!n || n.no !== r.no || n.year !== r.year) return { match: false, sure: false };
   // the type, from the case number, or else from the case's kind (decisions.md 129)
@@ -89,16 +103,41 @@ export interface Query {
   mine: boolean; cases: Case[]; myName: string;
   party: string; side: Side; other: string;
   advocate: string; judge: string; court: string; caseNo: string; district: string; heading: string; result: string;
+  /** decisions.md 193: a Tender number; the buildings (none = all); a court number, in those buildings */
+  tender: string; buildings: Building[]; courtNo: string;
 }
-export const emptyQuery = (day: string): Query => ({ from: day, to: day, divs: [2, 1], mine: true, cases: [], myName: '', party: '', side: 'any', other: '', advocate: '', judge: '', court: '', caseNo: '', district: '', heading: '', result: '' });
+export const emptyQuery = (day: string): Query => ({ from: day, to: day, divs: [2, 1], mine: true, cases: [], myName: '', party: '', side: 'any', other: '', advocate: '', judge: '', court: '', caseNo: '', district: '', heading: '', result: '', tender: '', buildings: [], courtNo: '' });
 const has = (text: string, want: string) => !want.trim() || latin(text).toLowerCase().includes(latin(want).toLowerCase().trim());
 /** do the row conditions say anything (if not, a judge or court search is a search of benches only) */
-export const rowConditions = (q: Query) => q.mine || [q.party, q.other, q.advocate, q.caseNo, q.district, q.heading, q.result].some((x) => x.trim());
+export const rowConditions = (q: Query) => q.mine || [q.party, q.other, q.advocate, q.caseNo, q.district, q.heading, q.result, q.tender ?? ''].some((x) => x.trim());
+
+// ── the three buildings of the High Court Division (decisions.md 193) ───────────────────────────────────────────
+export type Building = 'main' | 'annex' | 'bijoy';
+export const BUILDINGS: { id: Building; bn: string; en: string }[] = [
+  { id: 'main', bn: 'মূল ভবন', en: 'Main Building' }, { id: 'annex', bn: 'অ্যানেক্স ভবন', en: 'Annex Building' }, { id: 'bijoy', bn: 'বিজয় ৭১ ভবন', en: 'Bijoy 71 Building' },
+];
+/** the building in a bench's name: "Main Building Court No. 14", "Annex Building Court No 10",
+ *  "Bijoy 71 Building Court No 23 (8th Floor)"; '' for a name with none (the Appellate Division's courts) */
+export function buildingOf(name: string): Building | '' {
+  if (/bijoy|বিজয়|বিজয়/i.test(name)) return 'bijoy';
+  if (/annex|অ্যানেক্স|এনেক্স/i.test(name)) return 'annex';
+  if (/main|মূল|মেইন/i.test(name)) return 'main';
+  return '';
+}
+/** the court number in a bench's name ("Court No 23"), not the 71 of Bijoy 71 */
+export function courtNoOf(name: string): number | null {
+  const m = latin(name).match(/court\s*no\.?\s*(\d+)/i);
+  return m ? +m[1] : null;
+}
 
 const PLACES: Record<string, string> = { 'অ্যানেক্স': 'annex', 'এনেক্স': 'annex', 'মূল': 'main', 'মেইন': 'main', 'বিজয়': 'bijoy' };
 /** the court condition: "Annex 18", "court 18", "Bijoy 71 26"; and the judge condition, by name */
-export function benchMatches(q: Pick<Query, 'judge' | 'court'>, b: Bench): boolean {
+export function benchMatches(q: Pick<Query, 'judge' | 'court'> & Partial<Pick<Query, 'buildings' | 'courtNo'>>, b: Bench): boolean {
   if (q.judge.trim() && !b.judges.some((j) => nameIn(q.judge, j))) return false;
+  // the buildings ticked, and the court number in them (decisions.md 193)
+  if (q.buildings?.length) { const w = buildingOf(b.name); if (!w || !q.buildings.includes(w)) return false; }
+  const no = latin(q.courtNo ?? '').match(/\d+/);
+  if (no && courtNoOf(b.name) !== +no[0]) return false;
   const c = latin(q.court).toLowerCase().replace(/য়/g, 'য়').replace(/\b(court|no|building)\b|কোর্ট|নং|ভবন|[.,]/g, ' ').trim();
   if (!c) return true;
   const name = b.name.toLowerCase();
@@ -110,6 +149,8 @@ export function benchMatches(q: Pick<Query, 'judge' | 'court'>, b: Bench): boole
 /** a case number condition: "246/2025", "Civil Revision 246/2025", "দেওয়ানি রিভিশন ২৪৬/২০২৫", or a type alone */
 function caseNoMatches(want: string, r: Row): boolean {
   if (!want.trim()) return true;
+  const tw = tenderIn(want);
+  if (tw != null && !numberOf(want)) return r.tender === tw;
   if (numberOf(want)) return matchRow({ caseNo: want }, r).match;
   const n = latin(want).match(/\d+/);
   const t = want.replace(/[\d০-৯/]+/g, '').trim();
@@ -134,7 +175,9 @@ export function rowMatches(q: Query, r: Row): { ok: boolean; kase?: Case; sure: 
     mine = !!kase || (!!q.myName.trim() && namesAdvocate(r, q.myName));
     if (!mine) return { ok: false, sure: false, mine };
   }
+  const tn = latin(q.tender ?? '').match(/\d+/);
   const ok = partiesMatch(q, r) && (!q.advocate.trim() || namesAdvocate(r, q.advocate)) && caseNoMatches(q.caseNo, r)
+    && (!tn || r.tender === +tn[0])
     && has(r.district, q.district) && has(r.heading, q.heading) && has(r.result, q.result);
   return { ok, kase, sure, mine };
 }
@@ -198,7 +241,7 @@ export async function run(q: Query, progress: (p: Progress) => void, signal?: Ab
 // ── counting what was found ──────────────────────────────────────────────────────────────────────────────────
 /** one case in the lists, however many days it appears */
 export const caseKey = (r: Pick<Row, 'type' | 'no' | 'year'>) => `${typeKey(r.type)}|${r.no}|${r.year}`;
-export interface Counts { rows: number; cases: number; days: number; byMonth: [string, number][]; byCourt: [string, number][]; byType: [string, number][] }
+export interface Counts { rows: number; cases: number; days: number; byMonth: [string, number][]; byCourt: [string, number][]; byType: [string, number][]; byBuilding: [string, number][] }
 const tally = (xs: string[]) => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
 /** rows found, separate cases among them, days, and the cases by month, by court and by type */
 export function counts(hits: Pick<Hit, 'date' | 'row' | 'bench'>[]): Counts {
@@ -212,5 +255,20 @@ export function counts(hits: Pick<Hit, 'date' | 'row' | 'bench'>[]): Counts {
     byMonth: once((h) => h.date.slice(0, 7)).sort((a, b) => a[0].localeCompare(b[0])),
     byCourt: once((h) => h.bench.name),
     byType: once((h) => h.row.type),
+    // by building: the building's id, or '' for the Appellate Division (decisions.md 193)
+    byBuilding: once((h) => buildingOf(h.bench.name)),
   };
+}
+/** the benches found, by building: how many benches and how many cases on their lists (decisions.md 193) */
+export function benchTotals(benches: Pick<BenchHit, 'bench'>[]): { building: Building | ''; benches: number; cases: number }[] {
+  const m = new Map<Building | '', { benches: number; cases: number }>();
+  for (const { bench } of benches) {
+    const k = buildingOf(bench.name);
+    const x = m.get(k) ?? { benches: 0, cases: 0 };
+    x.benches++;
+    x.cases += bench.total ?? 0;
+    m.set(k, x);
+  }
+  const order: (Building | '')[] = ['main', 'annex', 'bijoy', ''];
+  return order.filter((k) => m.has(k)).map((k) => ({ building: k, ...m.get(k)! }));
 }

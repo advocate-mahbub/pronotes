@@ -10,6 +10,7 @@
  */
 import { UserApps, appsOrigin } from './UserApps';
 import { diaryUrl } from './diary-key';
+import { omni, type OmniKind } from './omni';
 import type { BridgeConfig } from '../../apps-site/protocol';
 import type { BornonaConfig } from '../editor';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -210,6 +211,8 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
               <button type="button" className="btn small" data-testid="craft-stop" onClick={stop}>{t('বন্ধ করুন')}</button>
             </div>
           )}
+          {/* one search box for everything (decisions.md 193): a Tender number, a court, a case, a section, a law */}
+          <OmniBox />
           {/* the apps as icons, like a phone's home screen (decisions.md 91); held, what the app is */}
           <div className="craft-icons" data-testid="craft-icons">
             {enabledCraftApps().map((a) => (
@@ -378,6 +381,30 @@ const MINE_GLYPH = (
 );
 
 /** One app on the launcher: icon, name under it; a tap opens it, a hold says what it is. */
+/** where the one box will look, in words, under the box as the user types */
+const OMNI_WHERE: Record<OmniKind, string> = {
+  tender: 'কার্যতালিকায় টেন্ডার নম্বর খুঁজবে',
+  court: 'কার্যতালিকায় এই কোর্টের মামলা দেখাবে',
+  building: 'এই ভবনের বেঞ্চ আর মামলার হিসাব দেখাবে',
+  case: 'কার্যতালিকায় এই মামলা খুঁজবে',
+  section: 'আইনের বইয়ে সোজা এই ধারায় যাবে',
+  law: 'আইনের বইয়ে আইনের নাম খুঁজবে',
+};
+function OmniBox() {
+  const { t, lang } = useT();
+  const [v, setV] = useState('');
+  const where = omni(v, appsOrigin(), lang, diaryUrl);
+  const go = () => { if (where) window.open(where.url, '_blank', 'noopener'); };
+  return (
+    <form className="craft-omni" role="search" data-testid="omni" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <input type="search" enterKeyHint="search" value={v} onChange={(e) => setV(e.target.value)} data-testid="omni-in"
+        placeholder={t('খুঁজুন: টেন্ডার ১৪৯৫৫ · অ্যানেক্স ২৩ · ৪৯৮, দণ্ডবিধি · Civil Revision 246/2025')} aria-label={t('সব জায়গায় খুঁজুন')} />
+      <button type="submit" className="btn small primary" disabled={!where} data-testid="omni-go">{t('খুঁজুন')}</button>
+      {where && <p className="craft-omni-where" data-testid="omni-where" data-kind={where.kind}>{t(OMNI_WHERE[where.kind])} ↗</p>}
+    </form>
+  );
+}
+
 function AppIcon({ testid, name, img, glyph, running, about, onOpen }: { testid: string; name: string; img?: string; glyph?: ReactNode; running?: boolean; about: string; onOpen: () => void }) {
   const [info, setInfo] = useState(false);
   const hold = useRef<{ timer: number; fired: boolean } | null>(null);

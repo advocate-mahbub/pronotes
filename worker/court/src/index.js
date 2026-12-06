@@ -7,12 +7,14 @@
  * Worker's cache. Only the two pages below can be fetched: it is not an open proxy.
  *   GET /sc/benches?div=2&date=2026-11-24          → the benches (High Court Division) or courts (div=1, Appellate)
  *   GET /sc/list?div=2&court=42&bench=10478&date=… → the cases on that list
+ *   GET /law/section?act=11&s=498                  → the page of a section of a law on bdlaws (law-section.js)
  * And, for the owner only (admin key), the advocates' watch list and its evening check (watch.js, decisions.md 135).
  */
 import { parseBenches, parseList } from './parse.js';
 import { handle as watch, scheduled as watchRun, same } from './watch.js';
 import { handle as news, run as newsRun, storiesRun, archiveRun } from './news/index.js';
 import { handle as diaryBackup } from './diary-backup.js';
+import { handle as lawSection } from './law-section.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** the news portal's trigger in wrangler.toml */
@@ -49,6 +51,10 @@ export default {
     // the case diary's locked cloud backup (decisions.md 188)
     if (url.pathname.startsWith('/diary/')) {
       return diaryBackup(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }), same);
+    }
+    // straight to a section of a law on bdlaws (decisions.md 193)
+    if (url.pathname === '/law/section') {
+      return lawSection(req, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 ? 'public, max-age=86400' : 'no-store' }) }));
     }
     if (url.pathname.startsWith('/watch/') || url.pathname.startsWith('/dir/')) {
       return watch(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }));

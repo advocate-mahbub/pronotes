@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module of the Worker
-import { parseBenches, parseList } from '../../worker/court/src/parse.js';
+import { parseBenches, parseList, tenderOf } from '../../worker/court/src/parse.js';
 
 // decisions.md 127: the cause-list reader, on made-up pages shaped like supremecourt.gov.bd's
 const BENCHES = `<tr><td><strong> <input type="hidden" value="Annex Building Court No. 18">
@@ -25,5 +25,29 @@ describe('cause list reader', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ sl: 1, type: 'First Appeal', no: 136, year: 2004, district: 'Chuadanga', first: 'Rahim and others', second: 'Government of Bangladesh', advocates: ['Mr. X'], result: 'Tomorrow fixed for hearing', heading: 'Fixing a date of hearing' });
     expect(rows[1]).toMatchObject({ sl: 2, type: 'Civil Revision', no: 4292, mark: 'FM', year: 2017, first: 'Karim & Co.', advocates: ['Mr. Y', 'Mrs. Z'], result: 'Order on 25.11.2026.', heading: 'For Orders' });
+  });
+});
+
+// decisions.md 193: fresh matters listed by their Tender number, with no case number or year yet
+describe('Tender rows', () => {
+  const TROWS = `<tr><td colspan=4 align='center' class='font_e_16'><b>Application : 498 (Submitted on 22.05.2025)</b></td></tr>
+<tr><td align='center' valign="top" class='font_e_14'> 24 </td> <td align='center' valign="top" class='font_e_14'> In re<br>Habiganj<br>Tender No. : 31907<br> </td>
+<td align='center' valign="top" class='font_e_14'> Md. Rasel Miah<br>vs<br>The State </td>
+<td align='center' valign="top" class='font_u_14'><table><tr><td width="96%"></td></tr></table></td></tr>
+<tr><td align='center' valign="top" class='font_e_14'> 25 </td> <td align='center' valign="top" class='font_e_14'> Writ Petition<br>13343/2023 <br> <br> </td>
+<td align='center' valign="top" class='font_e_14'> Md. Mohiuddin Moin<br>[Adv : Ms. Syeda Nasrin]<br>vs<br>Judge, Artha Rin Adalat </td></tr>
+<tr><td align='center' valign="top" class='font_e_14'> 26 </td> <td align='center' valign="top" class='font_e_14'> In re Cumilla Tender No. : 14955 </td>
+<td align='center' valign="top" class='font_e_14'> Ashraf Ahammed Sumon and others<br>vs<br>The State </td></tr>`;
+  it('are read with their district and number, in order with the other rows', () => {
+    const rows = parseList(TROWS);
+    expect(rows.map((r: { sl: number; type: string; no: number; year: number }) => [r.sl, r.type, r.no, r.year])).toEqual([[24, 'Tender', 31907, 0], [25, 'Writ Petition', 13343, 2023], [26, 'Tender', 14955, 0]]);
+    expect(rows[0]).toMatchObject({ tender: 31907, district: 'Habiganj', first: 'Md. Rasel Miah', second: 'The State', heading: 'Application : 498 (Submitted on 22.05.2025)', advocates: [] });
+    expect(rows[2]).toMatchObject({ tender: 14955, district: 'Cumilla' });
+    expect(rows[1].tender).toBeUndefined();
+  });
+  it('the cell is read however it is broken', () => {
+    expect(tenderOf('In re : Dhaka Tender No.: 17182')).toEqual({ district: 'Dhaka', tender: 17182 });
+    expect(tenderOf('In re<br>Chapai Nawabganj<br>Tender No 9')).toEqual({ district: 'Chapai Nawabganj', tender: 9 });
+    expect(tenderOf('Writ Petition')).toBeNull();
   });
 });

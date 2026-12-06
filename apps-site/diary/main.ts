@@ -12,7 +12,7 @@ import { addDays, bnNum, heads, short, today } from './dates';
 import { closedOn, deadline, type Forum } from './deadline';
 import { ORDER_KINDS, endOf, mergeTasks, monthMarks, monthWeeks, nextMonth, runningOut, todosFor, warnLevel, type Order, type OrderKind, type Todo } from './tasks';
 import { upperLinks, barSearch } from './links';
-import { COURT_API, MAX_DAYS, counts, emptyQuery, nameIn, rowConditions, run as runSearch, searchDays, type Hit, type Progress, type Query, type Result } from './causelist';
+import { BUILDINGS, COURT_API, MAX_DAYS, benchTotals, counts, emptyQuery, nameIn, rowConditions, run as runSearch, searchDays, type Building, type Hit, type Progress, type Query, type Result } from './causelist';
 import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName, typesFor, type MyCourt } from './courts';
 import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, toFile, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
 import * as db from './db';
@@ -306,18 +306,27 @@ const adv = {
   q: emptyQuery(st.day), day: '', busy: false, prog: null as Progress | null, res: null as Result | null, error: '',
   ctl: null as AbortController | null, more: false, arch: null as null | { hits: db.Archived[]; scanned: string[] },
 };
+// from ProNotes' one search box (decisions.md 193): ?tender=, ?bld=&courtNo=, ?case= fill the search and run it
+const ASKED = { tender: params.get('tender') ?? '', courtNo: params.get('courtNo') ?? '', caseNo: params.get('case') ?? '',
+  buildings: (params.get('bld') ?? '').split(',').filter((b): b is Building => ['main', 'annex', 'bijoy'].includes(b)) };
+const asked = !!(ASKED.tender || ASKED.courtNo || ASKED.caseNo || ASKED.buildings.length);
+if (asked) { Object.assign(adv.q, { ...ASKED, mine: false }); adv.more = true; }
 const FIELDS: [keyof Query, string, string, string][] = [
   ['party', 'পক্ষের নাম', 'A party', 'Rahima Begum'], ['other', 'অন্য পক্ষ (দুই পক্ষই মেলাতে)', 'The other party (both must match)', 'Government'],
   ['advocate', 'আইনজীবী', 'Advocate', 'Abdul Karim'], ['judge', 'বিচারপতি', 'Judge', 'Ruhul Quddus'],
   ['court', 'কোর্ট (নাম বা নম্বর)', 'Court (name or number)', 'Annex 18'], ['caseNo', 'মামলার ধরন ও নম্বর', 'Case type and number', 'Civil Revision 246/2025'],
+  // decisions.md 193: a fresh matter by its Tender number (one series for the whole High Court Division, no year)
+  ['tender', 'টেন্ডার নম্বর', 'Tender number', '14955'],
   ['district', 'জেলা', 'District', 'Dhaka'], ['heading', 'তালিকার শিরোনাম', 'List heading', 'For Hearing'], ['result', 'ফলাফল বা আদেশ', 'Result or order', 'Rule'],
 ];
 const rowLine = (h: Pick<Hit, 'row' | 'bench' | 'date'>, withDate: boolean) => `
-      ${withDate ? `<b>${short(h.date, en)}</b> · ` : ''}${esc(h.row.type)} ${N(h.row.no)}${h.row.mark ? `(${esc(h.row.mark)})` : ''}/${N(h.row.year)}
+      ${withDate ? `<b>${short(h.date, en)}</b> · ` : ''}${h.row.tender ? `${L('টেন্ডার নং', 'Tender No.')} ${N(h.row.tender)}` : `${esc(h.row.type)} ${N(h.row.no)}${h.row.mark ? `(${esc(h.row.mark)})` : ''}/${N(h.row.year)}`}
       <div class="dy-note">${esc(h.bench.name)}${h.bench.judges.length ? ' · ' + esc(h.bench.judges.join(', ')) : ''} · ${L('ক্রমিক', 'Item')} ${N(h.row.sl)}${h.row.heading ? ' · ' + esc(h.row.heading) : ''}</div>
       <div class="dy-note">${esc(h.row.first)} ${L('বনাম', 'vs')} ${esc(h.row.second)}${h.row.district ? ' · ' + esc(h.row.district) : ''}</div>
       ${h.row.advocates.length ? `<div class="dy-note">${L('আইনজীবী', 'Advocates')}: ${esc(h.row.advocates.join('; '))}</div>` : ''}
       ${h.row.result ? `<div class="res">${L('ফল', 'Result')}: ${esc(h.row.result)}</div>` : ''}`;
+/** a building's name in the reader's language; '' is the Appellate Division (decisions.md 193) */
+const bName = (id: string) => { const b = BUILDINGS.find((x) => x.id === id); return b ? L(b.bn, b.en) : L('আপিল বিভাগ', 'Appellate Division'); };
 function countsHtml(hits: Pick<Hit, 'date' | 'row' | 'bench'>[], range: boolean): string {
   const c = counts(hits);
   const month = (m: string) => { const [y, mo] = m.split('-'); return en ? `${mo}/${y}` : `${N(+mo)}/${N(+y)}`; };
@@ -325,7 +334,7 @@ function countsHtml(hits: Pick<Hit, 'date' | 'row' | 'bench'>[], range: boolean)
     `<tr><td>${f(k)}</td><td>${N(n)}</td></tr>`).join('')}${xs.length > 10 ? `<tr><td colspan="2" class="dy-note">${L(`আরও ${N(xs.length - 10)}টা`, `${xs.length - 10} more`)}</td></tr>` : ''}</table></div>` : '';
   return `<div class="dy-counts" data-testid="dy-sc-counts">
       <p><b>${L(`${N(c.cases)}টা আলাদা মামলা`, `${c.cases} separate cases`)}</b> · ${L(`তালিকায় ${N(c.rows)} বার`, `listed ${c.rows} times`)}${range ? ' · ' + L(`${N(c.days)} দিনে`, `on ${c.days} days`) : ''}</p>
-      <div class="dy-count-grid">${range ? table(L('মাস ধরে (আলাদা মামলা)', 'By month (separate cases)'), c.byMonth, month) : ''}${table(L('কোর্ট ধরে', 'By court'), c.byCourt)}${table(L('ধরন ধরে', 'By type'), c.byType)}</div>
+      <div class="dy-count-grid">${range ? table(L('মাস ধরে (আলাদা মামলা)', 'By month (separate cases)'), c.byMonth, month) : ''}${table(L('ভবন ধরে', 'By building'), c.byBuilding, bName)}${table(L('কোর্ট ধরে', 'By court'), c.byCourt)}${table(L('ধরন ধরে', 'By type'), c.byType)}</div>
     </div>`;
 }
 function progText(): string {
@@ -356,7 +365,11 @@ function resultsHtml(): string {
   const notes = `${r.stopped ? `<p class="dy-note warn">${L(`থামানো হয়েছে — ${N(r.days)} দিনের ফল।`, `Stopped — results of ${r.days} days.`)}</p>` : ''}
     ${r.failed ? `<p class="dy-note warn">${L(`${N(r.failed)}টা তালিকা আনা যায়নি; পরে আবার চেষ্টা করুন।`, `${r.failed} lists could not be read; try again later.`)}</p>` : ''}`;
   if (!rowConditions(adv.q)) {
-    return notes + (r.benches.length ? `<p data-testid="dy-sc-counts"><b>${L(`${N(r.benches.length)}টা বেঞ্চ`, `${r.benches.length} benches`)}</b></p>
+    // by building: how many benches sit there, and how many cases are on their lists (decisions.md 193)
+    const tot = benchTotals(r.benches);
+    const byB = tot.length && !range ? `<table class="dy-mini" data-testid="dy-sc-buildings"><tr><th>${L('ভবন', 'Building')}</th><th>${L('বেঞ্চ', 'Benches')}</th><th>${L('মামলা', 'Cases')}</th></tr>${tot.map((t) =>
+      `<tr><td>${bName(t.building)}</td><td>${N(t.benches)}</td><td>${t.cases ? N(t.cases) : '—'}</td></tr>`).join('')}</table>` : '';
+    return notes + (r.benches.length ? `<p data-testid="dy-sc-counts"><b>${L(`${N(r.benches.length)}টা বেঞ্চ`, `${r.benches.length} benches`)}</b></p>${byB}
       <ul class="dy-sc-list">${r.benches.map((b) => `<li class="dy-sc-hit" data-testid="dy-sc-bench">
         ${range ? `<b>${short(b.date, en)}</b> · ` : ''}<b>${esc(b.bench.name)}</b>${b.div === 1 ? ' · ' + L('আপিল বিভাগ', 'Appellate Division') : ''}
         <div class="dy-note">${esc(b.bench.judges.join(', '))}${b.bench.total != null ? ' · ' + L(`${N(b.bench.total)}টা মামলা`, `${b.bench.total} cases`) : ''}</div>
@@ -376,7 +389,7 @@ function scSection(): string {
   const ups = upperCases();
   const divSel = q.divs.length === 2 ? 'both' : String(q.divs[0]);
   // the dates are in the advanced part (decisions.md 134): without it, the search is of the day shown
-  const extra = FIELDS.some(([k]) => String(q[k]).trim()) || q.from !== st.day || q.to !== st.day || adv.more;
+  const extra = FIELDS.some(([k]) => String(q[k]).trim()) || q.buildings.length > 0 || !!q.courtNo.trim() || q.from !== st.day || q.to !== st.day || adv.more;
   return `<section class="dy-page dy-noprint dy-sc" data-testid="dy-sc">
     <h2 class="dy-h2" style="margin-top:0">${L('অ্যাডভান্সড সার্চ — সুপ্রীম কোর্টের কার্যতালিকা', 'Advanced search — Supreme Court cause lists')}</h2>
     <div class="dy-form dy-adv">
@@ -398,12 +411,16 @@ function scSection(): string {
           <button type="button" class="dy-btn" data-range="30" data-testid="dy-sc-30">${L('গত ৩০ দিন', 'Last 30 days')}</button>
           <button type="button" class="dy-btn" data-range="182">${L('গত ৬ মাস', 'Last 6 months')}</button>
         </div>
+        <fieldset class="dy-bld" data-testid="dy-sc-buildings-pick"><legend>${L('ভবন (কিছু না বাছলে সব)', 'Building (none ticked = all)')}</legend>
+          ${BUILDINGS.map((b) => `<label class="dy-bchk"><input type="checkbox" data-a="bld" value="${b.id}" ${q.buildings.includes(b.id) ? 'checked' : ''} data-testid="dy-sc-b-${b.id}" /> ${L(b.bn, b.en)}</label>`).join('')}
+          <label class="dy-cno">${L('কোর্ট নম্বর', 'Court no.')}<input data-a="courtNo" inputmode="numeric" value="${esc(q.courtNo)}" placeholder="23" data-testid="dy-sc-courtNo" /></label>
+        </fieldset>
         <div class="dy-two">${FIELDS.map(([k, bn, e, ph]) => `<label>${L(bn, e)}${k === 'party' ? `<span class="dy-inline"><input data-a="party" value="${esc(q.party)}" placeholder="${ph}" data-testid="dy-sc-party" />
           <select data-a="side" class="dy-sel" aria-label="${L('কোন পক্ষ', 'Which side')}">${([['any', L('যেকোনো পক্ষ', 'Either side')], ['first', L('প্রথম পক্ষ', 'First party')], ['second', L('দ্বিতীয় পক্ষ', 'Second party')]] as [string, string][]).map(([v, t]) =>
             `<option value="${v}" ${q.side === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span>`
           : `<input data-a="${k}" value="${esc(String(q[k]))}" placeholder="${ph}" data-testid="dy-sc-${k}" />`}</label>`).join('')}</div>
       </details>
-        <p class="dy-note dy-i-text" data-i-text hidden data-testid="dy-sc-i-text">${L('পক্ষ, আইনজীবী, বিচারপতি, কোর্ট, মামলা নং, জেলা, তালিকার শিরোনাম ও ফলাফল দিয়ে খোঁজা যায়। শর্তগুলো একসাথে মেলানো হয়। তালিকা ইংরেজিতে, তাই নাম ইংরেজিতে লিখুন; Rahman/Rahaman, Md./Mohammad, Hossain/Hossen — বানান যেভাবেই থাকুক মিলবে। শুধু বিচারপতি বা কোর্ট দিলে বেঞ্চের তালিকা দেখাবে (খুব দ্রুত)।', 'Search by party, advocate, judge, court, case no., district, list heading and result. All conditions must hold. The lists are in English, so write names in English; Rahman/Rahaman, Md./Mohammad, Hossain/Hossen all match. A judge or court alone lists the benches (very quick).')}</p>
+        <p class="dy-note dy-i-text" data-i-text hidden data-testid="dy-sc-i-text">${L('পক্ষ, আইনজীবী, বিচারপতি, ভবন, কোর্ট নম্বর, মামলা নং, টেন্ডার নম্বর, জেলা, তালিকার শিরোনাম ও ফলাফল দিয়ে খোঁজা যায়। শুধু ভবন বাছলে সেই ভবনের বেঞ্চ আর মোট মামলার হিসাব আসে। শর্তগুলো একসাথে মেলানো হয়। তালিকা ইংরেজিতে, তাই নাম ইংরেজিতে লিখুন; Rahman/Rahaman, Md./Mohammad, Hossain/Hossen — বানান যেভাবেই থাকুক মিলবে। শুধু বিচারপতি বা কোর্ট দিলে বেঞ্চের তালিকা দেখাবে (খুব দ্রুত)।', 'Search by party, advocate, judge, building, court number, case no., Tender number, district, list heading and result. A building alone gives its benches and their total cases. All conditions must hold. The lists are in English, so write names in English; Rahman/Rahaman, Md./Mohammad, Hossain/Hossen all match. A judge or court alone lists the benches (very quick).')}</p>
     </div>
     <div class="dy-row" style="margin-top:8px">
       <button class="dy-btn main" data-sc-go data-testid="dy-sc-go" ${adv.busy ? 'disabled' : ''}>${adv.busy ? L('খোঁজা হচ্ছে…', 'Searching…') : L('খুঁজুন', 'Search')}</button>
@@ -419,9 +436,11 @@ function scSection(): string {
 /** the form's values into the query */
 function readAdv(): void {
   const q = adv.q;
+  q.buildings = [];
   root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.dy-sc [data-a]').forEach((x) => {
     const k = x.dataset.a!;
     if (k === 'mine') q.mine = (x as HTMLInputElement).checked;
+    else if (k === 'bld') { if ((x as HTMLInputElement).checked) q.buildings.push(x.value as Building); }
     else if (k === 'divs') q.divs = x.value === 'both' ? [2, 1] : [+x.value as 1 | 2];
     else if (k === 'from' || k === 'to') { if (x.value) q[k] = x.value; }
     else (q as unknown as Record<string, string>)[k] = nfc(x.value);
@@ -476,7 +495,7 @@ function wireSc(): void {
     const q = adv.q;
     try { localStorage.setItem(NAME_KEY, q.myName); } catch { /* storage off */ }
     q.cases = upperCases();
-    const others = rowConditions({ ...q, mine: false }) || !!q.judge.trim() || !!q.court.trim();
+    const others = rowConditions({ ...q, mine: false }) || !!q.judge.trim() || !!q.court.trim() || q.buildings.length > 0 || !!q.courtNo.trim();
     if (q.mine && !q.cases.length && !q.myName.trim()) {
       if (!others) { adv.error = L('উচ্চ আদালতের কোনো মামলা নেই, আইনজীবীর নামও দেওয়া হয়নি। নাম দিন, অথবা “অ্যাডভান্সড সার্চ” থেকে কিছু দিয়ে খুঁজুন।', 'No Supreme Court cases and no advocate’s name. Give the name, or a condition under “Advanced search”.'); return redraw(); }
       q.mine = false;
@@ -1588,4 +1607,10 @@ async function drawCloud(box: HTMLDivElement): Promise<void> {
 // the admin key handed over by ProNotes, before the tabs are drawn (decisions.md 148)
 takeKeyFromAddress();
 draw();
-void db.loadAll().then((d) => { Object.assign(st, d); draw(); void dailyBackup(); });
+void db.loadAll().then((d) => {
+  Object.assign(st, d);
+  draw();
+  void dailyBackup();
+  // a search asked for in the address runs once, when the page is ready (decisions.md 193)
+  if (asked) root.querySelector<HTMLButtonElement>('[data-sc-go]')?.click();
+});

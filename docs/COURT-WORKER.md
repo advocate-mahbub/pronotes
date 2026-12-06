@@ -177,3 +177,9 @@ Needs `NEWS_INBOX_KEY` (above). On the iPhone: Shortcuts → **+** → name it "
 `<worker address>/news/inbox`, Method **POST**, Header `Authorization` = `Bearer <the key>`, Request Body **JSON**:
 `text` = *Shortcut Input*. In Facebook or LinkedIn: the post's **Share** (or ⋯ → Copy link → Share) → "ProNotes
 লিগাল নিউজ". The post waits in the admin box with its link; the owner writes the headline, picks the section, ✓.
+
+## Straight to a section of a law (decisions.md 193)
+
+`GET /law/section?act=11&s=498` reads the law's page on bdlaws (kept a day) and answers with the section's own page;
+with `&go=1` it sends the browser there, or to the law's page when the section is not listed. The law book and the
+one search box on ProNotes' apps screen use it. Nothing to set up: it is part of the same Worker.

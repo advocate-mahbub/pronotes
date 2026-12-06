@@ -36,12 +36,31 @@ export function parseBenches(html, div) {
   return out;
 }
 
+/**
+ * A row of a fresh matter not yet given a case number: "In re Cumilla Tender No. : 14955" (decisions.md 193).
+ * The Tender number runs in one series for the whole High Court Division, with no year; the district is the one
+ * the matter comes from. The cell is read loosely (In re, the district and the number may be on one line or on
+ * several), so the row is caught however the page breaks it.
+ */
+const TENDER = /<td[^>]*>\s*(\d+)\s*<\/td>\s*<td[^>]*>((?:(?!<\/td>)[\s\S])*?Tender\s*No\.?(?:(?!<\/td>)[\s\S])*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/gi;
+/** the district and number in a Tender cell */
+export function tenderOf(cell) {
+  const t = oneLine(cell);
+  const m = t.match(/(?:In\s*re\s*:?\s*)?(.*?)\s*Tender\s*No\.?\s*:?\s*(\d+)/i);
+  return m ? { district: m[1].replace(/^In\s*re\s*:?\s*/i, '').trim(), tender: +m[2] } : null;
+}
+
 /** the cases on one list: High Court Division and Appellate Division pages have the same row shape */
 export function parseList(html) {
   const rows = [];
   const re = /<td[^>]*>\s*(\d+)\s*<\/td>\s*<td[^>]*>\s*([^<]+?)\s*<br>\s*(\d+)\s*(?:\(([^)<]{1,12})\))?\s*\/\s*(\d{2,4})\s*<br>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/g;
   const heads = [...html.matchAll(/<td colspan=\d+[^>]*>\s*<b>([^<]+)<\/b>\s*<\/td>/g)].map((m) => ({ at: m.index, h: oneLine(m[1]) }));
-  const found = [...html.matchAll(re)];
+  // the Tender rows, put in the same shape: the type "Tender", the Tender number, no year (decisions.md 193)
+  const tenders = [...html.matchAll(TENDER)].map((m) => {
+    const t = tenderOf(m[2]);
+    return t ? Object.assign([m[0], m[1], 'Tender', String(t.tender), '', '0', t.district, m[3]], { index: m.index, tender: t.tender }) : null;
+  }).filter(Boolean);
+  const found = [...[...html.matchAll(re)].filter((m) => !/Tender\s*No/i.test(m[2])), ...tenders].sort((a, b) => a.index - b.index);
   found.forEach((m, i) => {
     const end = i + 1 < found.length ? found[i + 1].index : html.length;
     const rest = html.slice(m.index + m[0].length, end);
@@ -54,6 +73,7 @@ export function parseList(html) {
     const head = heads.filter((h) => h.at < m.index).pop();
     rows.push({
       sl: +m[1], type: oneLine(m[2]), no: +m[3], mark: m[4] ? oneLine(m[4]) : '', year: +m[5], district: oneLine(m[6]),
+      ...(m.tender ? { tender: m.tender } : {}),
       first: name(sides[0] ?? ''), second: name(sides[1] ?? ''),
       advocates: [...advIn(m[7]), ...(advCol ? text(advCol[1]).split('\n').map((x) => x.trim()).filter(Boolean) : [])],
       result, heading: head?.h ?? '',
