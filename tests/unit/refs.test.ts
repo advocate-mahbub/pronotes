@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { searchRefs, lawOf, type Ref } from '../../apps-site/diary/refs';
+import { searchRefs, lawOf, type Ref } from '../../apps-site/laws/refs';
 import { omni } from '../../src/craft/omni';
 
 // decisions.md 196: searching the Supreme Court Online Bulletin's cases
@@ -12,6 +12,12 @@ const ALL = [
 const ids = (q: string, more: Partial<{ div: '' | 'AD' | 'HCD'; year: string }> = {}) => searchRefs(ALL, { q, div: '', year: '', ...more }).map((r) => r.id);
 
 describe('references', () => {
+  // decisions.md 203: a piece of a key-word page read as a case (no title, no page) is never shown
+  it('leaves out pieces that are not cases', () => {
+    const junk = R({ id: 'j', title: '', page: null, secs: ['Specific Relief Act 42'] });
+    expect(searchRefs([...ALL, junk], { q: '', div: '', year: '' }).map((r) => r.id)).not.toContain('j');
+    expect(searchRefs([...ALL, junk], { q: 'Specific Relief Act 42', div: '', year: '' }).map((r) => r.id)).toEqual(['b']);
+  });
   it('a section of a law, written either way', () => {
     expect(ids('৪২ সুনির্দিষ্ট প্রতিকার')).toEqual(['b']);
     expect(ids('Specific Relief Act 42')).toEqual(['b']);
@@ -30,7 +36,16 @@ describe('references', () => {
     expect(lawOf('ফৌজদারি কার্যবিধি')).toBe('CrPC');
   });
   it('the one search box sends "ref …" to the References tab', () => {
-    expect(omni('রেফারেন্স res judicata', 'https://a.test', 'bn', (o, l) => `${o}/diary/?lang=${l}`)).toEqual({ kind: 'ref', url: 'https://a.test/diary/?lang=bn&view=refs&rq=res+judicata' });
+    expect(omni('রেফারেন্স res judicata', 'https://a.test', 'bn', (o, l) => `${o}/diary/?lang=${l}`)).toEqual({ kind: 'ref', url: 'https://a.test/laws/?lang=bn&tab=refs&q=res%20judicata' });
     expect(omni('SCOB RAJUK', 'https://a.test', 'bn', (o, l) => `${o}/diary/?lang=${l}`)?.kind).toBe('ref');
+  });
+});
+
+// decisions.md 203: the bench shows names only, not a line of the judgment the reader took for it
+import { isName } from '../../apps-site/laws/refs-view';
+describe('the bench as shown', () => {
+  it('names pass, sentences do not', () => {
+    for (const n of ['Obaidul Hassan', 'M. Enayetur Rahim', 'Syed Refaat Ahmed, CJ', 'Md. Badruzzaman.']) expect(isName(n)).toBe(true);
+    for (const n of ['appellants along', 'form without challenging the judgment, decree passed in', 'suit of the plaintiff is not at all maintainable', '']) expect(isName(n)).toBe(false);
   });
 });

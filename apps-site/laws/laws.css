@@ -58,3 +58,23 @@
 .lb-sec-go.first { border-width: 2px; font-weight: 600; }
 /* the PDF button (decisions.md 199) */
 .lb-item .lb-pdf { font-size: 12px; font-weight: 600; padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--accent); cursor: pointer; margin-right: 4px; }
+
+/* the laws or the reported cases on them, one search box (decisions.md 203) */
+.lb-modes { display: flex; gap: 8px; margin: 10px 0 4px; }
+.lb[data-tab="refs"] .lb-laws-only { display: none; }
+.lb-refs-peek { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); }
+.lb-peek-head { font-weight: 600; margin-bottom: 8px; }
+.lb-refs-peek .lb-chip-btn { margin-top: 10px; }
+.lb-ref-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.lb-ref { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.lb-ref-t { font-weight: 600; text-decoration: none; color: inherit; }
+.lb-ref-meta { font-size: .88em; color: var(--muted); margin-top: 2px; }
+.lb-ref-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.lb-ref-tags span { font-size: .8em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.lb-ref-res { font-weight: 600; }
+.lb-ref-res[data-res="allowed"], .lb-ref-res[data-res="absolute"], .lb-ref-res[data-res="acquitted"] { border-color: #2e7d32; color: #2e7d32; }
+.lb-ref-res[data-res="dismissed"], .lb-ref-res[data-res="discharged"], .lb-ref-res[data-res="rejected"] { border-color: #c62828; color: #c62828; }
+.lb-ref-sec { font-family: ui-monospace, monospace; }
+.lb-ref-sum { margin: 6px 0 0; line-height: 1.5; }
+.lb-ref-ai { font-size: .7em; padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .7; }
+.lb-refs .lb-filters { margin: 8px 0; }
