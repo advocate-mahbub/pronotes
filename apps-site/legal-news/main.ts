@@ -38,6 +38,8 @@ const SECTIONS: { id: string; bn: string; en: string; has: (x: Item) => boolean 
   { id: 'saved', bn: '★ সেভ করা', en: '★ Saved', has: (x) => saved.has(x.id) },
 ];
 const TOPICS: { id: string; bn: string; en: string }[] = [
+  // land first: the ministry's circulars and notices, land gazettes and land news (decisions.md 198)
+  { id: 'land', bn: 'ভূমি', en: 'Land' },
   { id: 'hc', bn: 'উচ্চ আদালত', en: 'Supreme Court' },
   { id: 'lower', bn: 'নিম্ন আদালত', en: 'Lower courts' },
   { id: 'law', bn: 'আইন ও অধ্যাদেশ', en: 'Laws & ordinances' },

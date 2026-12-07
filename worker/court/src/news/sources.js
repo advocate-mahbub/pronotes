@@ -54,6 +54,18 @@ export const SOURCES = [
   // ── the Government Press: extraordinary gazettes, this month's list
   { id: 'bgpress', bn: 'বিজি প্রেস (গেজেট)', en: 'BG Press (gazette)', kind: 'gazette', url: 'https://www.dpp.gov.bd/bgpress/index.php/document/extraordinary_gazettes_monthly/{month}-01', lang: 'bn', group: 'gazette', legal: 'all', ok: true },
   // ── the courts' own offices (decisions.md 189): judges' transfers and postings, holidays, the law's notices
+  // ── land (decisions.md 198): the land ministry's circulars and notices come first for land ─────────────────
+  { id: 'landporipotro', bn: 'ভূমি তথ্য বাতায়ন (পরিপত্র/প্রজ্ঞাপন)', en: 'Land portal (circulars)', kind: 'portal', url: 'https://land.gov.bd/poripotro?lang=bn', lang: 'bn', group: 'gazette', legal: 'all', topic: 'land' },
+  { id: 'landnotice', bn: 'ভূমি তথ্য বাতায়ন (নোটিশ)', en: 'Land portal (notices)', kind: 'portal', url: 'https://land.gov.bd/notice?lang=bn', lang: 'bn', group: 'gazette', legal: 'all', topic: 'land' },
+  { id: 'minland', bn: 'ভূমি মন্ত্রণালয় (নোটিশ)', en: 'Ministry of Land (notices)', kind: 'portal', url: 'https://minland.gov.bd/site/view/notices', lang: 'bn', group: 'gazette', legal: 'all', topic: 'land' },
+  // ── the judiciary (decisions.md 198): the Supreme Court's notices for subordinate courts, its transfer and
+  // appointment notices (judiciary.gov.bd points to these), and the judiciary portal's circulars ─────────────
+  { id: 'scsub', bn: 'সুপ্রিম কোর্ট (অধস্তন আদালত)', en: 'Supreme Court (subordinate courts)', kind: 'links', url: 'https://supremecourt.gov.bd/web/indexn.php?page=notices.php&menu=11&notice_type=4&lang=', lang: 'bn', group: 'court', legal: 'all', match: '/resources/' },
+  { id: 'sctransfer', bn: 'সুপ্রিম কোর্ট (বদলি)', en: 'Supreme Court (transfers)', kind: 'links', url: 'https://supremecourt.gov.bd/web/indexn.php?page=notices.php&menu=11&notice_type=13&lang=', lang: 'bn', group: 'court', legal: 'all', match: '/resources/', topic: 'transfer' },
+  { id: 'scappoint', bn: 'সুপ্রিম কোর্ট (নিয়োগ)', en: 'Supreme Court (appointments)', kind: 'links', url: 'https://supremecourt.gov.bd/web/indexn.php?page=notices.php&menu=11&notice_type=2&lang=', lang: 'bn', group: 'court', legal: 'all', match: '/resources/', topic: 'transfer' },
+  { id: 'judiciary', bn: 'জুডিশিয়ারি পোর্টাল (পরিপত্র)', en: 'Judiciary portal (circulars)', kind: 'links', url: 'https://judiciary.gov.bd/bn/form-circulars', lang: 'bn', group: 'court', legal: 'all', match: '.pdf' },
+  // ── new and repealed laws on bdlaws, from the law book's weekly check (decisions.md 198) ──────────────────────
+  { id: 'bdlaws', bn: 'bdlaws (নতুন আইন)', en: 'bdlaws (new laws)', kind: 'lawbook', url: 'https://apps.mahbuburrahman.bd/laws/laws-changes.json', titles: 'https://apps.mahbuburrahman.bd/laws/laws-data.json', lang: 'bn', group: 'gazette', legal: 'all', topic: 'law' },
   { id: 'lawjustice', bn: 'আইন ও বিচার বিভাগ', en: 'Law and Justice Division', kind: 'portal', url: 'https://lawjusticediv.gov.bd/site/view/notices', lang: 'bn', group: 'court', legal: 'all', ok: true,
     // routine papers of one officer (foreign travel, a passport's NOC, earned leave) are left out
     skip: /বিদেশ ভ্রমণ|পাসপোর্ট|এনওসি|অর্জিত ছুটি|শ্রান্তি|বহিঃবাংলাদেশ|বহিঃ বাংলাদেশ|চিকিৎসা ছুটি/ },

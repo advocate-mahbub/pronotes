@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS modules of the Worker
-import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, dmy, slugWords, fromGnews } from '../../worker/court/src/news/parse.js';
+import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, dmy, slugWords, fromGnews, parsePortal } from '../../worker/court/src/news/parse.js';
 // @ts-expect-error plain JS module of the Worker
 import { gnews, sourceById } from '../../worker/court/src/news/sources.js';
 // @ts-expect-error plain JS module of the Worker
 import { isLegal, isDeath, topicsOf, nukta } from '../../worker/court/src/news/legal.js';
 // @ts-expect-error plain JS module of the Worker
-import { run, handle, idOf, gazetteWanted, sharePage, bnDate } from '../../worker/court/src/news/index.js';
+import { run, handle, idOf, gazetteWanted, sharePage, bnDate, makeItem, lawbookItems } from '../../worker/court/src/news/index.js';
 // @ts-expect-error plain JS module of the Worker
 import { digestRound, digestTest, digestFor, cleanEmails, stopToken } from '../../worker/court/src/news/digest.js';
 
@@ -269,5 +269,29 @@ describe('through Google News', () => {
     expect(x.ds).toBeUndefined();
     // a dash inside the headline stays
     expect(fromGnews({ t: 'Court-martial: a ruling - Dhaka Tribune', u: 'x', d: '' }).t).toBe('Court-martial: a ruling');
+  });
+});
+
+// decisions.md 198: land, the judiciary's notices, and new laws on bdlaws
+describe('land, judiciary and bdlaws sources', () => {
+  it('a land portal table (serial, date, subject, file): the subject is the title, land is its topic', () => {
+    const html = `<table><tr><td>১</td><td>১০/১০/২০২৩</td><td>আবেদন, নোটিশ জারি, রেকর্ড সংশোধন এবং মিউটেশনের ফি সংশোধন সংক্রান্ত।</td><td><a href="https://lsg-portal-admin.land.gov.bd/storage/x.pdf">ডাউনলোড (PDF)</a></td></tr></table>`;
+    const [x] = parsePortal(html, 'https://land.gov.bd/poripotro?lang=bn');
+    expect(x).toMatchObject({ t: 'আবেদন, নোটিশ জারি, রেকর্ড সংশোধন এবং মিউটেশনের ফি সংশোধন সংক্রান্ত।', f: 'https://lsg-portal-admin.land.gov.bd/storage/x.pdf', d: '2023-10-10' });
+    const item = makeItem(sourceById('landporipotro'), x, Date.now(), []);
+    expect(item.k).toContain('land');
+    expect(item.g).toBe('gazette');
+  });
+  it('land tags; alone it does not make a headline legal', () => {
+    expect(isLegal('জমির দাম বাড়ল')).toBe(false);
+    expect(topicsOf('হাইকোর্টে নামজারি নিয়ে রিট')).toEqual(expect.arrayContaining(['hc', 'land']));
+  });
+  it('the law book’s weekly changes become news of new and repealed laws', () => {
+    const items = lawbookItems({ changes: [{ d: '2026-12-05', id: 1747, c: 'new' }, { d: '2026-12-05', id: 1741, c: 'repealed' }, { d: '2026-12-05', id: 9, c: 'renamed' }] },
+      { laws: [{ id: 1747, t: 'ভূমি অপরাধ প্রতিরোধ আইন, ২০২৩' }, { id: 1741, t: 'Old Act, 1950' }, { id: 9, t: 'X' }] });
+    expect(items).toEqual([
+      { t: 'bdlaws-এ নতুন আইন: ভূমি অপরাধ প্রতিরোধ আইন, ২০২৩', u: 'https://bdlaws.minlaw.gov.bd/act-1747.html', d: '2026-12-05T00:00:00.000Z' },
+      { t: 'রহিত হলো: Old Act, 1950', u: 'https://bdlaws.minlaw.gov.bd/act-1741.html', d: '2026-12-05T00:00:00.000Z' }]);
+    expect(sourceById('sctransfer')).toMatchObject({ topic: 'transfer', group: 'court' });
   });
 });

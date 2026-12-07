@@ -158,7 +158,11 @@ export function parsePortal(html, base) {
     const hrefs = [...row.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map((m) => abs(m[1], base)).filter(Boolean);
     const page = hrefs.find((h) => /\/pages\/notices\//.test(decodeURI(h))) ?? '';
     const pdf = hrefs.find((h) => /\.pdf(\?|$)/i.test(h)) ?? '';
-    const t = text(cells[1]);
+    // the title: the second cell, or (where the date or a number is there, as on land.gov.bd: serial, date,
+    // subject, file) the longest cell that is not a date, a number or a "download" (decisions.md 198)
+    const plain = cells.map((c) => text(c));
+    const isTitle = (x) => x.length > 6 && !dmy(asciiDigits(x)) && !/^[\d০-৯.\s/-]+$/.test(x) && !/^(?:ডাউনলোড|download|pdf|দেখুন|view)/i.test(x);
+    const t = isTitle(plain[1] ?? '') ? plain[1] : plain.filter(isTitle).sort((a, b) => b.length - a.length)[0] ?? '';
     const day = cells.map((c) => dmy(asciiDigits(text(c)))).find(Boolean) ?? '';
     if (!t || !(page || pdf)) continue;
     out.push({ t, u: page || pdf, ...(pdf ? { f: pdf } : {}), ...(day ? { d: day } : {}) });

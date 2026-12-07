@@ -19,6 +19,8 @@ export const TOPICS = {
   // judges' and officers' transfers and postings, and the courts' holidays (decisions.md 189)
   transfer: W('বদলি|পদায়ন|অবমুক্ত|যোগদান|পদোন্নতি|বেঞ্চ গঠন|বেঞ্চ পুনর্গঠন|transferred|posting|bench reconstituted'),
   holiday: W('ছুটি|অবকাশ|বন্ধ থাকবে|holiday|vacation'),
+  // land: laws, notices and news on land (decisions.md 198); like a transfer, it tags, it does not make news legal
+  land: W('ভূমি|খতিয়ান|নামজারি|মিউটেশন|জরিপ|খাস জমি|খাসজমি|জমির|জমি দখল|ভূমি অফিস|ভূমি কর|ভূমি উন্নয়ন কর|দলিল নিবন্ধন|সাব-রেজিস্ট্রি|রেকর্ড সংশোধন|land ministry|land office|\\bland\\b|mutation|khatian|land survey|land record|land tax'),
   bar: W('আইনজীবী|বার কাউন্সিল|বার অ্যাসোসিয়েশন|ট্যাক্সেস বার|লেবার ল.?ইয়ার্স|অ্যাটর্নি জেনারেল|lawyer|advocate|bar council|bar association|taxes bar|labour lawyers|attorney general'),
 };
 const WEAK = W('মামলা|জামিন|রায়|সাজা|অভিযোগপত্র|চার্জশিট|শুনানি|খালাস|রিমান্ড|লিগ্যাল নোটিশ|আইনি নোটিশ|\\bcase\\b|\\bbail\\b|verdict|sentenced|charge ?sheet|hearing|acquitted|remand|legal notice');
@@ -58,7 +60,7 @@ export function isLegal(text, words = {}) {
   if ((words.more ?? []).some((w) => w && t.includes(String(w).toLowerCase()))) return true;
   if (isSport(t)) return false;
   // a transfer or a holiday word alone does not make news legal ("ঈদের ছুটি"); it only tags what is (decisions.md 189)
-  if (topicsOf(t, words).some((k) => k !== 'transfer' && k !== 'holiday')) return true;
+  if (topicsOf(t, words).some((k) => k !== 'transfer' && k !== 'holiday' && k !== 'land')) return true;
   const weak = t.match(new RegExp(WEAK.source, 'gi')) ?? [];
   return new Set(weak.map((x) => x.toLowerCase())).size >= 2;
 }

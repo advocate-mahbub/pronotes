@@ -53,6 +53,9 @@ export function makeItem(s, x, now, words) {
   const t = nukta(x.t).slice(0, 300);
   const death = isDeath(t);
   const item = { id: idOf(x.u), t, u: x.u, s: s.id, d: x.d || new Date(now).toISOString(), g: death ? 'obit' : s.group, l: s.lang, k: topicsOf(t, words) };
+  // a source's own topic, whatever the headline says: the land ministry's circulars are land, the Supreme
+  // Court's transfer notices are transfers; the land ministry's gazettes too (decisions.md 198)
+  for (const k of [s.topic, x.m && /\bland\b|ভূমি/i.test(x.m) ? 'land' : ''].filter(Boolean)) if (!item.k.includes(k)) item.k.push(k);
   if (x.i && /^https:\/\//.test(x.i)) item.i = x.i;
   if (x.m) item.m = x.m;
   if (x.p) item.p = x.p;
@@ -65,6 +68,19 @@ export function makeItem(s, x, now, words) {
     if (c) item.cc = c;
   }
   return item;
+}
+
+/**
+ * The law book's weekly changes as news (decisions.md 198): laws-changes.json ({ changes: [{ d, id, c }] }) and
+ * the titles from laws-data.json ({ laws: [{ id, t }] }). A new law and a repealed one; renamed or gone are left.
+ */
+export function lawbookItems(changes, data) {
+  const title = new Map((data?.laws ?? []).map((l) => [l.id, l.t]));
+  return (changes?.changes ?? []).filter((c) => (c.c === 'new' || c.c === 'repealed') && title.has(c.id)).map((c) => ({
+    t: (c.c === 'new' ? 'bdlaws-এ নতুন আইন: ' : 'রহিত হলো: ') + title.get(c.id),
+    u: `https://bdlaws.minlaw.gov.bd/act-${c.id}.html`,
+    d: new Date(c.d + 'T06:00:00+06:00').toISOString(),
+  }));
 }
 
 /** does a gazette entry belong (the owner's ministries, or an Act/Ordinance/Rules from any other) */
@@ -103,6 +119,9 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
         }
       } else if (s.kind === 'portal') {
         for (const x of parsePortal(await fetchText(url), url)) if (!(s.skip && s.skip.test(x.t))) { add(s, x); found++; }
+      } else if (s.kind === 'lawbook') {
+        // new and repealed laws, as the law book's weekly check found them on bdlaws (decisions.md 198)
+        for (const x of lawbookItems(JSON.parse(await fetchText(url)), JSON.parse(await fetchText(s.titles)))) { add(s, x); found++; }
       } else if (s.kind === 'gazette') {
         for (const x of parseGazette(await fetchText(url), url)) if (gazetteWanted(x)) { add(s, x); found++; }
       } else if (s.kind === 'links') {
