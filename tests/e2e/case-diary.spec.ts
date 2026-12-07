@@ -509,6 +509,18 @@ test('case diary: advocates’ watch list — admin key, names collapsed with th
   expect(csv).toContain('Civil Revision 77/2024');
   expect(csv).toContain('Mahbubur Rahman');
   expect(auth.every((a) => a === 'Bearer test-key' || a === 'Bearer wrong')).toBe(true);
+  // decisions.md 199: "not theirs" leaves a case out for that name from now on; a name is removed from its row
+  const first = page.getByTestId('dy-w-adv').first();
+  if (!(await first.getByText('Civil Revision 77/2024').isVisible())) await first.locator('summary').click();
+  await first.getByTestId('dy-w-not').first().click();
+  await expect(first.getByTestId('dy-w-count')).toHaveText('১টা মামলা');
+  expect(list[0].not).toEqual(['civil revision|77|2024']);
+  const del = page.getByTestId('dy-w-del').last();
+  await del.click();
+  await expect(del).toHaveText('নিশ্চিত? আবার চাপুন');
+  await del.click();
+  await expect(page.getByTestId('dy-w-adv')).toHaveCount(3);
+  expect(list.map((a) => a.name)).not.toContain('Nasrin Akter');
   // English page: no Bangla
   await page.goto(APPS + '/diary/?view=lawyers&lang=en');
   await expect(page.getByTestId('dy-w-adv').first()).toBeVisible();
@@ -740,4 +752,18 @@ test('case diary: references — SCOB cases with bench, result and summary, sear
 test('case diary: references — before SCOB is read, the tab says how', async ({ page }) => {
   await page.goto(APPS + '/diary/?view=refs');
   await expect(page.getByTestId('dy-ref-empty')).toContainText('SCOB update');
+});
+
+// decisions.md 199: the law book's PDF button — the whole law, laid out for paper, in a new tab
+test('law book: the PDF button lays the whole law out for printing', async ({ page, context }) => {
+  await page.route('http://court.test/law/full?**', (r) => r.fulfill({ json: { act: 11, title: 'The Penal Code, 1860', source: 'https://bdlaws.minlaw.gov.bd/act-details-11.html', blocks: [{ h: true, t: 'CHAPTER I INTRODUCTION' }, { t: '1. This Act shall be called the Penal Code.' }] }, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.goto(APPS + '/laws/?view=all&q=penal%20code');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  await context.exposeFunction('noop', () => {});
+  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('lb-pdf').first().click()]);
+  await tab.evaluate(() => { window.print = () => {}; });
+  await expect(tab.locator('h2')).toHaveText('CHAPTER I INTRODUCTION');
+  await expect(tab.locator('body')).toContainText('1. This Act shall be called the Penal Code.');
+  await expect(tab.locator('h1')).toContainText('Penal Code');
 });

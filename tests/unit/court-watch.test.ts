@@ -121,3 +121,58 @@ describe('telling the advocates', () => {
     expect(await mailRound(env, r, advocates, get)).toBe(0);
   });
 });
+
+// decisions.md 199: strict names, "not theirs", and the owner's own cases by number
+// @ts-expect-error plain JS module of the Worker
+import { mineIn, mineMail, cleanMyCase, MINE } from '../../worker/court/src/watch.js';
+import { nameIs, advNames } from '../../apps-site/diary/causelist';
+// @ts-expect-error plain JS module of the Worker
+import { fullOf } from '../../worker/court/src/law-section.js';
+describe('strict names (decisions.md 199)', () => {
+  it('one advocate at a time, the same words, no more, no fewer', () => {
+    expect(advNames('Md. Mahbubur Alam, Md. Habibur Rahman')).toEqual(['Md. Mahbubur Alam', 'Md. Habibur Rahman']);
+    expect(nameIs('Mahbubur Rahman', 'Md. Mahbubur Rahman')).toBe(true);
+    expect(nameIs('Mahbubur Rahman', 'Mr. Mahbubor Rahaman')).toBe(true); // spellings still
+    expect(nameIs('Mahbubur Rahman', 'Mahbubur Rahman Khan')).toBe(false);
+    expect(nameIs('Mahbubur Rahman', 'A.K.M. Mahbubur Rahman')).toBe(false);
+    expect(nameIs('A.K.M. Fazlul Haque', 'Mr. A. K. M. Fazlul Haque')).toBe(true);
+  });
+  it('the words of two advocates in one cell are not one name; "not theirs" is left out', () => {
+    const rows = [row(1, ['Md. Mahbubur Alam, Md. Habibur Rahman']), row(2, ['Mahbubur Rahman Bhuiyan']), row(3, ['Md. Mahbubur Rahman']), row(4, ['Mahbubur Rahman'])];
+    const me = cleanAdvocate({ id: 'm', name: 'Mahbubur Rahman', not: ['civil revision|4|2026'] });
+    expect(me.not).toEqual(['civil revision|4|2026']);
+    const hits = matchList(rows, [me]);
+    expect(hits.m.map((r: { sl: number }) => r.sl)).toEqual(expect.arrayContaining([3]));
+    expect(hits.m.map((r: { sl: number }) => r.sl)).not.toContain(1);
+    expect(hits.m.map((r: { sl: number }) => r.sl)).not.toContain(2);
+    expect(hits.m.map((r: { sl: number }) => r.sl)).not.toContain(4); // marked "not theirs"
+  });
+  it('the owner’s cases: by number only, whatever the names', () => {
+    const rows = [{ ...row(7, ['Someone Else']), no: 246, year: 2025 }, { ...row(8, ['Mahbubur Rahman']), no: 9, year: 2025 }];
+    expect(cleanMyCase({ caseNo: ' Civil Revision 246/2025 ', kind: 'Civil Revision', party: 'Client' })).toEqual({ caseNo: 'Civil Revision 246/2025', kind: 'Civil Revision' });
+    expect(cleanMyCase({ caseNo: 'no number' })).toBeNull();
+    expect(mineIn(rows, [{ caseNo: 'Civil Revision 246/2025', kind: 'Civil Revision' }]).map((r: { sl: number }) => r.sl)).toEqual([7]);
+    const mail = mineMail({ date: '2026-12-08', benches: [{ div: 2, court: 1, bench: 100, name: 'Annex Building Court No 23', judges: ['Justice X'] }], hits: { [MINE]: [{ div: 2, court: 1, bench: 100, sl: 7, type: 'Civil Revision', no: 246, year: 2025, first: 'A', second: 'B', heading: 'Motion' }] } }, 'https://apps.test');
+    expect(mail.subject).toBe('কজলিস্টে আপনার 1টি মামলা — 2026-12-08');
+    expect(mail.html).toContain('Annex Building Court No 23');
+    expect(mail.text).toContain('Civil Revision 246/2025');
+  });
+  it('the admin box keeps the owner’s numbers and e-mail', async () => {
+    const env = { WATCH: kv(), ADMIN_KEY: 'k' };
+    const json = (b: unknown, status = 200) => ({ b, status });
+    const req = (method: string, body?: unknown) => new Request('https://w.test/watch/mycases', { method, headers: { Authorization: 'Bearer k' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const r = await handle(req('PUT', { cases: [{ caseNo: 'Writ Petition 5/2026', kind: '', client: 'X' }, { caseNo: '' }], email: 'me@x.test' }), env, new URL('https://w.test/watch/mycases'), json);
+    expect(r.b).toMatchObject({ cases: [{ caseNo: 'Writ Petition 5/2026', kind: '' }], email: 'me@x.test' });
+    expect(JSON.stringify(r.b)).not.toContain('client');
+    expect((await handle(req('GET'), env, new URL('https://w.test/watch/mycases'), json)).b).toMatchObject({ email: 'me@x.test' });
+  });
+});
+describe('a whole law as text (decisions.md 199)', () => {
+  it('keeps headings and paragraphs, drops menus and scripts', () => {
+    const html = `<html><head><title>The Penal Code, 1860 | Laws of Bangladesh</title><script>x()</script></head><body><nav><a>Home</a></nav><div class="navbar">Search</div>
+<h3>CHAPTER I INTRODUCTION</h3><p>1. This Act shall be called the Penal Code.</p><p>2. Every person shall be liable...</p><footer>Copyright</footer></body></html>`;
+    const f = fullOf(html);
+    expect(f.title).toBe('The Penal Code, 1860');
+    expect(f.blocks).toEqual([{ h: true, t: 'CHAPTER I INTRODUCTION' }, { t: '1. This Act shall be called the Penal Code.' }, { t: '2. Every person shall be liable...' }]);
+  });
+});

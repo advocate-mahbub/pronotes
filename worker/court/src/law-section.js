@@ -62,3 +62,41 @@ export async function handle(req, url, json, get = fetch) {
   // not found is still a 200 answer, with found false and the reason, so it can be read anywhere (decisions.md 194)
   return found ? json({ found: true, act: +act, s, url: found.url, title: found.title }, 200) : json({ found: false, why, links, law: lawPage }, 200);
 }
+
+/**
+ * A whole law as plain blocks, for the law book's PDF button (decisions.md 199): bdlaws' one-page "details" of the
+ * act (act-details-<n>.html), its menus and scripts left out, its headings and paragraphs kept in order. The law
+ * book lays them out and the browser's print makes the PDF. Laws are public documents.
+ *   GET /law/full?act=11 → { act, title, blocks: [{ h?: true, t }], source } or { error, law }
+ */
+const BOILER = /^(?:home|হোম|menu|মেনু|search|সার্চ|copyright|©|laws of bangladesh|বাংলাদেশের আইন|print|প্রিন্ট|how to print|contact|যোগাযোগ|help|সাহায্য|feedback|login|bangla|english|বাংলা|ইংরেজি|chronological index|alphabetical index|ministry of law|লেজিসলেটিভ)/i;
+export function fullOf(html) {
+  const title = plain((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) ?? [])[1] ?? '').replace(/\s*[|–-]\s*(?:bdlaws|Laws of Bangladesh|বাংলাদেশের আইন).*$/i, '');
+  let body = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? html;
+  body = body.replace(/<(script|style|noscript|nav|header|footer|form|select|button)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<(?:div|ul|section)\b[^>]*class=["'][^"']*(?:menu|navbar|nav-|footer|header|breadcrumb|search|sidebar|social)[^"']*["'][^>]*>[\s\S]*?<\/(?:div|ul|section)>/gi, ' ');
+  const blocks = [];
+  // headings stay headings; every block element ends a line
+  const marked = body.replace(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi, (_, t) => `\n\u0001${plain(t)}\n`)
+    .replace(/<(?:br|\/p|\/div|\/li|\/tr|\/td|\/table|p\b[^>]*|div\b[^>]*)>/gi, '\n');
+  for (const raw of marked.split('\n')) {
+    const h = raw.startsWith('\u0001');
+    const t = plain(h ? raw.slice(1) : raw);
+    if (!t || t.length < 2 || BOILER.test(t)) continue;
+    if (blocks.length && blocks[blocks.length - 1].t === t) continue;
+    blocks.push(h ? { h: true, t } : { t });
+  }
+  return { title, blocks };
+}
+export async function handleFull(url, json, get = fetch) {
+  const act = url.searchParams.get('act') ?? '';
+  if (!/^\d{1,5}$/.test(act)) return json({ error: 'act is a number' }, 400);
+  const page = `${BDLAWS}/act-details-${act}.html`;
+  try {
+    const r = await get(page, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; pronotes-court/1; law book PDF)', Accept: 'text/html' }, cf: { cacheTtl: 86400 } });
+    if (!r.ok) return json({ error: `bdlaws answered ${r.status}`, law: page }, 200);
+    const { title, blocks } = fullOf(await r.text());
+    if (blocks.length < 3) return json({ error: 'the law\'s page had no text', law: page }, 200);
+    return json({ act: +act, title, blocks: blocks.slice(0, 20000), source: page }, 200);
+  } catch (e) { return json({ error: `bdlaws did not answer (${String(e?.message ?? e).slice(0, 80)})`, law: page }, 200); }
+}

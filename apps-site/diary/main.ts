@@ -12,7 +12,7 @@ import { addDays, bnNum, heads, short, today } from './dates';
 import { closedOn, deadline, type Forum } from './deadline';
 import { ORDER_KINDS, endOf, mergeTasks, monthMarks, monthWeeks, nextMonth, runningOut, todosFor, warnLevel, type Order, type OrderKind, type Todo } from './tasks';
 import { upperLinks, barSearch } from './links';
-import { BUILDINGS, COURT_API, MAX_DAYS, benchTotals, counts, emptyQuery, nameIn, rowConditions, run as runSearch, searchDays, type Building, type Hit, type Progress, type Query, type Result } from './causelist';
+import { BUILDINGS, COURT_API, MAX_DAYS, benchTotals, counts, emptyQuery, namesAdvocate, caseKey, rowConditions, run as runSearch, searchDays, type Building, type Hit, type Progress, type Query, type Result } from './causelist';
 import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName, typesFor, type MyCourt } from './courts';
 import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, toFile, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
 import * as db from './db';
@@ -252,6 +252,7 @@ function drawCases(): void {
       <label class="dy-btn" style="display:inline-flex;align-items:center">${L('ফাইল থেকে আনুন', 'Bring from a file')}<input type="file" accept="application/json,.json" data-import hidden /></label>
     </div>
     <p class="dy-note">${L('ডায়েরির সব তথ্য শুধু এই ডিভাইসে থাকে। নিয়মিত ফাইলে রাখুন (নিজের Drive বা কম্পিউটারে)। ফাইল থেকে আনলে কিছু মোছে না; একই মামলার নতুন কপিটা থাকে।', 'The diary stays on this device only. Save it to a file regularly (your own Drive or computer). Bringing a file back deletes nothing; the newer copy of each case is kept.')}</p>
+    ${COURT_API && watchKey() ? '<div class="dy-cloud dy-noprint" data-mine data-testid="dy-mine"></div>' : ''}
     ${COURT_API && watchKey() ? '<div class="dy-cloud dy-noprint" data-cloud data-testid="dy-cloud"></div>' : ''}
     ${COURT_API && !watchKey() ? `<p class="dy-note dy-noprint"><a href="#" class="dy-link" data-admin data-testid="dy-admin">${L('অ্যাডমিন', 'Admin')}</a></p>` : ''}`;
   const s = root.querySelector<HTMLInputElement>('.dy-search')!;
@@ -269,6 +270,53 @@ function drawCases(): void {
   root.querySelector<HTMLInputElement>('[data-import]')!.onchange = (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void importFile(f); };
   const cloud = root.querySelector<HTMLDivElement>('[data-cloud]');
   if (cloud) void drawCloud(cloud);
+  const mineBox = root.querySelector<HTMLDivElement>('[data-mine]');
+  if (mineBox) void drawMine(mineBox);
+}
+
+// ── my cases in the evening's lists, by number (decisions.md 199) ──────────────────────────────────────────────
+/**
+ * The open Supreme Court cases of the diary, as numbers only (case type, number and year, or a Tender number):
+ * no party, no client. The Worker looks for exactly these each evening and e-mails the owner; a name that only
+ * looks like the owner's finds nothing here.
+ */
+const myNumbers = () => st.cases.filter((c) => levelOf(c) !== 'lower' && !['disposed', 'withdrawn'].includes(statusOf(c)) && /\d/.test(c.caseNo))
+  .map((c) => ({ caseNo: c.caseNo.trim(), kind: (c.kind ?? '').trim() })).slice(0, 500);
+const MINE_ON = 'pn-mine-on', MINE_SIG = 'pn-mine-sig';
+async function drawMine(box: HTMLDivElement): Promise<void> {
+  const on = localStorage.getItem(MINE_ON) === '1';
+  const nums = myNumbers();
+  const sig = JSON.stringify(nums);
+  let state: Awaited<ReturnType<typeof wapi.mycases>> | null = null;
+  let note = '';
+  try {
+    // when on, a changed list goes to the Worker by itself
+    if (on && localStorage.getItem(MINE_SIG) !== sig) {
+      const cur = await wapi.mycases();
+      state = await wapi.saveMycases(nums, cur.email);
+      localStorage.setItem(MINE_SIG, sig);
+    } else state = await wapi.mycases();
+  } catch (e) { note = (e as Error).message; }
+  const sent = state?.cases.length ?? 0;
+  box.innerHTML = `<h3 class="dy-h3">${L('রাতে কজলিস্টে আমার মামলা', 'My cases in the evening’s lists')}</h3>
+    <p class="dy-note">${L('ডায়েরির চলমান হাইকোর্ট/আপিল বিভাগের মামলাগুলোর শুধু নম্বর (ধরন, নম্বর, সাল বা টেন্ডার নম্বর) Worker-এ যায়, পক্ষের নাম না। প্রতি সন্ধ্যায় পরের দিনের তালিকায় ঠিক এই নম্বরগুলো খোঁজা হয়; পেলে ফোনে নোটিফিকেশন আর ইমেইল। নামে মিল থাকলেও অন্যের মামলা এখানে আসে না।', 'Only the numbers of the diary’s open High Court and Appellate Division cases (type, number, year or Tender number) go to the Worker, no party names. Each evening the next day’s lists are searched for exactly these; a find brings a notification and an e-mail. Another advocate’s case never comes here because of a name.')}</p>
+    <form class="dy-form" data-mine-form>
+      <label class="chk"><input type="checkbox" name="on" ${on ? 'checked' : ''} data-testid="dy-mine-on" /> ${L('চালু', 'On')}</label>
+      <label>${L('যে ইমেইলে জানাবে', 'E-mail for the finds')}<input name="email" type="email" value="${esc(state?.email ?? '')}" data-testid="dy-mine-email" /></label>
+      <button class="dy-btn main" data-testid="dy-mine-save">${L('সেভ', 'Save')}</button>
+    </form>
+    <p class="dy-note" data-testid="dy-mine-state">${note ? esc(note) : L(`ডায়েরিতে ${N(nums.length)}টি মামলা · Worker-এ আছে ${N(sent)}টি${state?.at ? ` (${short(state.at.slice(0, 10), en)})` : ''}`, `${nums.length} in the diary · ${sent} with the Worker${state?.at ? ` (${short(state.at.slice(0, 10), en)})` : ''}`)}</p>`;
+  box.querySelector<HTMLFormElement>('[data-mine-form]')!.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const turnOn = f.get('on') === 'on';
+    localStorage.setItem(MINE_ON, turnOn ? '1' : '0');
+    try {
+      await wapi.saveMycases(turnOn ? nums : [], String(f.get('email') ?? '').trim());
+      localStorage.setItem(MINE_SIG, turnOn ? sig : '');
+    } catch (err) { box.querySelector('[data-testid="dy-mine-state"]')!.textContent = (err as Error).message; return; }
+    void drawMine(box);
+  };
 }
 
 function drawCase(): void {
@@ -383,7 +431,7 @@ function resultsHtml(): string {
   if (!r.hits.length) return notes + `<p class="dy-empty" data-testid="dy-sc-none">${adv.q.mine ? L('এই তালিকায় আপনার কোনো মামলা পাওয়া যায়নি।', 'None of your cases is in these lists.') : L('কিছু মেলেনি।', 'Nothing matched.')}</p>`;
   const hits = [...r.hits].sort((a, b) => a.date.localeCompare(b.date) || a.bench.name.localeCompare(b.bench.name) || a.row.sl - b.row.sl);
   return notes + countsHtml(hits, range) + `<ul class="dy-sc-list">${hits.slice(0, 300).map((h) => `<li class="dy-sc-hit" data-testid="dy-sc-hit">
-      ${h.mine ? `<b>${h.kase ? esc(h.kase.caseNo) : (h.row.advocates.find((a) => nameIn(adv.q.myName, a)) ? L(`আইনজীবী ${esc(adv.q.myName)}`, `Advocate ${esc(adv.q.myName)}`) : L('আইনজীবীর নামে', 'By advocate’s name'))}</b>${h.sure ? '' : ` <span class="warn">${L('(শুধু নম্বর মিলেছে)', '(number only)')}</span>`} — ` : ''}${rowLine(h, range)}
+      ${h.mine ? `<b>${h.kase ? esc(h.kase.caseNo) : (namesAdvocate(h.row, adv.q.myName) ? L(`আইনজীবী ${esc(adv.q.myName)}`, `Advocate ${esc(adv.q.myName)}`) : L('আইনজীবীর নামে', 'By advocate’s name'))}</b>${h.sure ? '' : ` <span class="warn">${L('(শুধু নম্বর মিলেছে)', '(number only)')}</span>`} — ` : ''}${rowLine(h, range)}
       <a class="dy-link" href="${h.source}" target="_blank" rel="noopener">${L('পুরো তালিকা', 'Whole list')} ↗</a></li>`).join('')}</ul>
     ${hits.length > 300 ? `<p class="dy-note">${L(`প্রথম ৩০০টা দেখানো হলো; গণনা সবগুলোর।`, 'The first 300 are shown; the counts are of all.')}</p>` : ''}`;
 }
@@ -995,7 +1043,8 @@ function drawLawyersNow(): void {
   const found = (a: Advocate) => (rec?.hits[a.id] ?? []).map((f) => { const b = rec ? benchOf(rec, f) : undefined; return `<tr>
       <td>${esc(b?.name ?? String(f.court))}${f.div === 1 ? ` <span class="dy-note">(${L('আপিল বিভাগ', 'Appellate')})</span>` : ''}<div class="dy-note">${esc(b?.judges.join(', ') ?? '')}</div></td>
       <td>${N(f.sl)}</td><td><b>${esc(`${f.type} ${f.no}${f.mark ? `(${f.mark})` : ''}/${f.year}`)}</b><div class="dy-note">${esc(f.district)}</div></td>
-      <td>${esc(f.first)} <i>vs</i> ${esc(f.second)}<div class="dy-note">${esc(f.heading)}</div></td><td>${esc(f.result)}</td></tr>`; }).join('');
+      <td>${esc(f.first)} <i>vs</i> ${esc(f.second)}<div class="dy-note">${esc(f.heading)}</div></td><td>${esc(f.result)}
+      <button type="button" class="dy-chip" data-w-not="${a.id}" data-key="${esc(caseKey(f))}" data-testid="dy-w-not" title="${L('এই মামলা এই আইনজীবীর নয়: আর কখনো তাঁর নামে আসবে না', 'Not this advocate’s case: never found for them again')}">✕ ${L('এটা ওনার না', 'Not theirs')}</button></td></tr>`; }).join('');
   const status = !rec ? '' : !rec.benches.length ? L('এই দিনের তালিকা এখনো বের হয়নি; বের হলে সন্ধ্যায় নিজে থেকে দেখা হবে।', 'This day’s lists are not out yet; they are read on their own in the evening once out.')
     : L(`${N(rec.benches.length)}টা বেঞ্চের মধ্যে ${N(rec.read.length)}টা দেখা হয়েছে${rec.done ? ' ✓' : ''} · মোট ${N(rec.total ?? 0)}টা মামলা`, `${rec.read.length} of ${rec.benches.length} benches read${rec.done ? ' ✓' : ''} · ${rec.total ?? 0} cases in all`)
       + (rec.checked ? L(` · শেষ দেখা ${new Date(rec.checked).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' })}`, ` · last read ${new Date(rec.checked).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`) : '');
@@ -1032,8 +1081,11 @@ function drawLawyersNow(): void {
     ${wst.error ? `<p class="dy-note warn" data-testid="dy-w-error">${esc(wst.error)}</p>` : ''}
     <div class="dy-row"><button class="dy-chip" data-w-all="1">${L('সব খুলুন', 'Open all')}</button><button class="dy-chip" data-w-all="0">${L('সব বন্ধ', 'Close all')}</button>
       <span class="dy-note">${L(`${N(wst.advocates.length)} জন আইনজীবী`, `${wst.advocates.length} advocates`)}</span></div>
+    ${rec?.hits.mine?.length ? `<details class="dy-w-adv" open data-testid="dy-w-mine"><summary><b>${L('আমার মামলা (নম্বর ধরে)', 'My cases (by number)')}</b> — <span class="dy-w-n">${L(`${N(rec.hits.mine.length)}টা মামলা`, `${rec.hits.mine.length} cases`)}</span></summary>
+      <table class="dy-table dy-w-table"><tbody>${found({ id: 'mine' } as Advocate).replace(/<button type="button" class="dy-chip" data-w-not[\s\S]*?<\/button>/g, '')}</tbody></table></details>` : ''}
     <div class="dy-w-list">${wst.advocates.map((a) => `<details class="dy-w-adv" data-testid="dy-w-adv">
-      <summary><b>${esc(a.name)}</b>${a.memberId ? ` <span class="dy-note">#${esc(a.memberId)}</span>` : ''} — <span data-testid="dy-w-count" class="${count(a) ? 'dy-w-n' : 'dy-note'}">${count(a) ? L(`${N(count(a))}টা মামলা`, `${count(a)} cases`) : L('মামলা নেই', 'no cases')}</span></summary>
+      <summary><b>${esc(a.name)}</b>${a.memberId ? ` <span class="dy-note">#${esc(a.memberId)}</span>` : ''} — <span data-testid="dy-w-count" class="${count(a) ? 'dy-w-n' : 'dy-note'}">${count(a) ? L(`${N(count(a))}টা মামলা`, `${count(a)} cases`) : L('মামলা নেই', 'no cases')}</span>
+        <button type="button" class="dy-chip warn dy-w-del" data-w-del="${a.id}" data-testid="dy-w-del" aria-label="${L('তালিকা থেকে সরান', 'Remove from the list')}">✕ ${L('সরান', 'Remove')}</button></summary>
       ${count(a) ? `<table class="dy-table dy-w-table"><thead><tr><th>${L('কোর্ট', 'Court')}</th><th>${L('ক্রম', 'Item')}</th><th>${L('মামলা', 'Case')}</th><th>${L('পক্ষ', 'Parties')}</th><th>${L('ফলাফল', 'Result')}</th></tr></thead><tbody>${found(a)}</tbody></table>` : ''}
       <div class="dy-note">${[a.alt && L('অন্য বানান: ', 'Other spellings: ') + esc(a.alt), phoneBits(a), a.email && esc(a.email), webLink(a.web), a.note && esc(a.note)].filter(Boolean).join(' · ')}</div>
       <div class="dy-row"><button class="dy-btn" data-w-edit="${a.id}">${L('সম্পাদনা', 'Edit')}</button>
@@ -1102,6 +1154,28 @@ function drawLawyersNow(): void {
     drawLawyers();
   }));
   root.querySelectorAll<HTMLButtonElement>('[data-w-edit]').forEach((b) => (b.onclick = () => advocateForm(wst.advocates.find((a) => a.id === b.dataset.wEdit)!, 'supreme')));
+  // remove a name, right from its row (decisions.md 199): the first tap asks, the second removes
+  root.querySelectorAll<HTMLButtonElement>('[data-w-del]').forEach((b) => (b.onclick = async (e) => {
+    e.preventDefault(); // in the row's summary: not to open or close it
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again'); return; }
+    try {
+      wst.advocates = await wapi.save(wst.advocates.filter((a) => a.id !== b.dataset.wDel));
+      if (rec) delete rec.hits[b.dataset.wDel!];
+      wst.note = L('তালিকা থেকে সরানো হলো।', 'Removed from the list.');
+    } catch (e) { wst.error = (e as Error).message; }
+    drawLawyers();
+  }));
+  // "not theirs" (decisions.md 199): the case is left out for this advocate from now on, and from this day's finds
+  root.querySelectorAll<HTMLButtonElement>('[data-w-not]').forEach((b) => (b.onclick = async () => {
+    const id = b.dataset.wNot!, key = b.dataset.key!;
+    const list = wst.advocates.map((a) => (a.id === id ? { ...a, not: [...new Set([...(a.not ?? []), key])] } : a));
+    try {
+      wst.advocates = await wapi.save(list);
+      if (rec?.hits[id]) rec.hits[id] = rec.hits[id].filter((f) => caseKey(f) !== key);
+      wst.note = L('ঠিক আছে, এই মামলা আর এই নামে আসবে না।', 'Done: this case will not be found for this name again.');
+    } catch (e) { wst.error = (e as Error).message; }
+    drawLawyers();
+  }));
   root.querySelector<HTMLButtonElement>('[data-w-out]')!.onclick = keyOut;
   wireTabs();
   // after a name was added, "Search now" reads the day again from the start, so the new name is looked for too

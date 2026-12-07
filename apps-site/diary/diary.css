@@ -198,3 +198,5 @@ table.dy-month { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .dy-ref-sec { font-family: ui-monospace, monospace; }
 .dy-ref-sum { margin: 6px 0 0; line-height: 1.5; }
 .dy-ref-ai { font-size: .7em; padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .7; }
+/* remove a name right from its row (decisions.md 199) */
+.dy-w-adv summary .dy-w-del { margin-left: 8px; font-size: .8em; }

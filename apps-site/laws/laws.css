@@ -56,3 +56,5 @@
 .lb-section { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .lb-sec-go { display: block; padding: 10px 12px; border: 1px solid var(--line, #ccc); border-radius: 10px; text-decoration: none; color: inherit; }
 .lb-sec-go.first { border-width: 2px; font-weight: 600; }
+/* the PDF button (decisions.md 199) */
+.lb-item .lb-pdf { font-size: 12px; font-weight: 600; padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--accent); cursor: pointer; margin-right: 4px; }
