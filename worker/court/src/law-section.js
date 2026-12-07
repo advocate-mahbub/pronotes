@@ -9,6 +9,21 @@
  * Only bdlaws' law pages are read: the act is a number, the section a short number.
  */
 const BDLAWS = 'https://bdlaws.minlaw.gov.bd';
+/**
+ * bdlaws' secure address fails Cloudflare's handshake (HTTP 525, seen 7 Dec 2026; decisions.md 202): the Worker then
+ * asks the plain http:// address. A redirect from there back to https is the same failure, so it is not followed.
+ * Laws are public pages; nothing of the reader's goes with the request.
+ */
+export async function bdlaws(u, init, get = fetch) {
+  let first;
+  try { first = await get(u, init); if (first.ok || ![520, 521, 522, 523, 524, 525, 526].includes(first.status)) return first; } catch (e) { first = e; }
+  try {
+    const r = await get(u.replace(/^https:/, 'http:'), { ...init, redirect: 'manual' });
+    if (r.ok) return r;
+  } catch { /* the plain address does not answer either */ }
+  if (first instanceof Error) throw first;
+  return first;
+}
 const BN = '০১২৩৪৫৬৭৮৯';
 const latin = (s) => String(s).replace(/[০-৯]/g, (d) => String(BN.indexOf(d)));
 const plain = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
@@ -50,7 +65,7 @@ export async function handle(req, url, json, get = fetch) {
   let why = '';
   let links = 0;
   try {
-    const r = await get(lawPage, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; pronotes-court/1; law book section links)', Accept: 'text/html' }, cf: { cacheTtl: 86400 } });
+    const r = await bdlaws(lawPage, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; pronotes-court/1; law book section links)', Accept: 'text/html' }, cf: { cacheTtl: 86400 } }, get);
     if (r.ok) {
       const html = await r.text();
       links = sectionsOf(html, act).length;
@@ -93,7 +108,7 @@ export async function handleFull(url, json, get = fetch) {
   if (!/^\d{1,5}$/.test(act)) return json({ error: 'act is a number' }, 400);
   const page = `${BDLAWS}/act-details-${act}.html`;
   try {
-    const r = await get(page, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; pronotes-court/1; law book PDF)', Accept: 'text/html' }, cf: { cacheTtl: 86400 } });
+    const r = await bdlaws(page, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; pronotes-court/1; law book PDF)', Accept: 'text/html' }, cf: { cacheTtl: 86400 } }, get);
     if (!r.ok) return json({ error: `bdlaws answered ${r.status}`, law: page }, 200);
     const { title, blocks } = fullOf(await r.text());
     if (blocks.length < 3) return json({ error: 'the law\'s page had no text', law: page }, 200);

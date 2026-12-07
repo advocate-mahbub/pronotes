@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS modules of the Worker
-import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, dmy, slugWords, fromGnews, parsePortal } from '../../worker/court/src/news/parse.js';
+import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, dmy, slugWords, fromGnews, fromBing, parsePortal } from '../../worker/court/src/news/parse.js';
 // @ts-expect-error plain JS module of the Worker
-import { gnews, sourceById } from '../../worker/court/src/news/sources.js';
+import { gnews, bing, sourceById } from '../../worker/court/src/news/sources.js';
 // @ts-expect-error plain JS module of the Worker
 import { isLegal, isDeath, topicsOf, nukta } from '../../worker/court/src/news/legal.js';
 // @ts-expect-error plain JS module of the Worker
@@ -269,6 +269,37 @@ describe('through Google News', () => {
     expect(x.ds).toBeUndefined();
     // a dash inside the headline stays
     expect(fromGnews({ t: 'Court-martial: a ruling - Dhaka Tribune', u: 'x', d: '' }).t).toBe('Court-martial: a ruling');
+  });
+});
+
+// decisions.md 202: Google News answers the Worker with 503; Bing News' feed of the same search stands in
+describe('through Bing News, when Google fails', () => {
+  const bingFeed = (d: string) => `<rss><channel><item><title>হাইকোর্টে জামিন পেলেন সাবেক মন্ত্রী</title><link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;url=https%3a%2f%2fwww.jugantor.com%2fnational%2f1194640&amp;c=55</link><pubDate>${d}</pubDate></item></channel></rss>`;
+  it('every paper read through Google has Bing beside it', () => {
+    const u = new URL(bing('jugantor.com', 'bn'));
+    expect(u.host).toBe('www.bing.com');
+    expect(u.searchParams.get('format')).toBe('rss');
+    expect(u.searchParams.get('q')).toMatch(/^site:jugantor\.com \(আদালত OR /);
+    for (const id of ['jugantor', 'samakal', 'ittefaq', 'dhakatribune', 'lawgazette', 'livelaw']) expect(sourceById(id).alt).toMatch(/^https:\/\/www\.bing\.com\/news\/search\?q=site%3A/);
+  });
+  it('keeps the paper’s own address as the link, and leaves out items older than four days', () => {
+    const [x] = parseFeed(bingFeed('Sat, 05 Dec 2026 04:43:00 GMT'), 'https://www.bing.com/news/search').map((y: unknown) => fromBing(y, NOW));
+    expect(x).toMatchObject({ u: 'https://www.jugantor.com/national/1194640', from: 'https://www.jugantor.com/national/1194640' });
+    const [old] = parseFeed(bingFeed('Sat, 28 Nov 2026 04:43:00 GMT'), 'https://www.bing.com/news/search').map((y: unknown) => fromBing(y, NOW));
+    expect(old).toBeNull();
+  });
+  it('a run asks Bing only when Google turns it away', async () => {
+    const kv = kvOf();
+    const asked: string[] = [];
+    await run({ WATCH: kv }, NOW, { get: async (u: string) => {
+      asked.push(u);
+      if (u === sourceById('jugantor').alt) return bingFeed('Sat, 05 Dec 2026 04:43:00 GMT');
+      throw new Error('HTTP 503');
+    } });
+    expect(asked).toContain(sourceById('jugantor').url);
+    const items = JSON.parse(kv.m.get('news:items')!);
+    expect(items.find((x: { u: string }) => x.u === 'https://www.jugantor.com/national/1194640')).toMatchObject({ s: 'jugantor' });
+    expect(JSON.parse(kv.m.get('news:state')!).health.jugantor).toMatchObject({ ok: true, via: 'bing' });
   });
 });
 

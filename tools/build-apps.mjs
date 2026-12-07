@@ -35,6 +35,9 @@ for (const name of ['sw', 'bridge']) {
 }
 // the app's own Bangla font (SIL OFL, decisions.md 80) with its licence, from the one copy in src/assets
 for (const f of ['kalpurush.woff2', 'Kalpurush-OFL.txt']) copyFileSync(path.join(here, '..', 'src', 'assets', 'fonts', f), path.join(out, f));
+// the law book's weekly changes and its list of laws as files of their own (decisions.md 202): the legal news Worker
+// reads them for its "new laws" source (decisions.md 198); inside the page's bundle they had no address
+for (const f of ['laws-changes.json', 'laws-data.json']) copyFileSync(path.join(site, 'laws', f), path.join(out, 'laws', f));
 // the Craft apps (decisions.md 105): official web builds, checked against their SHA-256, into dist-apps/apps/.
 // `--no-craft` leaves them out (the browser tests use stand-ins, so nothing is downloaded)
 if (!process.argv.includes('--no-craft')) await fetchApps(out);

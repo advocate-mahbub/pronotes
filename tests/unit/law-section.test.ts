@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { sectionAsk } from '../../apps-site/laws/section';
 // @ts-expect-error plain JS module of the Worker
-import { sectionsOf, findSection, sectionKey, handle } from '../../worker/court/src/law-section.js';
+import { sectionsOf, findSection, sectionKey, handle, bdlaws } from '../../worker/court/src/law-section.js';
 
 // decisions.md 193: "498, Penal Code" opens section 498 itself
 describe('a section search, as typed', () => {
@@ -67,5 +67,26 @@ describe('the Worker finds the section on the law’s page', () => {
     expect(miss.headers.get('Location')).toBe('https://bdlaws.minlaw.gov.bd/act-11.html');
     expect(await handle(new Request('https://w.test'), u('act=x&s=498'), json, get)).toMatchObject({ status: 400 });
     expect(await handle(new Request('https://w.test'), u('act=11&s=../../x'), json, get)).toMatchObject({ status: 400 });
+  });
+});
+
+// decisions.md 202: bdlaws' https fails Cloudflare's handshake (525): the plain address is asked, a redirect not followed
+describe('reading bdlaws from the Worker', () => {
+  it('asks http:// when https:// fails the handshake', async () => {
+    const asked: string[] = [];
+    const get = async (u: string, init?: { redirect?: string }) => {
+      asked.push(u + (init?.redirect ? ' ' + init.redirect : ''));
+      return u.startsWith('https:') ? { ok: false, status: 525 } : { ok: true, status: 200 };
+    };
+    expect((await bdlaws('https://bdlaws.minlaw.gov.bd/act-11.html', {}, get)).ok).toBe(true);
+    expect(asked).toEqual(['https://bdlaws.minlaw.gov.bd/act-11.html', 'http://bdlaws.minlaw.gov.bd/act-11.html manual']);
+  });
+  it('keeps a real answer from https, and the first failure when http fails too', async () => {
+    const asked: string[] = [];
+    const nf = async (u: string) => { asked.push(u); return { ok: false, status: 404 }; };
+    expect((await bdlaws('https://bdlaws.minlaw.gov.bd/act-1.html', {}, nf)).status).toBe(404);
+    expect(asked).toHaveLength(1);
+    const both = async (u: string) => (u.startsWith('https:') ? { ok: false, status: 525 } : { ok: false, status: 301 });
+    expect((await bdlaws('https://bdlaws.minlaw.gov.bd/act-1.html', {}, both)).status).toBe(525);
   });
 });

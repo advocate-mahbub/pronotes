@@ -136,3 +136,36 @@ test('leaving the app pauses Live; coming back opens a fresh session by itself',
   await expect.poll(() => urls.length).toBe(2);
   await page.getByTestId('live-stop').click();
 });
+
+// decisions.md 202: leaving while Live is still starting: it pauses once it listens, and opens anew on return
+test('leaving the app while Live is still starting pauses it too', async ({ page, context }) => {
+  await context.grantPermissions(['microphone']);
+  const urls: string[] = [];
+  await page.routeWebSocket(/generativelanguage\.googleapis\.com\/ws\//, (ws) => {
+    urls.push(ws.url());
+    ws.onMessage((m) => {
+      const msg = JSON.parse(String(m));
+      // the first session answers slowly, so the page is hidden while it starts
+      if (msg.setup) setTimeout(() => ws.send(JSON.stringify({ setupComplete: {} })), urls.length === 1 ? 800 : 0);
+    });
+  });
+  await page.route('https://generativelanguage.googleapis.com/**', (r) => r.fulfill({ json: { models: [] } }));
+  await page.goto('./');
+  await section(page, 'voice');
+  await page.getByTestId('ai-key-in').fill('AIzaTEST1234');
+  await page.getByTestId('ai-key-save').click();
+  await toggleSettings(page);
+  await page.getByTestId('editor').click();
+  await page.getByTestId('live-mic').click();
+  await page.getByTestId('live-ok').click();
+  const setVis = (v: 'hidden' | 'visible') => page.evaluate((s) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, v);
+  await setVis('hidden');
+  await expect(page.getByTestId('live-strip')).toHaveClass(/paused/, { timeout: 8000 });
+  await setVis('visible');
+  await expect(page.getByTestId('live-strip')).toHaveClass(/(^| )live( |$)/);
+  await expect.poll(() => urls.length).toBe(2);
+  await page.getByTestId('live-stop').click();
+});
