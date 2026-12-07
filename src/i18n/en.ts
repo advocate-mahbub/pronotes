@@ -1908,4 +1908,5 @@ export const EN: Record<string, string> = {
   "আইনের বইয়ে আইনের নাম খুঁজবে": "Searches the law book by the law's name",
   "খুঁজুন: টেন্ডার ১৪৯৫৫ · অ্যানেক্স ২৩ · ৪৯৮, দণ্ডবিধি · Civil Revision 246/2025": "Search: Tender 14955 · Annex 23 · 498, Penal Code · Civil Revision 246/2025",
   "সব জায়গায় খুঁজুন": "Search everywhere",
+  "রেফারেন্সে (SCOB) খুঁজবে": "Searches the references (SCOB)",
 };

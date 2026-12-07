@@ -6,6 +6,7 @@
  *   "Bijoy 71", "অ্যানেক্স"                     → the building's benches and their cases
  *   "Civil Revision 246/2025"                 → the cause lists, by case number
  *   "498, Penal Code", "দণ্ডবিধি ৪৯৮"           → the law book, straight to the section
+ *   "ref res judicata", "রেফারেন্স ৪২ …"     → the case diary's References (SCOB), searched
  *   anything else                             → the law book, searching the laws' names
  * Nothing is sent anywhere by the box itself: it only opens the app with the search in its address.
  */
@@ -14,7 +15,7 @@ import { sectionAsk } from '../../apps-site/laws/section';
 const BN = '০১২৩৪৫৬৭৮৯';
 const latin = (s: string) => s.replace(/[০-৯]/g, (d) => String(BN.indexOf(d)));
 
-export type OmniKind = 'tender' | 'court' | 'building' | 'case' | 'section' | 'law';
+export type OmniKind = 'tender' | 'court' | 'building' | 'case' | 'ref' | 'section' | 'law';
 export interface Omni { kind: OmniKind; url: string }
 
 const BUILDING: [RegExp, string][] = [
@@ -34,6 +35,9 @@ export function omni(typed: string, apps: string, lang: string, diary: (origin: 
     const [addr, hash] = base.split('#');
     return `${addr}&view=day&${new URLSearchParams(p)}` + (hash ? '#' + hash : '');
   };
+  // the reported cases (decisions.md 196): "ref res judicata", "রেফারেন্স ৪২ সুনির্দিষ্ট প্রতিকার", "SCOB RAJUK"
+  const rf = q.match(/^(?:ref(?:erences?)?|রেফারেন্স|scob)\s*[:,-]?\s+(.+)$/i);
+  if (rf) return { kind: 'ref', url: diaryWith({ rq: rf[1] }).replace('&view=day&', '&view=refs&') };
   // a Tender number: one series for the whole High Court Division, so the number alone finds it
   const t = s.match(/^(?:tender|টেন্ডার)\s*(?:no\.?|নং|নম্বর|নাম্বার)?\s*[:.-]?\s*(\d{1,7})$/i);
   if (t) return { kind: 'tender', url: diaryWith({ tender: t[1] }) };

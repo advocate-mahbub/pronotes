@@ -248,6 +248,8 @@ function drawSection(ask: SectionAsk | null): void {
   const no = (l: Law) => `${isConstitution(l) ? L('অনুচ্ছেদ', 'Article') : L('ধারা', 'Section')} ${en ? ask.section : N(ask.section)}`;
   secBox.innerHTML = laws.length
     ? laws.map((l, i) => `<a class="lb-sec-go${i ? '' : ' first'}" href="${esc(sectionUrl(l, ask.section))}" target="_blank" rel="noopener" data-testid="lb-section-link">${no(l)} — ${esc(l.t)} ↗</a>`).join('')
+      // the reported cases that cite this section, in the case diary's References (decisions.md 196)
+      + `<a class="lb-src" href="../diary/?lang=${en ? 'en' : 'bn'}&view=refs&rq=${encodeURIComponent(state.q)}" target="_blank" rel="noopener" data-testid="lb-section-refs">${L('এই ধারার রেফারেন্স (SCOB)', 'Reported cases on this section (SCOB)')} ↗</a>`
       + (COURT_API ? '<p class="lb-src" data-testid="lb-section-state"></p>' : `<p class="lb-src">${L('ধারার পাতায় সরাসরি যাওয়ার সার্ভার যুক্ত নেই; আইনের পাতা খুলবে, সেখানে ধারাটা বেছে নিন।', 'The server that finds a section’s page is not set; the law’s page opens, pick the section there.')}</p>`)
     : `<p class="lb-src" data-testid="lb-section-none">${L(`“${esc(ask.law)}” নামে বলবৎ কোনো মূল আইন পাওয়া যায়নি। আইনের নাম অন্যভাবে লিখে দেখুন।`, `No main law in force named “${esc(ask.law)}”. Try the law’s name another way.`)}</p>`;
   if (!COURT_API) return;

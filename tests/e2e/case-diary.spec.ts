@@ -50,7 +50,7 @@ test('case diary: English page has English menus', async ({ page }) => {
   await expect(page.getByTestId('dy-heads')).toContainText('Monday, 23 November 2026');
   await expect(page.getByTestId('dy-heads')).toContainText('8 Agrahayan 1433');
   await expect(page.getByRole('columnheader')).toHaveText(['Previous date', 'Court', 'Case no. / Parties', 'Step', 'Next date']);
-  await expect(page.locator('.dy-tab')).toHaveText(['Diary', 'Calendar', 'Cases', 'Time limits']);
+  await expect(page.locator('.dy-tab')).toHaveText(['Diary', 'Calendar', 'Cases', 'Time limits', 'References']);
   // the cases page, with My courts, has no Bangla letter in English (decisions.md 129)
   await page.getByTestId('dy-tab-cases').click();
   await page.getByTestId('dy-ct').selectOption({ label: 'Joint District Judge' });
@@ -707,4 +707,37 @@ test('case diary: Dhaka Bar directory folder — bring to the device, find by ID
   await page.getByTestId('dy-dir-q-judge').fill('ঢাকা');
   const jsonOut = await down('dy-dir-found-export-json');
   expect(JSON.parse(jsonOut.text).map((x: { id: string }) => x.id)).toContain('9001');
+});
+
+// decisions.md 196: the References tab — SCOB's cases, searched by section, words, division
+test('case diary: references — SCOB cases with bench, result and summary, searched by section', async ({ page }) => {
+  const data = { volumes: [{ v: 19, year: 2024, url: 'https://www.supremecourt.gov.bd/resources/bulletin/19_SCOB_2024.pdf' }], cases: [
+    { id: '19-AD-1', v: 19, year: 2024, div: 'AD', page: 1, cite: '19 SCOB [2024] AD 1', title: 'Aziz Ara Rahman Vs. RAJUK and others', judge: 'Obaidul Hassan, CJ', bench: ['Obaidul Hassan', 'M. Enayetur Rahim'], no: 'CIVIL APPEAL NO. 128 OF 2016', date: '6th December, 2023', kw: ['Principle of res judicata'], res: 'allowed', secs: ['CPC 11', 'Constitution 102'], url: 'https://www.supremecourt.gov.bd/resources/bulletin/19_SCOB_2024.pdf#page=12', sum: 'রিট আবেদনে res judicata-র প্রশ্ন; আপিল মঞ্জুর।', ai: 'gemini' },
+    { id: '19-HCD-1', v: 19, year: 2024, div: 'HCD', page: 1, cite: '19 SCOB [2024] HCD 1', title: 'Kazi Md. Kamrul Islam Vs. Registrar', judge: 'Farah Mahbub, J', bench: ['Farah Mahbub'], no: 'WRIT PETITION NO. 4321 OF 2019', date: '10.01.2023', kw: ['Patent'], res: 'discharged', secs: ['Specific Relief Act 42'], url: 'https://www.supremecourt.gov.bd/resources/bulletin/19_SCOB_2024.pdf#page=40' }] };
+  await page.route('**/scob-data*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(data)};` }));
+  await page.goto(APPS + '/diary/?view=refs');
+  await expect(page.getByTestId('dy-ref')).toHaveCount(2);
+  const first = page.getByTestId('dy-ref').first();
+  await expect(first.getByTestId('dy-ref-title')).toHaveText('Aziz Ara Rahman Vs. RAJUK and others');
+  await expect(first.getByTestId('dy-ref-title')).toHaveAttribute('href', /#page=12$/);
+  await expect(first.getByTestId('dy-ref-bench')).toContainText('Obaidul Hassan, M. Enayetur Rahim');
+  await expect(first.getByTestId('dy-ref-res')).toHaveText('মঞ্জুর');
+  await expect(first.getByTestId('dy-ref-sum')).toContainText('res judicata');
+  await page.getByTestId('dy-ref-q').fill('৪২ সুনির্দিষ্ট প্রতিকার');
+  await expect(page.getByTestId('dy-ref')).toHaveCount(1);
+  await expect(page.getByTestId('dy-ref-res')).toHaveText('রুল discharged');
+  await expect(page.getByTestId('dy-ref-ik')).toHaveAttribute('href', /indiankanoon\.org\/search\/\?formInput=/);
+  await page.getByTestId('dy-ref-q').fill('');
+  await page.getByTestId('dy-ref-div').selectOption('AD');
+  await expect(page.getByTestId('dy-ref')).toHaveCount(1);
+  // the English page: no Bangla summary
+  await page.goto(APPS + '/diary/?view=refs&lang=en');
+  await expect(page.getByTestId('dy-ref')).toHaveCount(2);
+  await expect(page.getByTestId('dy-ref-sum')).toHaveCount(0);
+  await expect(page.getByTestId('dy-ref-res').first()).toHaveText('Allowed');
+});
+
+test('case diary: references — before SCOB is read, the tab says how', async ({ page }) => {
+  await page.goto(APPS + '/diary/?view=refs');
+  await expect(page.getByTestId('dy-ref-empty')).toContainText('SCOB update');
 });
