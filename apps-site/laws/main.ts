@@ -112,6 +112,40 @@ function sectionLaws(ask: SectionAsk): Law[] {
     .sort((a, b) => b.w - a.w || b.p - a.p || a.i - b.i).map((x) => x.l).slice(0, 3);
 }
 /** the Constitution (English, and its Bangla text) is in articles, not sections */
+/**
+ * The PDF button (decisions.md 199): the whole law, from bdlaws through the Worker, laid out for paper in a new tab
+ * and the print sheet opened, where "Save as PDF" (on iPhone/iPad: Print → share → Save to Files) makes the file.
+ * The tab opens at once, on the tap (a phone allows a new tab only then), and fills when the text has come.
+ * Without the Worker, or when bdlaws does not answer, the tab goes to bdlaws' own one-page copy of the law.
+ */
+async function lawPdf(l: Law): Promise<void> {
+  const page = `https://bdlaws.minlaw.gov.bd/act-details-${l.id}.html`;
+  const w = window.open('', '_blank');
+  if (!w) { location.href = page; return; }
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(l.t)}</title><p style="font-family:sans-serif;padding:24px">${L('আইনটা আনা হচ্ছে…', 'Fetching the law…')}</p>`);
+  if (!COURT_API) { w.location.href = page; return; }
+  try {
+    const r = await fetch(`${COURT_API}/law/full?act=${l.id}`);
+    const j = await r.json() as { title?: string; blocks?: { h?: boolean; t: string }[]; source?: string; error?: string };
+    if (!j.blocks?.length) { w.location.href = page; return; }
+    const body = j.blocks.map((b) => (b.h ? `<h2>${esc(b.t)}</h2>` : `<p>${esc(b.t)}</p>`)).join('\n');
+    w.document.open();
+    w.document.write(`<!doctype html><html lang="${en ? 'en' : 'bn'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(l.t)}</title><style>
+@page { size: A4; margin: 18mm 16mm; }
+body { font-family: Kalpurush, "Noto Sans Bengali", "Noto Serif Bengali", serif; font-size: 12.5pt; line-height: 1.55; color: #000; max-width: 820px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 18pt; text-align: center; margin: 0 0 4px; } h2 { font-size: 13.5pt; margin: 16px 0 4px; break-after: avoid; }
+p { margin: 0 0 6px; text-align: justify; } .src { font-size: 9pt; color: #555; text-align: center; margin-bottom: 14px; }
+@media print { .noprint { display: none; } }
+</style></head><body>
+<p class="noprint" style="font-family:sans-serif;font-size:14px;background:#eef;padding:8px 10px;border-radius:8px">${L('PDF সেভ করতে: প্রিন্ট → "Save as PDF" (iPhone/iPad-এ প্রিন্ট → শেয়ার → Save to Files)।', 'To save a PDF: Print → “Save as PDF” (on iPhone/iPad: Print → share → Save to Files).')} <button onclick="print()">${L('প্রিন্ট', 'Print')}</button></p>
+<h1>${esc(l.t)}</h1><div class="src">${esc(j.source ?? page)} · ${new Date().toISOString().slice(0, 10)}</div>
+${body}
+</body></html>`);
+    w.document.close();
+    setTimeout(() => { try { w.focus(); w.print(); } catch { /* the button is there */ } }, 400);
+  } catch { w.location.href = page; }
+}
 const isConstitution = (l: Law) => /constitution|সংবিধান/i.test(l.t) && !/amendment|সংশোধন/i.test(l.t);
 
 const root = document.getElementById('lb')!;
@@ -195,6 +229,7 @@ function item(l: Law): string {
     <li class="lb-item ${l.r ? 'off' : ''}" data-testid="lb-item">
       <a class="lb-title" href="${link(l)}" target="_blank" rel="noopener" data-testid="lb-link">${esc(l.t)} <span class="lb-out" aria-hidden="true">↗</span></a>
       <div class="lb-acts">
+        <button type="button" class="lb-pdf" data-pdf="${l.id}" data-testid="lb-pdf" aria-label="${L('এই আইনের PDF', 'This law as PDF')}">PDF</button>
         <button type="button" class="lb-star" data-star="${l.id}" aria-pressed="${stars.has(l.id)}" aria-label="${L('আমার আইনে রাখুন', 'Keep in my laws')}" data-testid="lb-star">${stars.has(l.id) ? '★' : '☆'}</button>
       </div>
       <div class="lb-meta"><span>${esc(noText(l))}</span>
@@ -225,6 +260,21 @@ function elsewhere(q: string): string {
 
 /** "498, Penal Code": the section's link above the list (decisions.md 193); the list shows the law itself */
 let firstSection = '';
+/**
+ * The section's own page, asked of the Worker as soon as the search is typed (decisions.md 194), so the link
+ * opens the section itself and not the whole law; and when it cannot be found, the reason is shown. Answers are
+ * kept for the visit.
+ */
+const resolved = new Map<string, Promise<{ url?: string; why?: string }>>();
+function resolveSection(l: Law, sec: string) {
+  const k = `${l.id}|${sec}`;
+  if (!resolved.has(k)) {
+    resolved.set(k, fetch(`${COURT_API}/law/section?act=${l.id}&s=${encodeURIComponent(sec)}`)
+      .then(async (r) => { const j = await r.json().catch(() => ({})) as { url?: string; why?: string }; return r.ok && j.url ? { url: j.url } : { why: j.why || `Worker ${r.status}` }; })
+      .catch((e: Error) => ({ why: e.message || 'network' })));
+  }
+  return resolved.get(k)!;
+}
 function drawSection(ask: SectionAsk | null): void {
   const laws = ask ? sectionLaws(ask) : [];
   firstSection = laws.length ? sectionUrl(laws[0], ask!.section) : '';
@@ -233,8 +283,21 @@ function drawSection(ask: SectionAsk | null): void {
   const no = (l: Law) => `${isConstitution(l) ? L('অনুচ্ছেদ', 'Article') : L('ধারা', 'Section')} ${en ? ask.section : N(ask.section)}`;
   secBox.innerHTML = laws.length
     ? laws.map((l, i) => `<a class="lb-sec-go${i ? '' : ' first'}" href="${esc(sectionUrl(l, ask.section))}" target="_blank" rel="noopener" data-testid="lb-section-link">${no(l)} — ${esc(l.t)} ↗</a>`).join('')
-      + (COURT_API ? '' : `<p class="lb-src">${L('ধারার পাতায় সরাসরি যাওয়ার সার্ভার যুক্ত নেই; আইনের পাতা খুলবে, সেখানে ধারাটা বেছে নিন।', 'The server that finds a section’s page is not set; the law’s page opens, pick the section there.')}</p>`)
+      // the reported cases that cite this section, in the case diary's References (decisions.md 196)
+      + `<a class="lb-src" href="../diary/?lang=${en ? 'en' : 'bn'}&view=refs&rq=${encodeURIComponent(state.q)}" target="_blank" rel="noopener" data-testid="lb-section-refs">${L('এই ধারার রেফারেন্স (SCOB)', 'Reported cases on this section (SCOB)')} ↗</a>`
+      + (COURT_API ? '<p class="lb-src" data-testid="lb-section-state"></p>' : `<p class="lb-src">${L('ধারার পাতায় সরাসরি যাওয়ার সার্ভার যুক্ত নেই; আইনের পাতা খুলবে, সেখানে ধারাটা বেছে নিন।', 'The server that finds a section’s page is not set; the law’s page opens, pick the section there.')}</p>`)
     : `<p class="lb-src" data-testid="lb-section-none">${L(`“${esc(ask.law)}” নামে বলবৎ কোনো মূল আইন পাওয়া যায়নি। আইনের নাম অন্যভাবে লিখে দেখুন।`, `No main law in force named “${esc(ask.law)}”. Try the law’s name another way.`)}</p>`;
+  if (!COURT_API) return;
+  // each link is pointed at the section's own page once the Worker has found it
+  const want = state.q;
+  laws.forEach((l, i) => void resolveSection(l, ask.section).then((r) => {
+    if (state.q !== want) return;
+    const a = secBox.querySelectorAll<HTMLAnchorElement>('.lb-sec-go')[i];
+    if (r.url && a) { a.href = r.url; a.dataset.direct = '1'; if (!i) firstSection = r.url; }
+    const note = secBox.querySelector<HTMLElement>('[data-testid="lb-section-state"]');
+    if (!i && note) note.textContent = r.url ? L('✓ সরাসরি ধারার পাতা খুলবে', '✓ Opens the section’s own page')
+      : L(`ধারার আলাদা পাতা পাওয়া যায়নি, আইনের পুরো পাতা খুলবে। কারণ: ${r.why}`, `The section’s own page was not found; the whole law opens. Why: ${r.why}`);
+  }));
 }
 
 function draw(): void {
@@ -256,6 +319,7 @@ function draw(): void {
     draw();
   }));
   list.querySelector<HTMLButtonElement>('.lb-more')?.addEventListener('click', () => { state.shown += 100; draw(); });
+  list.querySelectorAll<HTMLButtonElement>('[data-pdf]').forEach((b) => (b.onclick = () => void lawPdf(BYID.get(+b.dataset.pdf!)!)));
   list.querySelectorAll<HTMLButtonElement>('[data-star]').forEach((b) => (b.onclick = () => {
     const id = +b.dataset.star!;
     if (stars.has(id)) stars.delete(id); else stars.add(id);

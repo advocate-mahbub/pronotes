@@ -39,6 +39,18 @@ export function parseFeed(xml, base = '') {
   return out;
 }
 
+/**
+ * An item of Google News' feed (decisions.md 195): the headline ends in " - <paper>", which goes; the description
+ * is only Google's link list, so it is not a summary; the paper's own address is kept beside Google's link.
+ */
+export function fromGnews(x, raw = '') {
+  const t = x.t.replace(/\s+[-–]\s+[^-–]{2,60}$/, '').trim();
+  const src = raw.match(/<source\b[^>]*url=["']([^"']+)["']/i);
+  const { ds, ...rest } = x;
+  void ds;
+  return { ...rest, t: t || x.t, ...(src ? { from: src[1] } : {}) };
+}
+
 /** a sitemap: { index: [child urls, newest first] } or { urls: [{ u, d, t?, i? }] } */
 export function parseSitemap(xml) {
   if (/<sitemapindex\b/i.test(xml)) {
@@ -146,7 +158,11 @@ export function parsePortal(html, base) {
     const hrefs = [...row.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map((m) => abs(m[1], base)).filter(Boolean);
     const page = hrefs.find((h) => /\/pages\/notices\//.test(decodeURI(h))) ?? '';
     const pdf = hrefs.find((h) => /\.pdf(\?|$)/i.test(h)) ?? '';
-    const t = text(cells[1]);
+    // the title: the second cell, or (where the date or a number is there, as on land.gov.bd: serial, date,
+    // subject, file) the longest cell that is not a date, a number or a "download" (decisions.md 198)
+    const plain = cells.map((c) => text(c));
+    const isTitle = (x) => x.length > 6 && !dmy(asciiDigits(x)) && !/^[\d০-৯.\s/-]+$/.test(x) && !/^(?:ডাউনলোড|download|pdf|দেখুন|view)/i.test(x);
+    const t = isTitle(plain[1] ?? '') ? plain[1] : plain.filter(isTitle).sort((a, b) => b.length - a.length)[0] ?? '';
     const day = cells.map((c) => dmy(asciiDigits(text(c)))).find(Boolean) ?? '';
     if (!t || !(page || pdf)) continue;
     out.push({ t, u: page || pdf, ...(pdf ? { f: pdf } : {}), ...(day ? { d: day } : {}) });

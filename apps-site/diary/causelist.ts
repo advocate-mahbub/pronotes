@@ -92,8 +92,28 @@ export function nameIn(name: string, text: string): boolean {
     return have.some((h) => (s.length < 3 ? h.w === w.toLowerCase() : h.s === s));
   });
 }
-/** does a row name this advocate (the user's own name, as it is written in the lists) */
-export const namesAdvocate = (r: Row, name: string) => r.advocates.some((a) => nameIn(name, a));
+/**
+ * One advocate's name at a time (decisions.md 199): a list's advocate cell can hold several names
+ * ("Md. Mahbubur Alam, Md. Habibur Rahman"); read as one text, "Mahbubur Rahman" was found in it although
+ * neither advocate is called that. The cell is split into its names first.
+ */
+export const advNames = (s: string) => s.split(/,|;|&|\/|\band\b|\bwith\b|\n/i).map((x) => x.trim()).filter((x) => nameWords(x).length);
+/**
+ * Is this one name the advocate's (decisions.md 199): the same telling words, as many as the name has, spelled
+ * any of the usual ways; "Md." and titles do not count. "Mahbubur Rahman" is "Md. Mahbubur Rahman" but not
+ * "Mahbubur Rahman Khan", "A.K.M. Mahbubur Rahman" or "Mahbubur Rahman Bhuiyan".
+ */
+export function nameIs(name: string, one: string): boolean {
+  // initials count as one word of their own: "A.K.M. Mahbubur Rahman" is not "Mahbubur Rahman"
+  const tell = (s: string) => { const ini = words(s).filter((w) => w.length === 1).join('').toLowerCase(); return [...nameWords(s).map((w) => skel(w)), ...(ini ? ['#' + ini] : [])]; };
+  const want = tell(name);
+  const have = tell(one);
+  if (!want.length || want.length !== have.length) return false;
+  const left = [...have];
+  return want.every((w) => { const i = left.indexOf(w); if (i < 0) return false; left.splice(i, 1); return true; });
+}
+/** does a row name this advocate: one of its advocates is exactly this name (decisions.md 199) */
+export const namesAdvocate = (r: Row, name: string) => r.advocates.some((a) => advNames(a).some((one) => nameIs(name, one)));
 
 // ── a search ────────────────────────────────────────────────────────────────────────────────────────────────
 export type Side = 'any' | 'first' | 'second';

@@ -39,6 +39,20 @@ describe('the Worker finds the section on the law’s page', () => {
     expect(findSection(PAGE, 11, '500')).toBeNull();
     expect(findSection(PAGE, 12, '498')).toBeNull(); // another law's links are not this law's
   });
+  // decisions.md 194: links written relative to the page, or with http
+  it('reads links however they are written', () => {
+    expect(findSection('<a class=x href=act-11/section-3535.html>498. Enticing</a>', 11, '498')?.url).toBe('https://bdlaws.minlaw.gov.bd/act-11/section-3535.html');
+    const rel = `<a href='act-11/section-3535.html'>498. Enticing</a><a href="http://bdlaws.minlaw.gov.bd/act-11/section-3536.html?lang=en">499. Defamation</a>`;
+    expect(findSection(rel, 11, '498')?.url).toBe('https://bdlaws.minlaw.gov.bd/act-11/section-3535.html');
+    expect(findSection(rel, 11, '499')?.url).toBe('https://bdlaws.minlaw.gov.bd/act-11/section-3536.html');
+  });
+  it('says why a section was not found', async () => {
+    const json = (b: unknown, status = 200) => ({ b, status });
+    const u = new URL('https://w.test/law/section?act=11&s=498');
+    expect(await handle(new Request('https://w.test'), u, json, async () => ({ ok: false, status: 403, text: async () => '' }))).toMatchObject({ status: 200, b: { found: false, why: 'bdlaws answered 403' } });
+    expect(await handle(new Request('https://w.test'), u, json, async () => { throw new Error('timeout'); })).toMatchObject({ status: 200, b: { found: false, why: expect.stringContaining('did not answer') } });
+    expect(await handle(new Request('https://w.test'), u, json, async () => ({ ok: true, status: 200, text: async () => '<p>nothing</p>' }))).toMatchObject({ status: 200, b: { found: false, why: "no section links on the law's page", links: 0 } });
+  });
   it('answers with the link, redirects with go=1, and falls back to the law’s page', async () => {
     const asked: string[] = [];
     const get = async (u: string) => { asked.push(u); return { ok: true, text: async () => PAGE }; };

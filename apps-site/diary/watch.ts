@@ -13,6 +13,8 @@ export interface Advocate {
   bar?: string;
   /** agreed to be told of their cases by e-mail (and SMS once a gateway is set up) — decisions.md 141 */
   notify?: boolean;
+  /** cases the owner marked "not theirs" (caseKey): never found for them again (decisions.md 199) */
+  not?: string[];
   /** up to four more numbers, each with what it is, and a website (decisions.md 145) */
   phones?: { no: string; tag: PhoneTag }[];
   web?: string;
@@ -43,6 +45,9 @@ export function takeKeyFromAddress(): boolean {
   return true;
 }
 
+/** what the Worker keeps of the owner's own cases: numbers only (decisions.md 199) */
+export interface MyCases { cases: { caseNo: string; kind: string }[]; email: string; at?: string }
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const r = await fetch(COURT_API + path, { ...init, headers: { Authorization: 'Bearer ' + watchKey(), 'Content-Type': 'application/json' } });
   const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
@@ -56,6 +61,9 @@ export const api = {
   days: () => call<{ days: string[]; next: string; mail?: boolean; sms?: boolean }>('/watch/days'),
   mail: (d: string, id: string) => call<{ sent: string }>(`/watch/mail?date=${d}&id=${encodeURIComponent(id)}`, { method: 'POST' }).then((j) => j.sent),
   day: (d: string) => call<DayRec>('/watch/day?date=' + d),
+  /** the owner's own cases, by number, for the evening's lists (decisions.md 199) */
+  mycases: () => call<MyCases>('/watch/mycases'),
+  saveMycases: (cases: { caseNo: string; kind: string }[], email: string) => call<MyCases>('/watch/mycases', { method: 'PUT', body: JSON.stringify({ cases, email }) }),
   run: (d: string, again = false) => call<DayRec>(`/watch/run?date=${d}${again ? '&again=1' : ''}`, { method: 'POST' }),
   vapid: () => call<{ key: string }>('/watch/vapid').then((j) => j.key),
   sub: (endpoint: string, remove = false) => call<{ subs: number }>('/watch/sub', { method: 'POST', body: JSON.stringify({ endpoint, remove }) }),

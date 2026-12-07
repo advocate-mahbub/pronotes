@@ -38,6 +38,8 @@ const SECTIONS: { id: string; bn: string; en: string; has: (x: Item) => boolean 
   { id: 'saved', bn: '★ সেভ করা', en: '★ Saved', has: (x) => saved.has(x.id) },
 ];
 const TOPICS: { id: string; bn: string; en: string }[] = [
+  // land first: the ministry's circulars and notices, land gazettes and land news (decisions.md 198)
+  { id: 'land', bn: 'ভূমি', en: 'Land' },
   { id: 'hc', bn: 'উচ্চ আদালত', en: 'Supreme Court' },
   { id: 'lower', bn: 'নিম্ন আদালত', en: 'Lower courts' },
   { id: 'law', bn: 'আইন ও অধ্যাদেশ', en: 'Laws & ordinances' },
@@ -215,6 +217,8 @@ function card(x: Item): HTMLLIElement {
   // the archive (decisions.md 187): the public Wayback copy for everyone, the owner's own copy for the owner
   if (x.wb) acts.append(el('a', { className: 'nw-act', href: x.wb, target: '_blank', rel: 'noopener noreferrer', textContent: L('আর্কাইভ', 'Archive'), title: 'archive.org', testid: 'nw-wayback' }));
   if (adminKey() && x.ar) acts.append(el('button', { type: 'button', className: 'nw-act', textContent: L('আমার কপি', 'My copy'), testid: 'nw-copy', onclick: () => void showCopy(x.id, x.d) }));
+  // the owner's own PDF of an item, for his own collection, not for passing on (decisions.md 200)
+  if (adminKey()) acts.append(el('button', { type: 'button', className: 'nw-act', textContent: 'PDF ⤓', title: L('নিজের সংগ্রহের জন্য PDF (শুধু অ্যাডমিন)', 'A PDF for your own collection (admin only)'), testid: 'nw-mypdf', onclick: () => void myPdf(x) }));
   if (adminKey()) acts.append(el('button', { type: 'button', className: 'nw-act', textContent: L('লুকান', 'Hide'), testid: 'nw-hide', onclick: () => void admin({ op: 'hide', id: x.id }).then(() => { items = items.filter((y) => y.id !== x.id); draw(); }) }));
   li.append(acts);
   return li;
@@ -334,7 +338,7 @@ interface Copy { item: { t: string; u: string; d: string }; text: string; savedA
 interface Custom { id: string; bn: string; url: string; kind: string; lang: string; legal: string; region?: string }
 interface Preview { kind: string; url: string; match?: string; total: number; legalCount: number; sample: { t: string; u: string; legal: boolean }[] }
 interface Digest { to: string[]; last?: string; err?: string; sent?: { day: string; n: number; items: number }; test?: { at: string; to: string; ok: boolean; err?: string } }
-async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; u?: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string } | null; custom?: Custom[]; maxCustom?: number; preview?: Preview; error?: string; archive?: ArchiveState; suggest?: Suggest[] } | null> {
+async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; u?: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string; model?: string } | null; custom?: Custom[]; maxCustom?: number; preview?: Preview; error?: string; archive?: ArchiveState; suggest?: Suggest[] } | null> {
   const r = await fetch(`${API}/news/admin`, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + adminKey(), 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
   if (!r.ok) {
     const e = await r.json().catch(() => ({})) as { error?: string };
@@ -411,7 +415,7 @@ function adminBox(): HTMLDetailsElement {
       el('h3', { textContent: L('AI খবর', 'AI stories') }),
       el('p', { className: 'hint', testid: 'nw-ai-note', textContent: !a.ai ? L('চালু হয়নি: Cloudflare-এ GEMINI_API_KEY secret দিন (docs/COURT-WORKER.md)।', 'Not set up: add the GEMINI_API_KEY secret (docs/COURT-WORKER.md).')
         : a.aiRun?.err ? L('শেষবার হয়নি: ', 'Last run failed: ') + a.aiRun.err
-          : a.aiRun ? L(`শেষবার: ${when(a.aiRun.at)}, ${N(a.aiRun.n ?? 0)}টি নতুন খবর। প্রতিটা খবরে "সম্পাদনা" আর "লুকান" আছে।`, `Last run: ${when(a.aiRun.at)}, ${a.aiRun.n ?? 0} new. Each story has Edit and Hide.`) : L('এখনো চলেনি (ঘণ্টায় একবার, :৪০-এ)।', 'Not run yet (hourly, at :40).') }),
+          : a.aiRun ? L(`শেষবার: ${when(a.aiRun.at)}, ${N(a.aiRun.n ?? 0)}টি নতুন খবর${a.aiRun.model ? ` (${a.aiRun.model})` : ''}। প্রতিটা খবরে "সম্পাদনা" আর "লুকান" আছে।`, `Last run: ${when(a.aiRun.at)}, ${a.aiRun.n ?? 0} new${a.aiRun.model ? ` (${a.aiRun.model})` : ''}. Each story has Edit and Hide.`) : L('এখনো চলেনি (ঘণ্টায় একবার, :৪০-এ)।', 'Not run yet (hourly, at :40).') }),
       el('h3', { textContent: L('নিজে যোগ করুন', 'Add an item') }), t, x, u, g, add,
       el('h3', { textContent: L(`ফোন থেকে আসা মেসেজ ও শেয়ার করা পোস্ট (${N(a.pending.length)})`, `From the phone: messages and shared posts (${a.pending.length})`) }),
       a.inbox ? pend : el('p', { className: 'hint', textContent: L('ইনবক্স চালু হয়নি: Cloudflare-এ NEWS_INBOX_KEY secret দিন (docs/COURT-WORKER.md)।', 'Inbox not set up: add the NEWS_INBOX_KEY secret (docs/COURT-WORKER.md).') }),
@@ -474,6 +478,41 @@ function addSourceBox(list: Custom[], max: number, refresh: () => Promise<void> 
 }
 
 /** the owner's own copy of an item, read from R2 through the Worker (decisions.md 187) */
+/**
+ * The owner's own PDF of an item (decisions.md 200), for his collection: an AI story from its own text; anything
+ * else from his archived copy, or else the article read now by the Worker. Laid out for paper in a new tab, with
+ * the source, date and link at the top; the print sheet's "Save as PDF" makes the file. Admin only: not for
+ * passing on, as the newspapers' words are theirs.
+ */
+async function myPdf(x: Item): Promise<void> {
+  const w = window.open('', '_blank');
+  if (!w) { toast(L('নতুন ট্যাব খোলা যায়নি', 'Could not open a new tab')); return; }
+  w.document.write(`<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">${L('আনা হচ্ছে…', 'Fetching…')}</p>`);
+  let paras: string[] = [];
+  let note = '';
+  if (x.g === 'story' && x.body?.length) paras = x.body.map(plain);
+  else {
+    const get = async (q: string) => { const r = await fetch(`${API}/news/admin?${q}`, { headers: { Authorization: 'Bearer ' + adminKey() } }); return r.ok ? await r.json() as { text?: string } : null; };
+    const c = (x.ar ? await get(`copy=${encodeURIComponent(x.id)}&d=${encodeURIComponent(x.d.slice(0, 10))}`) : null) ?? await get(`read=${encodeURIComponent(x.id)}`);
+    paras = (c?.text ?? '').split(/\n+/).map((p) => p.trim()).filter(Boolean);
+    if (!paras.length) note = L('খবরের পাতা থেকে লেখা পড়া যায়নি; শুধু শিরোনাম আর লিংক রইল।', 'No text could be read from the page; the headline and link only.');
+  }
+  const e2 = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
+  w.document.open();
+  w.document.write(`<!doctype html><html lang="${x.l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e2(x.t)}</title><style>
+@page { size: A4; margin: 18mm 16mm; }
+body { font-family: Kalpurush, "Noto Sans Bengali", serif; font-size: 12.5pt; line-height: 1.6; max-width: 820px; margin: 0 auto; padding: 16px; color: #000; }
+h1 { font-size: 17pt; margin: 0 0 6px; } .meta { font-size: 9.5pt; color: #444; margin-bottom: 14px; word-break: break-all; } p { margin: 0 0 8px; text-align: justify; }
+@media print { .noprint { display: none; } }
+</style></head><body>
+<p class="noprint" style="font-family:sans-serif;font-size:14px;background:#eef;padding:8px 10px;border-radius:8px">${L('নিজের সংগ্রহের জন্য। PDF সেভ: প্রিন্ট → "Save as PDF" (iPhone/iPad-এ প্রিন্ট → শেয়ার → Save to Files)।', 'For your own collection. To save a PDF: Print → “Save as PDF” (on iPhone/iPad: Print → share → Save to Files).')} <button onclick="print()">${L('প্রিন্ট', 'Print')}</button></p>
+<h1>${e2(x.t)}</h1><div class="meta">${e2(sourceName(x.s))} · ${e2(when(x.d))}<br>${e2(x.u ?? '')}</div>
+${note ? `<p><i>${e2(note)}</i></p>` : ''}${paras.map((p) => `<p>${e2(p)}</p>`).join('\n')}
+</body></html>`);
+  w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch { /* the button is there */ } }, 400);
+}
+
 async function showCopy(id: string, d: string) {
   const r = await fetch(`${API}/news/admin?copy=${encodeURIComponent(id)}&d=${encodeURIComponent(d.slice(0, 10))}`, { headers: { Authorization: 'Bearer ' + adminKey() } });
   if (!r.ok) { toast(L('কপি পাওয়া গেল না', 'No copy found')); return; }

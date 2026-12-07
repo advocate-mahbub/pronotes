@@ -217,3 +217,26 @@ test('legal news: the test mail button sends to the first saved address', async 
   await expect(page.getByTestId('nw-digest-note')).toContainText('me@x.test');
   expect(posted[0]).toEqual({ op: 'digestTest', to: 'me@x.test' });
 });
+
+// decisions.md 200: the owner's own PDF of an item, for his collection (admin only)
+test('legal news: the owner makes a PDF of an item for his own collection', async ({ page }) => {
+  const asked: string[] = [];
+  await page.route('http://court.test/**', (route) => {
+    const u = new URL(route.request().url());
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (u.pathname === '/news/admin' && u.searchParams.get('read')) { asked.push(u.searchParams.get('read')!); return route.fulfill({ json: { item: { t: 'x', u: 'https://news.test/a1', d: now, s: 'prothomalo' }, text: 'প্রথম অনুচ্ছেদ।\nদ্বিতীয় অনুচ্ছেদ।' }, headers: h }); }
+    const body = u.pathname === '/news/feed' ? FEED : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], custom: [], maxCustom: 15, digest: { to: [] }, archive: { r2: false, ia: false, last: null } };
+    return route.fulfill({ json: body, headers: h });
+  });
+  await page.reload();
+  // not for the public
+  await expect(page.getByTestId('nw-mypdf')).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('nw-item').first().getByTestId('nw-mypdf').click()]);
+  await tab.evaluate(() => { window.print = () => {}; });
+  await expect(tab.locator('h1')).toHaveText('হাইকোর্টের রুল জারি, নামজারি নিয়ে');
+  await expect(tab.locator('body')).toContainText('দ্বিতীয় অনুচ্ছেদ।');
+  await expect(tab.locator('.meta')).toContainText('https://news.test/a1');
+  expect(asked).toEqual(['a1']);
+});

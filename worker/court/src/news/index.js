@@ -18,11 +18,11 @@ import { idOf } from './ids.js';
 import { detect, preview, makeSource } from './custom.js';
 import { archiveRound, ownCopy, monthIndex, r2Ready, iaReady } from './archive.js';
 import { discoverRound } from './discover.js';
-import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, parsePortal, slugWords, text } from './parse.js';
+import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, parsePortal, slugWords, text, fromGnews } from './parse.js';
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, digestTest, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
-import { storiesRound, aiReady } from './stories.js';
+import { storiesRound, aiReady, geminiModel, articleText } from './stories.js';
 
 export const KEEP_DAYS = 90;
 export const MAX_ITEMS = 5000;
@@ -53,6 +53,9 @@ export function makeItem(s, x, now, words) {
   const t = nukta(x.t).slice(0, 300);
   const death = isDeath(t);
   const item = { id: idOf(x.u), t, u: x.u, s: s.id, d: x.d || new Date(now).toISOString(), g: death ? 'obit' : s.group, l: s.lang, k: topicsOf(t, words) };
+  // a source's own topic, whatever the headline says: the land ministry's circulars are land, the Supreme
+  // Court's transfer notices are transfers; the land ministry's gazettes too (decisions.md 198)
+  for (const k of [s.topic, x.m && /\bland\b|ভূমি/i.test(x.m) ? 'land' : ''].filter(Boolean)) if (!item.k.includes(k)) item.k.push(k);
   if (x.i && /^https:\/\//.test(x.i)) item.i = x.i;
   if (x.m) item.m = x.m;
   if (x.p) item.p = x.p;
@@ -65,6 +68,19 @@ export function makeItem(s, x, now, words) {
     if (c) item.cc = c;
   }
   return item;
+}
+
+/**
+ * The law book's weekly changes as news (decisions.md 198): laws-changes.json ({ changes: [{ d, id, c }] }) and
+ * the titles from laws-data.json ({ laws: [{ id, t }] }). A new law and a repealed one; renamed or gone are left.
+ */
+export function lawbookItems(changes, data) {
+  const title = new Map((data?.laws ?? []).map((l) => [l.id, l.t]));
+  return (changes?.changes ?? []).filter((c) => (c.c === 'new' || c.c === 'repealed') && title.has(c.id)).map((c) => ({
+    t: (c.c === 'new' ? 'bdlaws-এ নতুন আইন: ' : 'রহিত হলো: ') + title.get(c.id),
+    u: `https://bdlaws.minlaw.gov.bd/act-${c.id}.html`,
+    d: new Date(c.d + 'T06:00:00+06:00').toISOString(),
+  }));
 }
 
 /** does a gazette entry belong (the owner's ministries, or an Act/Ordinance/Rules from any other) */
@@ -96,11 +112,16 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
       const url = addressOf(s, now);
       let found = 0;
       if (s.kind === 'rss') {
-        for (const x of parseFeed(await fetchText(url), url)) {
+        const xml = await fetchText(url);
+        // through Google News: " - <paper>" off the headline, Google's link list is no summary (decisions.md 195)
+        for (const x of parseFeed(xml, url).map((y) => (s.via === 'gnews' ? fromGnews(y, xml) : y))) {
           if (s.legal === 'all' || ((isLegal(x.t, st.words) || (s.path && s.path.test(x.u))) && !isSport(x.t + ' ' + (x.ds ?? '')))) { add(s, x); found++; }
         }
       } else if (s.kind === 'portal') {
         for (const x of parsePortal(await fetchText(url), url)) if (!(s.skip && s.skip.test(x.t))) { add(s, x); found++; }
+      } else if (s.kind === 'lawbook') {
+        // new and repealed laws, as the law book's weekly check found them on bdlaws (decisions.md 198)
+        for (const x of lawbookItems(JSON.parse(await fetchText(url)), JSON.parse(await fetchText(s.titles)))) { add(s, x); found++; }
       } else if (s.kind === 'gazette') {
         for (const x of parseGazette(await fetchText(url), url)) if (gazetteWanted(x)) { add(s, x); found++; }
       } else if (s.kind === 'links') {
@@ -185,7 +206,7 @@ export async function storiesRun(env, now = Date.now(), { get = fetch, read = pa
   const st = await getJSON(kv, 'news:state', {});
   setCustom(st.custom);
   let made = [];
-  try { made = await storiesRound(env, items, now, { get, page: read }); st.ai = { at: new Date(now).toISOString(), n: made.length }; } catch (e) { st.ai = { at: new Date(now).toISOString(), err: String(e?.message ?? e).slice(0, 120) }; }
+  try { made = await storiesRound(env, items, now, { get, page: read }); st.ai = { at: new Date(now).toISOString(), n: made.length, model: geminiModel() }; } catch (e) { st.ai = { at: new Date(now).toISOString(), err: String(e?.message ?? e).slice(0, 120) }; }
   if (made.length) await putJSON(kv, 'news:items', [...made, ...items]);
   await putJSON(kv, 'news:state', st);
   return made.length;
@@ -330,6 +351,13 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       // the owner's own copy of an item (decisions.md 187)
       const c = await ownCopy(env, url.searchParams.get('copy'), url.searchParams.get('d') ?? '');
       return c ? json(c) : json({ error: 'no copy' }, 404);
+    }
+    // an item's article read now, for the owner's own PDF (decisions.md 200): the owner only, one of the feed's
+    // own items only (the address comes from the item, never from the request), nothing kept
+    if (req.method === 'GET' && url.searchParams.get('read')) {
+      const x = (await getJSON(kv, 'news:items', [])).find((y) => y.id === url.searchParams.get('read'));
+      if (!x?.u) return json({ error: 'no such item' }, 404);
+      try { return json({ item: { t: x.t, u: x.u, d: x.d, s: x.s }, text: articleText(await page(x.u), 60000) }); } catch (e) { return json({ error: String(e?.message ?? e).slice(0, 120) }, 502); }
     }
     if (req.method === 'GET' && url.searchParams.get('month')) return json({ items: await monthIndex(env, url.searchParams.get('month')) });
     if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), ai: aiReady(env), aiRun: st.ai ?? null, custom: st.custom ?? [], maxCustom: MAX_CUSTOM, archive: { r2: r2Ready(env), ia: iaReady(env), last: st.arch ?? null }, suggest: st.disc?.suggest ?? [], digest: st.digest ?? { to: [] } });

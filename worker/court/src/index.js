@@ -14,7 +14,7 @@ import { parseBenches, parseList } from './parse.js';
 import { handle as watch, scheduled as watchRun, same } from './watch.js';
 import { handle as news, run as newsRun, storiesRun, archiveRun } from './news/index.js';
 import { handle as diaryBackup } from './diary-backup.js';
-import { handle as lawSection } from './law-section.js';
+import { handle as lawSection, handleFull as lawFull } from './law-section.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** the news portal's trigger in wrangler.toml */
@@ -53,8 +53,12 @@ export default {
       return diaryBackup(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }), same);
     }
     // straight to a section of a law on bdlaws (decisions.md 193)
+    // a whole law as text, for the law book's PDF button (decisions.md 199)
+    if (url.pathname === '/law/full') {
+      return lawFull(url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': body?.blocks ? 'public, max-age=86400' : 'no-store' }) }));
+    }
     if (url.pathname === '/law/section') {
-      return lawSection(req, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 ? 'public, max-age=86400' : 'no-store' }) }));
+      return lawSection(req, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': body?.found ? 'public, max-age=86400' : 'no-store' }) }));
     }
     if (url.pathname.startsWith('/watch/') || url.pathname.startsWith('/dir/')) {
       return watch(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }));
