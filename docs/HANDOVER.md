@@ -10,7 +10,7 @@ code fits together) and [`decisions.md`](decisions.md) (every product decision, 
 > মালিক merge করেন। অন্য কেউ (বা অন্য AI) কাজ ধরতে চাইলে এই ফাইল, `AGENTS.md`, `docs/ARCHITECTURE.md` আর
 > `docs/decisions.md`-এর শেষের সারিগুলো পড়ে শুরু করবেন। নিচে "Next work" অংশে পরের কাজের তালিকা আছে।
 
-Last updated: 2026-12-07 (decisions up to **203**).
+Last updated: 2026-12-08 (decisions up to **203**).
 
 ---
 
@@ -20,8 +20,9 @@ ProNotes is an offline-first Bangla legal-drafting web app for an advocate in Ba
 It runs in Safari on iPad (Home Screen app) first, and also on phones and computers. It has its own Bangla keyboard
 engine (Bornona plus imported Avro/OpenBangla/Keyman layouts, Bijoy ANSI typing), a Word-like editor with a Word-style
 ribbon, court-format `.docx` export, voice typing (built-in and Gemini), an AI assistant that hides names before sending,
-title charts (chain of title), inheritance/hissa calculators, a law dictionary, a law-book browser, a case diary with
-Supreme Court cause-list helpers, and backups to the device or the owner's own Google Drive. Everything the owner
+title charts (chain of title), inheritance/hissa calculators, a law dictionary, a law-book browser (with the Supreme
+Court Online Bulletin's reported cases in the same search), a case diary with Supreme Court cause-list helpers, a legal
+news portal, and backups to the device or the owner's own Google Drive. Everything the owner
 writes stays on the device unless he sends it somewhere himself.
 
 Live sites: `notes.mahbuburrahman.bd` (the app, GitHub Pages) and `apps.mahbuburrahman.bd` (auxiliary apps). See
@@ -36,12 +37,22 @@ Live sites: `notes.mahbuburrahman.bd` (the app, GitHub Pages) and `apps.mahbubur
   checkout of the base branch, and one shell command the owner runs in a GitHub Codespace. The command template:
 
   ```bash
-  git am --abort 2>/dev/null; git checkout main && git pull && git checkout -B BRANCH && \
-  if git am BRANCH.patch; then rm BRANCH.patch; npm install && npm test && git push -u origin BRANCH && \
-  gh pr create --base main --head BRANCH --title "…" --body "…"; else git am --abort; echo "Patch did not apply"; fi; git status
+  cd /workspaces/pronotes
+  git fetch origin
+  git checkout -B BRANCH origin/main
+  git am BRANCH.patch
+  rm BRANCH.patch
+  git push -f origin BRANCH
+  gh pr create --fill --base main --head BRANCH
+  gh pr merge BRANCH --merge
   ```
 
-  For a stacked step, replace `git checkout main && git pull` with `git checkout PREVIOUS-BRANCH`.
+  The owner uploads the patch into the Codespace's `/workspaces/pronotes`; `rm` takes it away again once it is applied
+  (patch files are never committed). If `git am` stops, run `git am --abort` and tell the agent. The owner works from a
+  tablet or a computer: on a phone the Codespace is slow and its terminal cannot paste, so there is no phone route.
+  For a stacked step, replace `origin/main` with the previous branch. `gh pr merge` publishes: CI and the Pages deploy
+  run on main (the deploy waits for every test, so a failing e2e test blocks the app's deploy; the apps site and the
+  Worker deploy on their own).
 - Commit author: `Mahbubur Rahman <mahbub2bd@gmail.com>`. Agents add their own attribution lines as their platform
   requires.
 - Every step ends with: a new numbered row in `docs/decisions.md`, tests (unit + Playwright), the i18n English strings,
@@ -78,6 +89,11 @@ Grouped by area; the number is the decision row in `docs/decisions.md` where the
 | Storage | IndexedDB drafts, trash (30 days), versions, folders, word bank, own fonts/layouts; backup file; Google Drive backups | 10–12, 43, 44, 71, 78, 93 |
 | Mailings | Send to WhatsApp/SMS/e-mail/other apps/AI chats; contacts (lists, groups, many recipients) | 149, 150, 158, 161 |
 | Apps (▦) | Title chart, inheritance & hissa, law dictionary, law book, case diary, lawyers' directory (admin), own web apps, Craft apps | 67–69, 75, 81, 91, 92, 96, 105, 107–111, 113–148 |
+| Contacts & files | Contacts like a phone's (WhatsApp ✓/✗, my card, side panel); File → Open (Word, old Word, PDF, Illustrator, EPS, AutoCAD); header & footer; Bijoy for a whole draft; paste options | 173–179 |
+| Typing | Live voice pauses when the app is left (also while still starting) and listens anew on return; Tab key like Word | 192, 202 |
+| Law book | 1,689 laws (bdlaws index, weekly update), branches/subjects, repeal chains, recent changes; a section search ("498, Penal Code") opens the section's own page through the Worker; PDF of a whole law; **References tab**: the Supreme Court Online Bulletin (SCOB, 2015–2025, 729 cases) in the same search box — laws and cases together | 119, 123, 125, 130, 131, 193, 194, 196, 199, 201–203 |
+| Case diary | Cases, hearings, calendar, time limits, cause-list search (benches, tender no., Main/Annex/Bijoy 71 building and court no.), advocates' watch list (admin) with strict names and "my cases" by number, locked cloud backup | 126–148, 188, 193, 194, 199 |
+| Legal news (`/legal-news/`) | Bangladesh and international sources (RSS, sitemaps, gazette, land portal, Supreme Court and judiciary notices, new laws from the law book; blocked papers through Google News, Bing News when Google refuses), 8 a.m. e-mail digest with a test button, AI stories (Gemini, model fallback), owner's own sources, SMS/WhatsApp/Facebook inbox, R2 + archive.org archive, owner-only PDF | 180–183, 185–187, 189–191, 195, 197, 198, 200, 202 |
 
 ## 5. Next work (in the owner's order)
 
@@ -92,6 +108,18 @@ Ribbon plan (see [`ribbon-plan.md`](ribbon-plan.md)):
 7. **Columns and section breaks** — a separate project with a new page engine (owner's choice, decision 156).
 8. The remaining label renames outside the ribbon (show the owner the list first).
 
+Open items from the legal tools (December 2026):
+
+- SCOB data quality: key words and bench are weak (first run: 729 cases, key words on few). Add the GitHub secret
+  `GEMINI_API_KEY` (optional `GEMINI_MODEL`) and run **SCOB update** with "Read every volume again" for summaries.
+- Check on the live Worker after each deploy: `/news/health` (Bing for the papers Google refuses, the "new laws"
+  source), `/law/section?act=11&s=498` (bdlaws over http after the https 525), `/law/full?act=11`, the admin box's AI
+  line (stories were 0 on 7 Dec).
+- Optional set-up still waiting on the owner: R2 bucket + `ARCHIVE_BUCKET`, archive.org keys, `NEWS_INBOX_KEY` and the
+  iPhone Shortcuts, Cloudflare Email Routing for mail sent to the domain.
+- Ideas raised: an own-reference entry form, the Supreme Court's daily judgments list, PDF of an AI story, a tighter
+  legal filter for news headlines.
+
 Older open items: the meaning of the SCBA star mark, one unified lawyers' directory, Sylhet/Narayanganj bar adapters,
 the judge-court cause list.
 
@@ -104,8 +132,8 @@ behaviour with many recipients on a real phone; footnotes printed from iPad Safa
 ```bash
 npm ci
 npm run typecheck && npm run lint
-npx vitest run tests/unit          # ~620 tests, about a minute
-npx playwright test --project=chromium   # ~300 tests, about 10 minutes
+npx vitest run tests/unit          # ~750 tests, about a minute
+npx playwright test --project=chromium   # ~340 tests, over 10 minutes
 npm run build
 ```
 
@@ -136,6 +164,13 @@ npm run build
 - **Hooks above early returns:** components such as `Workspace` return early when there is no editor; keep every hook
   above that return.
 - **Commands mutate `tr`:** in Tiptap commands, change the shared `tr` and return `true`; `dispatch` is only a flag.
+- **Class matchers:** `toHaveClass(/live/)` also matches `live-strip`; match the class word itself
+  (`/(^| )live( |$)/`). That mistake let a Live test run on while Live was still starting and fail only on slow CI.
+- **The apps site's service worker** fetches files too, so `page.route` may miss them: route with `context.route`.
+- **A JSON file imported into a page is in the bundle**, not at an address of its own; copy it in
+  `tools/build-apps.mjs` when something else (the Worker) must read it.
+- **From the Worker:** bdlaws' https fails Cloudflare's handshake (525) — ask http:// (`bdlaws()` in law-section.js);
+  Google News answers 503 — Bing News' RSS of the same search stands in. Several papers answer 403.
 - **Browser `.docx`:** `Packer.toBuffer` needs Node; the browser path uses `Packer.toBlob` (or `toArrayBuffer` when the
   file is post-processed, e.g. the watermark).
 

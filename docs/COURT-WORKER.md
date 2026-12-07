@@ -128,13 +128,36 @@ Resend's own reason when it did not (for example an unverified domain or a wrong
 1. Get a free key at Google AI Studio (aistudio.google.com → Get API key), signed in with the owner's Google account.
 2. Cloudflare → pronotes-court → Settings → Variables and Secrets → add a **Secret** `GEMINI_API_KEY` with it.
    It is never written in the repository.
-3. Optional: a plain variable `GEMINI_MODEL` if Google retires `gemini-2.5-flash`.
+3. Optional: `GEMINI_MODEL`, the model to try first (e.g. `gemini-3.5-flash-lite`). Without it the Worker tries a
+   list of current models in turn (`MODELS` in `news/stories.js`) and keeps the first that answers; newer keys get 404
+   for `gemini-2.5-flash` (decisions.md 197). The admin box shows the model used.
 
 Once an hour (at :40) the Worker groups the last 36 hours' headlines by event (two different sources at least),
 reads those articles, and publishes up to three stories written in Bangla with [১] [২] links to the sources and a
 "সূত্রে অমিল" list. The admin box on /legal-news/ shows the last run (or its error); each story has সম্পাদনা and
 লুকান for the owner. On Google's free tier what is sent (published news only) may be used by Google to improve its
 products, and the daily limits are Google's to change: if a run fails, the admin box says so.
+
+### Papers that turn the Worker away (decisions.md 195, 202)
+
+Jugantor, Samakal, Ittefaq and Dhaka Tribune answer the Worker with 403, so they are read through Google News' RSS
+search of their site (court and law words, last three days). Google News itself began answering the Worker with 503
+(7 Dec 2026): each such source has Bing News' RSS of the same search beside it (`alt`), asked only when Google fails.
+The link kept is the paper's own article; items older than four days are left out. `/news/health` shows `via: bing`
+when Bing was used. The Law Society Gazette and LiveLaw are read the same way.
+
+### Land, the judiciary and new laws (decisions.md 189, 198)
+
+Built-in sources also read the land portal's circulars and notices (land.gov.bd), the Ministry of Land's notices,
+BG Press, the Supreme Court's notices (subordinate courts, transfers, appointments), the judiciary portal's circulars
+and the Law and Justice Division's notice board. New and repealed laws come from the law book's own weekly check:
+the Worker reads `apps.mahbuburrahman.bd/laws/laws-changes.json` and `laws-data.json` (files of their own since
+decision 202).
+
+### The owner's PDF of a news item (decisions.md 200)
+
+The admin box's "PDF ⤓" lays an item out for the browser's print. It is for the owner's own collection, not for
+circulation. archive.org gets only public and government documents, never purchased law-report pages or client papers.
 
 ### The owner's own sources (decisions.md 186)
 
@@ -183,3 +206,21 @@ Needs `NEWS_INBOX_KEY` (above). On the iPhone: Shortcuts → **+** → name it "
 `GET /law/section?act=11&s=498` reads the law's page on bdlaws (kept a day) and answers with the section's own page;
 with `&go=1` it sends the browser there, or to the law's page when the section is not listed. The law book and the
 one search box on ProNotes' apps screen use it. Nothing to set up: it is part of the same Worker.
+When the section is not found the answer is still 200, with `found: false` and `why` (decisions.md 194).
+
+bdlaws' https address fails Cloudflare's handshake from the Worker (HTTP 525, seen 7 Dec 2026). Since decision 202
+the Worker then asks the plain http:// address; a redirect back to https is not followed. If `why` still says
+"bdlaws answered 525", http does not help either and the link opens the whole law.
+
+## A whole law for PDF (decisions.md 199)
+
+`GET /law/full?act=11` reads bdlaws' one-page copy of the law (`act-details-11.html`, same http fallback) and answers
+with its title and text blocks; the law book's PDF button lays them out for the browser's print. Without an answer
+the button opens bdlaws' own page.
+
+## The owner's own cases in the cause lists (decisions.md 199)
+
+The cause lists carry no phone numbers or e-mails, so a name alone finds other advocates of the same name. The
+diary's "আমার মামলা (নম্বর ধরে)" box keeps the owner's case numbers (no party names) in the Worker's KV
+(`/watch/mycases`, admin key). After each day's lists are read the Worker finds those numbers and mails the owner.
+Name matching in the watch list is strict (initials as their own word), and "✕ এটা ওনার না" excludes a case.
