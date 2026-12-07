@@ -51,6 +51,17 @@ export function fromGnews(x, raw = '') {
   return { ...rest, t: t || x.t, ...(src ? { from: src[1] } : {}) };
 }
 
+/**
+ * An item of Bing News' feed (decisions.md 202): its link goes through Bing's click counter with the paper's own
+ * address in `url=`, which is kept as the link itself; items older than four days are left out (null).
+ */
+export function fromBing(x, now = Date.now()) {
+  let u = x.u;
+  try { const v = new URL(x.u).searchParams.get('url'); if (v && /^https?:\/\//.test(v)) u = v; } catch { /* kept as it is */ }
+  if (x.d && now - Date.parse(x.d) > 4 * 86400e3) return null;
+  return { ...x, u, from: u };
+}
+
 /** a sitemap: { index: [child urls, newest first] } or { urls: [{ u, d, t?, i? }] } */
 export function parseSitemap(xml) {
   if (/<sitemapindex\b/i.test(xml)) {

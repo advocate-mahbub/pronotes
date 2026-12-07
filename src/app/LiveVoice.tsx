@@ -108,6 +108,12 @@ export function useLiveVoice(o: Opts) {
       onFinal: put,
       onState: (s: LiveState, why?: string) => {
         setState(s);
+        // left the app while Live was still starting (decisions.md 202): it pauses as soon as it is listening,
+        // and coming back opens it anew, as when it was already live (192)
+        if (s === 'live' && document.visibilityState === 'hidden' && !away.current && eng.current) {
+          setInterim(opts.current.editor.view, '');
+          away.current = eng.current.pause().catch(() => {});
+        }
         // why Live stopped by itself, in words (decisions.md 138)
         if (s === 'cut') say(why === 'mic' ? 'কল বা অন্য অ্যাপ মাইক নিয়েছে: Live থেমেছে, ▶ চাপলে আবার চলবে' : why === 'silent' ? 'মাইক থেকে কোনো শব্দ আসছে না: অন্য অ্যাপ মাইক ধরে রেখেছে কি না দেখুন, তারপর ▶ চাপুন' : why === 'deaf' ? 'কথা শোনা যাচ্ছে কিন্তু Gemini লেখা ফেরত দিচ্ছে না: আজকের ফ্রি সীমা শেষ হতে পারে, বা Settings-এর Live মডেলটা এই key-তে চলে না' : 'সংযোগ কেটে গেছে: Live থেমেছে, ▶ চাপলে আবার চলবে');
       },
