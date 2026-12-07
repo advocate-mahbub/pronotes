@@ -93,6 +93,10 @@ These rules are critical; seemingly harmless text normalization can corrupt the 
 - Never weaken CSP, PWA/offline caching, permission prompts, AI-provider restrictions, or privacy controls to make a test pass.
 - Do not add analytics, telemetry, remote fonts, external scripts, or new third-party network dependencies without explicit approval and a privacy/security review.
 - Keep user data and test fixtures synthetic. No real case names, land records, phone numbers, client documents, or contact exports in the repository.
+- Data that lives only in the owner's own Cloudflare account, never in the repository: the bar directories and the advocates' watch list (KV), the owner's case numbers (no party names), the locked diary backup and the news archive (R2). Bar data keeps only ID, name, phone, e-mail and status — never a father's name, religion, address, picture or NID.
+- Newspaper PDFs are for the owner's own collection, not for circulation. archive.org gets only public and government documents — never purchased law-report pages (DLR, BLR …) or client papers. SCOB data is the Supreme Court's public bulletin; the judgments stay on supremecourt.gov.bd.
+- Do not scrape ainjibi.bd, automate WhatsApp around its spam checks, build hidden WhatsApp checkers, or scrape Facebook/LinkedIn behind a login (decisions 161, 172, 173, 190).
+- Worker secrets (`ADMIN_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `NEWS_INBOX_KEY`, `IA_ACCESS_KEY`, `IA_SECRET_KEY`) are set in Cloudflare only; never in the repository, a workflow file or a chat.
 
 ## 7. UI and accessibility rules
 

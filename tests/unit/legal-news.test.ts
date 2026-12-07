@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS modules of the Worker
-import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, dmy, slugWords, fromGnews, fromBing, parsePortal } from '../../worker/court/src/news/parse.js';
+import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, dmy, slugWords, fromGnews, fromBing, headline, parsePortal } from '../../worker/court/src/news/parse.js';
 // @ts-expect-error plain JS module of the Worker
 import { gnews, bing, sourceById } from '../../worker/court/src/news/sources.js';
 // @ts-expect-error plain JS module of the Worker
@@ -300,6 +300,26 @@ describe('through Bing News, when Google fails', () => {
     const items = JSON.parse(kv.m.get('news:items')!);
     expect(items.find((x: { u: string }) => x.u === 'https://www.jugantor.com/national/1194640')).toMatchObject({ s: 'jugantor' });
     expect(JSON.parse(kv.m.get('news:state')!).health.jugantor).toMatchObject({ ok: true, via: 'bing' });
+  });
+});
+
+// decisions.md 204: a list's link text that is the headline and the article's first lines: the headline alone
+describe('the headline alone', () => {
+  const t = 'ট্রাকচালক হোসেন হত্যা মামলা হাসিনাসহ ৩৪ জনের বিরুদ্ধে সাক্ষ্য গ্রহণ ৭ জানুয়ারি বৈষম্যবিরোধী আন্দোলনকেন্দ্রিক রাজধানীর মোহাম্মদপুর থানার ট্রাকচালক হোসেন হত্যা মামলায়';
+  const ds = 'বৈষম্যবিরোধী আন্দোলনকেন্দ্রিক রাজধানীর মোহাম্মদপুর থানার ট্রাকচালক হোসেন হত্যা মামলায় ক্ষমতাচ্যুত…';
+  it('ends the title where the summary begins', () => {
+    expect(headline(t, ds)).toBe('ট্রাকচালক হোসেন হত্যা মামলা হাসিনাসহ ৩৪ জনের বিরুদ্ধে সাক্ষ্য গ্রহণ ৭ জানুয়ারি');
+  });
+  it('leaves a proper headline as it is', () => {
+    expect(headline('হাইকোর্টে জামিন পেলেন সাবেক মন্ত্রী', 'হাইকোর্টে জামিন পেলেন সাবেক মন্ত্রী। বিস্তারিত…')).toBe('হাইকোর্টে জামিন পেলেন সাবেক মন্ত্রী');
+    expect(headline('A court ruling', '')).toBe('A court ruling');
+    expect(headline('A court ruling on land', 'Something else entirely, about other things')).toBe('A court ruling on land');
+  });
+  it('a stored item is cut back at the next run', async () => {
+    const kv = kvOf();
+    kv.m.set('news:items', JSON.stringify([{ id: 'a1', t, ds, u: 'https://amardesh.test/a', s: 'c-amardesh', d: new Date(NOW).toISOString(), g: 'news', l: 'bn', k: ['lower'] }]));
+    await run({ WATCH: kv }, NOW, { get: async () => { throw new Error('HTTP 404'); } });
+    expect(JSON.parse(kv.m.get('news:items')!)[0].t).toBe('ট্রাকচালক হোসেন হত্যা মামলা হাসিনাসহ ৩৪ জনের বিরুদ্ধে সাক্ষ্য গ্রহণ ৭ জানুয়ারি');
   });
 });
 

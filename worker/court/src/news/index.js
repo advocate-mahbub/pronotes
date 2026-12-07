@@ -18,7 +18,7 @@ import { idOf } from './ids.js';
 import { detect, preview, makeSource } from './custom.js';
 import { archiveRound, ownCopy, monthIndex, r2Ready, iaReady } from './archive.js';
 import { discoverRound } from './discover.js';
-import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, parsePortal, slugWords, text, fromGnews, fromBing } from './parse.js';
+import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, parsePortal, slugWords, text, fromGnews, fromBing, headline } from './parse.js';
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, digestTest, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
@@ -50,7 +50,9 @@ async function page(url) {
 
 /** an item as kept; g: news · gazette · court · bar · obit */
 export function makeItem(s, x, now, words) {
-  const t = nukta(x.t).slice(0, 300);
+  // the headline alone (decisions.md 204), unless the cut would leave a headline the words no longer call legal
+  const h = headline(x.t, x.ds);
+  const t = nukta(h !== x.t && (s.legal !== 'words' || isLegal(h, words)) ? h : x.t).slice(0, 300);
   const death = isDeath(t);
   const item = { id: idOf(x.u), t, u: x.u, s: s.id, d: x.d || new Date(now).toISOString(), g: death ? 'obit' : s.group, l: s.lang, k: topicsOf(t, words) };
   // a source's own topic, whatever the headline says: the land ministry's circulars are land, the Supreme
@@ -174,7 +176,8 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
     if (!s) continue;
     try {
       const og = parseOg(await fetchText(q.u), q.u);
-      const t = q.t || og.t;
+      // the article's own headline, when the list's link text was the headline and its first lines (decisions.md 204)
+      const t = og.t && q.t && q.t.length > og.t.length && q.t.startsWith(og.t.slice(0, 16)) ? og.t : q.t || og.t;
       if (!t) continue;
       if (q.sure || s.legal === 'all' || (isLegal(t, st.words) && !isSport(t + ' ' + (og.ds ?? '')))) added.push(makeItem(s, { u: q.u, t, d: og.d || q.d, i: q.i || og.i, ds: og.ds }, now, st.words));
       else st.skip.push(idOf(q.u)); // not legal: a sitemap lists it again every run, and it is not opened again
@@ -183,7 +186,16 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
 
   // what the words no longer call legal goes (a sports report let in before, decisions.md 183; the owner's words)
   const kept = items.filter((x) => { const s = sourceById(x.s); return !s || s.legal !== 'words' || x.g === 'story' || (isLegal(x.t, st.words) && !isSport(x.t + ' ' + (x.ds ?? ''))); });
-  let changed = added.length > 0 || kept.length !== items.length;
+  // a headline kept with the article's first lines in it is cut back to the headline (decisions.md 204);
+  // after the legal check, which read the whole text
+  let cut = 0;
+  for (const x of kept) {
+    if (!x.ds || x.g === 'story') continue;
+    const h = headline(x.t, x.ds);
+    const s = sourceById(x.s);
+    if (h !== x.t && (!s || s.legal !== 'words' || (isLegal(h, st.words) && !isSport(h)))) { x.t = h; cut++; }
+  }
+  let changed = added.length > 0 || kept.length !== items.length || cut > 0;
   let all = [...added, ...kept];
   const cutoff = now - KEEP_DAYS * 86400e3;
   const before = all.length;

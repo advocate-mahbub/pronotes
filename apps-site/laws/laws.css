@@ -60,7 +60,17 @@
 .lb-item .lb-pdf { font-size: 12px; font-weight: 600; padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--accent); cursor: pointer; margin-right: 4px; }
 
 /* the laws or the reported cases on them, one search box (decisions.md 203) */
-.lb-modes { display: flex; gap: 8px; margin: 10px 0 4px; }
+.lb-modes { display: flex; gap: 4px; flex: none; }
+.lb-bar-tab { flex: none; padding: 8px 14px; border-radius: 999px; color: var(--muted); background: none; border: 0; font: inherit; font-size: 15px; white-space: nowrap; cursor: pointer; }
+.lb-bar-tab[aria-current="page"] { background: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { .lb-bar-tab[aria-current="page"] { color: #10192c; } }
+.lb-tab-n { font-size: 12px; opacity: .8; }
+/* a narrow screen: the tabs get a row of their own under the name and the tools */
+@media (max-width: 700px) {
+  #law-tabs:has(.lb-modes) { flex-wrap: wrap; overflow-x: visible; }
+  #law-tabs:has(.lb-modes) .law-tools { margin-left: auto; }
+  .lb-modes { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
+}
 .lb[data-tab="refs"] .lb-laws-only { display: none; }
 .lb-refs-peek { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); }
 .lb-peek-head { font-weight: 600; margin-bottom: 8px; }
