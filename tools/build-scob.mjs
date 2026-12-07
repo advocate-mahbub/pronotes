@@ -1,6 +1,6 @@
-// The Supreme Court Online Bulletin (SCOB) for the case diary's references (decisions.md 196).
+// The Supreme Court Online Bulletin (SCOB) for the law book's references (decisions.md 196).
 // Every volume on the Supreme Court's bulletin page is read once: its PDF to text (pdftotext), its reported cases
-// into apps-site/diary/scob-data.json (title, bench, citation, case number, date, key words, result, the laws
+// into apps-site/laws/scob-data.json (title, bench, citation, case number, date, key words, result, the laws
 // and sections cited, a link to the case's own page in the PDF). Then, when the keys are there:
 //   GEMINI_API_KEY                          a two-line summary in Bangla, in our own words (what the dispute was,
 //                                           what the court decided), a few dozen cases a run (the free limit)
@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { volumesOf, casesOf, caseRecord } from './scob-parse.mjs';
 
 const PAGE = 'https://www.supremecourt.gov.bd/web/?page=bulletin.php&menu=00';
-const OUT = new URL('../apps-site/diary/scob-data.json', import.meta.url);
+const OUT = new URL('../apps-site/laws/scob-data.json', import.meta.url);
 const env = process.env;
 const AI_MAX = +(env.SCOB_AI_MAX || 60);
 // a new key gets 404 for the 2.5 models (decisions.md 197): a newer one by default
@@ -107,6 +107,8 @@ for (const vol of fresh) {
   }
 }
 
+// a piece of a key-word page read as a case (no title, no page; decisions.md 203) is not a case
+for (let i = cases.length - 1; i >= 0; i--) if (!cases[i].title && cases[i].page == null) cases.splice(i, 1);
 cases.sort((a, b) => b.v - a.v || a.div.localeCompare(b.div) || (a.page ?? 0) - (b.page ?? 0));
 const next = { source: PAGE, note: 'Supreme Court Online Bulletin: particulars, key words and our own short summaries; the judgments are on supremecourt.gov.bd', volumes: [...done.values()].sort((a, b) => a.v - b.v), cases };
 const changed = JSON.stringify({ v: next.volumes, c: next.cases }) !== JSON.stringify({ v: old.volumes, c: old.cases });

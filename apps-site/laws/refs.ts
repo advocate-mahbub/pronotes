@@ -2,7 +2,7 @@
  * References (decisions.md 196): the Supreme Court Online Bulletin's reported cases, searched by law and
  * section, subject, party, judge, citation or year. The data (scob-data.json) is made by tools/build-scob.mjs.
  */
-import { sectionAsk } from '../laws/section';
+import { sectionAsk } from './section';
 
 export interface Ref {
   id: string; v: number; year: number; div: 'AD' | 'HCD'; page: number | null; cite: string; title: string; judge: string;
@@ -44,7 +44,8 @@ export interface RefAsk { q: string; div: '' | 'AD' | 'HCD'; year: string }
 /** the cases that answer a search, best first: a section of a law; else words in the title, key words, laws,
  *  bench, case number, citation or summary (every word must be found somewhere) */
 export function searchRefs(all: Ref[], ask: RefAsk): Ref[] {
-  let list = all.filter((r) => (!ask.div || r.div === ask.div) && (!ask.year || String(r.year) === latin(ask.year)));
+  // a piece of a key-word page that the reader took for a case: no title and no page (decisions.md 203)
+  let list = all.filter((r) => (r.title || r.page != null) && (!ask.div || r.div === ask.div) && (!ask.year || String(r.year) === latin(ask.year)));
   const q = ask.q.trim();
   if (!q) return list;
   const sec = sectionAsk(q);

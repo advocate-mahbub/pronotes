@@ -37,7 +37,7 @@ export function omni(typed: string, apps: string, lang: string, diary: (origin: 
   };
   // the reported cases (decisions.md 196): "ref res judicata", "রেফারেন্স ৪২ সুনির্দিষ্ট প্রতিকার", "SCOB RAJUK"
   const rf = q.match(/^(?:ref(?:erences?)?|রেফারেন্স|scob)\s*[:,-]?\s+(.+)$/i);
-  if (rf) return { kind: 'ref', url: diaryWith({ rq: rf[1] }).replace('&view=day&', '&view=refs&') };
+  if (rf) return { kind: 'ref', url: `${apps}/laws/?lang=${lang}&tab=refs&q=${encodeURIComponent(rf[1])}` };
   // a Tender number: one series for the whole High Court Division, so the number alone finds it
   const t = s.match(/^(?:tender|টেন্ডার)\s*(?:no\.?|নং|নম্বর|নাম্বার)?\s*[:.-]?\s*(\d{1,7})$/i);
   if (t) return { kind: 'tender', url: diaryWith({ tender: t[1] }) };

@@ -184,19 +184,5 @@ table.dy-month { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .dy-form .dy-bchk { display: flex; align-items: center; gap: 6px; color: var(--fg); }
 .dy-form .dy-bchk input { width: auto; min-height: 0; }
 /* References: the Supreme Court Online Bulletin (decisions.md 196) */
-.dy-ref-find { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.dy-ref-find input { flex: 1 1 220px; min-width: 0; }
-.dy-ref-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.dy-ref { padding: 10px 12px; border: 1px solid var(--line, #ccc); border-radius: 10px; }
-.dy-ref-t { font-weight: 600; text-decoration: none; color: inherit; }
-.dy-ref-meta { font-size: .88em; opacity: .8; margin-top: 2px; }
-.dy-ref-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.dy-ref-tags span { font-size: .8em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line, #ccc); }
-.dy-ref-res { font-weight: 600; }
-.dy-ref-res[data-res="allowed"], .dy-ref-res[data-res="absolute"], .dy-ref-res[data-res="acquitted"] { border-color: #2e7d32; color: #2e7d32; }
-.dy-ref-res[data-res="dismissed"], .dy-ref-res[data-res="discharged"], .dy-ref-res[data-res="rejected"] { border-color: #c62828; color: #c62828; }
-.dy-ref-sec { font-family: ui-monospace, monospace; }
-.dy-ref-sum { margin: 6px 0 0; line-height: 1.5; }
-.dy-ref-ai { font-size: .7em; padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .7; }
 /* remove a name right from its row (decisions.md 199) */
 .dy-w-adv summary .dy-w-del { margin-left: 8px; font-size: .8em; }

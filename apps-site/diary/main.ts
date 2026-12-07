@@ -16,7 +16,6 @@ import { BUILDINGS, COURT_API, MAX_DAYS, benchTotals, counts, emptyQuery, namesA
 import { COURT_TYPES, GROUPS, courtName, loadMyCourts, saveMyCourts, tierOfName, typesFor, type MyCourt } from './courts';
 import { type Case, type Hearing, type Level, type Status, STATUSES, daysTo, glance, toFile, levelOf, mobileOk, PURPOSES, dayRows, datesOf, findCases, merge, missingNext, statusOf, toBackup, uid, upcoming } from './model';
 import * as db from './db';
-import { RESULT, searchRefs, type Ref, type RefData } from './refs';
 import * as vault from './vault';
 import { DISTRICTS, GROUPS as BC_GROUPS, districtOf } from './districts';
 import { FORMATS, FORMAT_NAMES, READS, diffEdits, fileName, fileOf, readRows, records, type Format } from './dir-files';
@@ -30,11 +29,18 @@ const nfc = (s: string) => s.trim().replace(/\u09af\u09bc/g, '\u09df');
 const N = (n: number) => (en ? String(n) : String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]));
 
 const params = new URLSearchParams(location.search);
+// the References moved to the law book (decisions.md 203): an old link to them goes there, with its search
+if (params.get('view') === 'refs') {
+  const to = new URLSearchParams({ tab: 'refs' });
+  if (params.get('rq')) to.set('q', params.get('rq')!);
+  if (params.get('lang')) to.set('lang', params.get('lang')!);
+  location.replace('../laws/?' + to);
+}
 function lastView(): string { try { return localStorage.getItem('pn-diary-tab') ?? ''; } catch { return ''; } }
 const st = {
   cases: [] as Case[], hearings: [] as Hearing[],
   // the tab asked for in the link, else the tab used last on this device (decisions.md 139)
-  view: (['cases', 'count', 'month', 'lawyers', 'refs'].includes(params.get('view') ?? lastView()) ? params.get('view') ?? lastView() : 'day') as View,
+  view: (['cases', 'count', 'month', 'lawyers'].includes(params.get('view') ?? lastView()) ? params.get('view') ?? lastView() : 'day') as View,
   /** orders in force and to-dos (decisions.md 132); the month the calendar shows */
   orders: [] as Order[], todos: [] as Todo[], month: '',
   day: /^\d{4}-\d\d-\d\d$/.test(params.get('day') ?? '') ? params.get('day')! : today(),
@@ -44,7 +50,7 @@ const st = {
   /** the lawyer's own courts (decisions.md 129), and the cases page's tier filter */
   courts: loadMyCourts(), fTier: '' as '' | 'lower' | 'upper', addCourt: false,
 };
-type View = 'day' | 'month' | 'cases' | 'case' | 'count' | 'lawyers' | 'refs';
+type View = 'day' | 'month' | 'cases' | 'case' | 'count' | 'lawyers';
 const isUpper = (c: Case) => levelOf(c) !== 'lower';
 const root = document.getElementById('dy')!;
 const bar = document.getElementById('dy-bar')!;
@@ -52,11 +58,9 @@ const dlg = document.getElementById('dy-dlg') as HTMLDialogElement;
 const caseOf = (id: string) => st.cases.find((c) => c.id === id);
 
 function drawBar(): void {
-  const tab = (id: 'day' | 'month' | 'cases' | 'count' | 'lawyers' | 'refs', bn: string, e: string) =>
+  const tab = (id: 'day' | 'month' | 'cases' | 'count' | 'lawyers', bn: string, e: string) =>
     `<button class="dy-tab" data-tab="${id}" data-testid="dy-tab-${id}" ${st.view === id || (id === 'cases' && st.view === 'case') ? 'aria-current="page"' : ''}>${L(bn, e)}</button>`;
   bar.innerHTML = tab('day', 'ডায়েরি', 'Diary') + tab('month', 'ক্যালেন্ডার', 'Calendar') + tab('cases', 'মামলা', 'Cases') + tab('count', 'সময় গণনা', 'Time limits')
-    // the reported cases of the Supreme Court Online Bulletin (decisions.md 196)
-    + tab('refs', 'রেফারেন্স', 'References')
     // the advocates' watch list (decisions.md 135): the admin's, shown only on a device that holds the admin key
     + (COURT_API && (watchKey() || st.view === 'lawyers') ? tab('lawyers', 'আইনজীবী', 'Advocates') : '');
   const tools = document.createElement('span');
@@ -78,7 +82,6 @@ function draw(): void {
   else if (st.view === 'count') drawCount();
   else if (st.view === 'month') drawMonth();
   else if (st.view === 'lawyers') drawLawyers();
-  else if (st.view === 'refs') drawRefs();
   else drawCases();
 }
 
@@ -579,60 +582,6 @@ function redraw(): void { if (st.view !== 'day') return; root.querySelector('.dy
 
 // ── counting a time limit (decisions.md 126) ──────────────────────────────────────────────────────────────
 const cnt = { start: today(), days: 30, copy: 0, forum: 'lower' as Forum };
-// ── References: the Supreme Court Online Bulletin (decisions.md 196) ────────────────────────────────────────────
-const refs = { data: null as RefData | null, loading: false, error: '', q: params.get('rq') ?? '', div: '' as '' | 'AD' | 'HCD', year: '', shown: 40 };
-/** the data comes in its own file, only when the tab is opened */
-function loadRefs(): void {
-  if (refs.data || refs.loading) return;
-  refs.loading = true;
-  import('./scob-data.json').then((m) => { refs.data = (m.default ?? m) as unknown as RefData; })
-    .catch((e: Error) => { refs.error = e.message; })
-    .finally(() => { refs.loading = false; if (st.view === 'refs') drawRefs(); });
-}
-/** one case in the list: title, citation, bench, how it ended, laws and key words, and the short summary (in
- *  Bangla, so only on the Bangla page — the English page has no Bangla letters) */
-function refItem(r: Ref): string {
-  const res = RESULT[r.res];
-  const bench = r.bench.length ? r.bench.join(', ') : r.judge;
-  return `<li class="dy-ref" data-testid="dy-ref">
-    <a class="dy-ref-t" href="${esc(r.url)}" target="_blank" rel="noopener" data-testid="dy-ref-title">${esc(r.title || r.cite)}</a>
-    <div class="dy-ref-meta"><b>${esc(r.cite)}</b> · ${r.div === 'AD' ? L('আপিল বিভাগ', 'Appellate Division') : L('হাইকোর্ট বিভাগ', 'High Court Division')}${r.no ? ' · ' + esc(r.no) : ''}${r.date ? ' · ' + esc(r.date) : ''}</div>
-    ${bench ? `<div class="dy-ref-meta" data-testid="dy-ref-bench">${L('বিচারপতি', 'Bench')}: ${esc(bench)}</div>` : ''}
-    <div class="dy-ref-tags">${res ? `<span class="dy-ref-res" data-res="${esc(r.res)}" data-testid="dy-ref-res">${L(res[0], res[1])}</span>` : ''}${r.secs.slice(0, 4).map((x) => `<span class="dy-ref-sec">${esc(x)}</span>`).join('')}${r.kw.slice(0, 5).map((k) => `<span class="dy-ref-kw">${esc(k)}</span>`).join('')}</div>
-    ${r.sum && !en ? `<p class="dy-ref-sum" data-testid="dy-ref-sum">${esc(r.sum)} <span class="dy-ref-ai" title="${L('AI দিয়ে লেখা সারকথা; রায়টা মিলিয়ে নিন', 'A summary written by AI; check the judgment')}">AI</span></p>` : ''}
-  </li>`;
-}
-function drawRefs(): void {
-  loadRefs();
-  const d = refs.data;
-  const found = d ? searchRefs(d.cases, { q: refs.q, div: refs.div, year: refs.year }) : [];
-  const years = d ? [...new Set(d.cases.map((c) => c.year))].sort((a, b) => b - a) : [];
-  const ik = refs.q.trim() ? `<a href="https://indiankanoon.org/search/?formInput=${encodeURIComponent(refs.q.trim())}" target="_blank" rel="noopener" data-testid="dy-ref-ik">${L('Indian Kanoon-এ খুঁজুন', 'Search Indian Kanoon')} ↗</a>` : '';
-  root.innerHTML = `<section class="dy-refs" data-testid="dy-refs">
-    <h2 class="dy-h3">${L('রেফারেন্স — সুপ্রিম কোর্ট অনলাইন বুলেটিন (SCOB)', 'References — Supreme Court Online Bulletin (SCOB)')}</h2>
-    <form class="dy-ref-find" data-ref-form>
-      <input type="search" enterkeyhint="search" value="${esc(refs.q)}" data-ref-q data-testid="dy-ref-q" placeholder="${L('যেমন: ৪২ সুনির্দিষ্ট প্রতিকার, res judicata, RAJUK, ২০২৪', 'e.g. 42 Specific Relief Act, res judicata, RAJUK, 2024')}" aria-label="${L('রেফারেন্স খুঁজুন', 'Search references')}" />
-      <select data-ref-div class="dy-sel" data-testid="dy-ref-div" aria-label="${L('বিভাগ', 'Division')}">
-        <option value="">${L('দুই বিভাগ', 'Both divisions')}</option><option value="AD" ${refs.div === 'AD' ? 'selected' : ''}>${L('আপিল বিভাগ', 'Appellate Division')}</option><option value="HCD" ${refs.div === 'HCD' ? 'selected' : ''}>${L('হাইকোর্ট বিভাগ', 'High Court Division')}</option></select>
-      <select data-ref-year class="dy-sel" data-testid="dy-ref-year" aria-label="${L('সাল', 'Year')}"><option value="">${L('সব সাল', 'All years')}</option>${years.map((y) => `<option value="${y}" ${refs.year === String(y) ? 'selected' : ''}>${en ? y : N(y)}</option>`).join('')}</select>
-    </form>
-    ${!d ? `<p class="hint">${refs.error ? esc(refs.error) : L('খুলছে…', 'Opening…')}</p>`
-      : !d.cases.length ? `<p class="hint" data-testid="dy-ref-empty">${L('SCOB এখনো আনা হয়নি। GitHub-এ “SCOB update” workflow চালালে প্রথমবার ২০১৫ থেকে সব খণ্ড আসবে।', 'SCOB has not been read yet. Running the “SCOB update” workflow on GitHub brings every volume from 2015.')}</p>`
-      : `<p class="hint" data-testid="dy-ref-count">${L(`${N(found.length)}টি মামলা${refs.q.trim() ? '' : ` · ${N(d.volumes.length)}টি খণ্ড`}`, `${found.length} cases${refs.q.trim() ? '' : ` · ${d.volumes.length} volumes`}`)} ${ik}</p>
-        <ul class="dy-ref-list">${found.slice(0, refs.shown).map(refItem).join('')}</ul>
-        ${found.length > refs.shown ? `<button type="button" class="dy-btn" data-ref-more data-testid="dy-ref-more">${L('আরও দেখুন', 'Show more')}</button>` : ''}`}
-    <p class="hint">${L('তথ্য: supremecourt.gov.bd (SCOB)। শিরোনামে চাপলে রায়ের নিজের পাতা খোলে।', 'Source: supremecourt.gov.bd (SCOB). The title opens the judgment’s own page.')}</p>
-  </section>`;
-  const q = root.querySelector<HTMLInputElement>('[data-ref-q]')!;
-  let t = 0;
-  const again = (focus = false) => { refs.shown = 40; drawRefs(); if (focus) { const n = root.querySelector<HTMLInputElement>('[data-ref-q]')!; n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
-  q.oninput = () => { clearTimeout(t); t = window.setTimeout(() => { refs.q = q.value; again(true); }, 250); };
-  root.querySelector<HTMLFormElement>('[data-ref-form]')!.onsubmit = (e) => { e.preventDefault(); refs.q = q.value; again(); };
-  root.querySelector<HTMLSelectElement>('[data-ref-div]')!.onchange = (e) => { refs.div = (e.target as HTMLSelectElement).value as '' | 'AD' | 'HCD'; again(); };
-  root.querySelector<HTMLSelectElement>('[data-ref-year]')!.onchange = (e) => { refs.year = (e.target as HTMLSelectElement).value; again(); };
-  root.querySelector<HTMLButtonElement>('[data-ref-more]')?.addEventListener('click', () => { refs.shown += 40; drawRefs(); });
-}
-
 function drawCount(): void {
   const d = deadline(cnt.start, cnt.days, cnt.copy, cnt.forum, en);
   const hd = (x: string) => { const h = heads(x, en); return `${h.weekday}, ${h.english}`; };

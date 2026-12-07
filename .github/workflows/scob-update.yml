@@ -1,6 +1,6 @@
-# The Supreme Court Online Bulletin (SCOB) for the case diary's references (decisions.md 196).
+# The Supreme Court Online Bulletin (SCOB) for the law book's references (decisions.md 196).
 # Once a month, and whenever "Run workflow" is pressed: reads any new SCOB volume into
-# apps-site/diary/scob-data.json and opens a pull request for the owner to check. The first run reads every
+# apps-site/laws/scob-data.json and opens a pull request for the owner to check. The first run reads every
 # volume from 1 SCOB 2015 onwards. Optional secrets, each adding one thing:
 #   GEMINI_API_KEY                       short summaries in Bangla, in our own words (a few dozen a run; run it
 #                                        again by hand to write more)
@@ -51,8 +51,8 @@ jobs:
           body: |
             ${{ steps.build.outputs.summary }}
 
-            Before merging: open the case diary's References tab on a test build, or open two or three cases'
+            Before merging: open the law book's References tab on a test build, or open two or three cases'
             links and check the title, bench and result against the PDF. After merging, the apps site updates
             within about half an hour.
           add-paths: |
-            apps-site/diary/scob-data.json
+            apps-site/laws/scob-data.json
