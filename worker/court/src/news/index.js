@@ -22,7 +22,7 @@ import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt,
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, digestTest, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
-import { storiesRound, aiReady, geminiModel } from './stories.js';
+import { storiesRound, aiReady, geminiModel, articleText } from './stories.js';
 
 export const KEEP_DAYS = 90;
 export const MAX_ITEMS = 5000;
@@ -351,6 +351,13 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       // the owner's own copy of an item (decisions.md 187)
       const c = await ownCopy(env, url.searchParams.get('copy'), url.searchParams.get('d') ?? '');
       return c ? json(c) : json({ error: 'no copy' }, 404);
+    }
+    // an item's article read now, for the owner's own PDF (decisions.md 200): the owner only, one of the feed's
+    // own items only (the address comes from the item, never from the request), nothing kept
+    if (req.method === 'GET' && url.searchParams.get('read')) {
+      const x = (await getJSON(kv, 'news:items', [])).find((y) => y.id === url.searchParams.get('read'));
+      if (!x?.u) return json({ error: 'no such item' }, 404);
+      try { return json({ item: { t: x.t, u: x.u, d: x.d, s: x.s }, text: articleText(await page(x.u), 60000) }); } catch (e) { return json({ error: String(e?.message ?? e).slice(0, 120) }, 502); }
     }
     if (req.method === 'GET' && url.searchParams.get('month')) return json({ items: await monthIndex(env, url.searchParams.get('month')) });
     if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), ai: aiReady(env), aiRun: st.ai ?? null, custom: st.custom ?? [], maxCustom: MAX_CUSTOM, archive: { r2: r2Ready(env), ia: iaReady(env), last: st.arch ?? null }, suggest: st.disc?.suggest ?? [], digest: st.digest ?? { to: [] } });
