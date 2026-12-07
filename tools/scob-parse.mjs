@@ -83,10 +83,21 @@ export function splitTitle(s) {
 export function benchOf(t) {
   const m = t.match(/\bPresent\s*:?\s*([\s\S]{0,700}?)(?:\n\s*\n\s*\n|\n[^\n]*\b(?:APPEAL|PETITION|REFERENCE|REVISION|CASE|RULE)\b[^\n]*\bNO\b|\bWith\b\s*\n)/i);
   if (!m) return [];
-  return m[1].split(/\n|,(?![^()]*\))|\band\b/i).map((x) => clean(x)
-    .replace(/^(?:Mr\.?|Mrs\.?|Ms\.?|Madam|Mr)\s*/i, '').replace(/^Justice\s+/i, '').replace(/^(?:Mr\.?\s*)?Justice\s+/i, '')
-    .replace(/\s*[-,]?\s*(?:J\.?|C\.?\s*J\.?)$/i, '').trim())
-    .filter((x) => x.length > 3 && /[A-Za-z]/.test(x) && !/^(?:the|hon'?ble|chief\s+justice|justice)$/i.test(x)).slice(0, 9);
+  // the names come first; the bench ends at the first line that is not a name (decisions.md 201: the first run
+  // read on into the judgment where "Present" had no clear break after it)
+  const NOT = /\b(?:court|division|commissioner|district|petitioner|appellant|respondent|state|bangladesh|government|learned|counsel|section|order|judgment|appeal|case|scob)s?\b/i;
+  const isName = (x) => x.length > 3 && x.split(/\s+/).length <= 6 && /^[A-Z]/.test(x) && !/\d/.test(x) && !NOT.test(x)
+    && x.split(/\s+/).every((w) => /^[A-Z(]/.test(w) || /^(?:and|of|ul|uz|ud|al|bin|binte)$/i.test(w));
+  const names = [];
+  for (const raw of m[1].split(/\n|,(?![^()]*\))|\band\b/i)) {
+    const x = clean(raw).replace(/^(?:Mr\.?|Mrs\.?|Ms\.?|Madam|Mr)\s*/i, '').replace(/^(?:Mr\.?\s*)?Justice\s+/i, '')
+      .replace(/\s*[-,]?\s*(?:J\.?|C\.?\s*J\.?)$/i, '').trim();
+    if (!x || /^(?:the|hon'?ble|chief\s+justice|justice|j\.?|cj\.?)$/i.test(x)) continue;
+    if (!isName(x)) { if (names.length) break; continue; }
+    names.push(x);
+    if (names.length >= 9) break;
+  }
+  return names;
 }
 
 /** the case number line: "CIVIL APPEAL NO.128 OF 2016", "Writ Petition No. 7817 of 2009" */
@@ -141,8 +152,9 @@ export function resultOf(t) {
 /** "Penal Code", "Code of Civil Procedure, 1908" → a short, stable name to search by */
 export function lawKey(name) {
   const n = clean(name).replace(/^the\s+/i, '').replace(/,?\s*\(?(?:Act\s+No\.?\s*[IVXLC\d]+\s+of\s+)?\d{4}\)?\s*$/i, '').replace(/[.,;:]+$/, '');
-  const al = [[/^code of civil procedure$/i, 'CPC'], [/^code of criminal procedure$/i, 'CrPC'], [/^penal code$/i, 'Penal Code'],
-    [/^constitution(?: of (?:the people'?s republic of )?bangladesh)?$/i, 'Constitution'], [/^evidence act$/i, 'Evidence Act'],
+  const al = [[/^code of civil procedure$|^civil procedure code$/i, 'CPC'], [/^code of criminal(?: procedure)?$|^criminal procedure code$/i, 'CrPC'], [/^penal code$/i, 'Penal Code'],
+    [/^constitution(?: of (?:the people['’]?s republic of )?bangladesh)?$/i, 'Constitution'], [/^evidence act$/i, 'Evidence Act'],
+    [/^negotiable instruments? act$/i, 'Negotiable Instruments Act'], [/^constitution of india$|^indian constitution$/i, 'Indian Constitution'],
     [/^limitation act$/i, 'Limitation Act'], [/^specific relief act$/i, 'Specific Relief Act'], [/^transfer of property act$/i, 'Transfer of Property Act'],
     [/^registration act$/i, 'Registration Act'], [/^negotiable instruments act$/i, 'Negotiable Instruments Act'], [/^state acquisition and tenancy act$/i, 'State Acquisition and Tenancy Act']];
   for (const [re, k] of al) if (re.test(n)) return k;
@@ -159,10 +171,13 @@ export function sectionsOf(t) {
   const re = new RegExp(String.raw`\b(?:[Ss]ections?|[Ss]ecs?\.|[Ss]s?\.|[Aa]rticles?|[Aa]rts?\.)\s*(\d{1,4}[A-Z]{0,2})(?:\s*\(\s*\w{1,4}\s*\))*(?:\s*(?:,|and|to|&)\s*\d{1,4}[A-Z]{0,2}(?:\s*\(\s*\w{1,4}\s*\))*)*\s+of\s+` + LAW, 'g');
   const flat = t.replace(/\s+/g, ' ');
   for (const m of flat.matchAll(re)) {
-    const name = m[2].replace(/(?:\s+(?:of|and|the|for|on))+\s*$/i, '');
+    // a capital "The" inside starts another phrase ("Constitution The Convention"): the name ends before it
+    const name = m[2].replace(/\s+The\s+[\s\S]*$/, '').replace(/(?:\s+(?:of|and|the|for|on))+\s*$/i, '');
     if (!/\b(?:Act|Code|Ordinance|Constitution|Ain|Rules|Order|Regulations?)\b/.test(name)) continue;
     const law = lawKey(name);
     if (!law || law.length < 3 || /^(?:This|That|Said|Same)\b/i.test(law)) continue;
+    // "the Act", "the Code", "Act No. II of": which law is not named
+    if (/^(?:Act|Code|Ain|Ordinance|Order|Rules|Regulations?)(?:\s+(?:Of|No\.?|[IVXLC]+(?:\s+Of)?))?$/i.test(law)) continue;
     add(`${law} ${m[1]}`);
   }
   for (const m of flat.matchAll(/\bOrder\s+([IVXLC]+|\d{1,2})\s*,?\s*(?:rule|r\.)\s*(\d{1,3}[A-Z]?)\s+of\s+the\s+Code\s+of\s+Civil\s+Procedure/gi)) add(`CPC O.${m[1].toUpperCase()} r.${m[2]}`);

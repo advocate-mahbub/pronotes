@@ -65,3 +65,18 @@ describe('SCOB: the cases and their particulars', () => {
     expect(sectionsOf('under section 302 of the Penal Code, 1860 and sections 34 of the Penal Code')).toEqual(['Penal Code 302', 'Penal Code 34']);
   });
 });
+
+// decisions.md 201: after the first real run
+describe('SCOB: the first run’s faults', () => {
+  it('the bench stops at the first line that is not a name', () => {
+    expect(benchOf('PRESENT:\nMr. Justice Syed Refaat Ahmed, Chief Justice\nMr. Justice Md. Ashfaqul Islam\nappellants along\n93. Thus the appeal\n\n\n')).toEqual(['Syed Refaat Ahmed', 'Md. Ashfaqul Islam']);
+    expect(benchOf('Present:\nthe learned counsel submits\nCourt Division\n\n\n')).toEqual([]);
+  });
+  it('a law that is not named is left out; the usual names are one', () => {
+    expect(sectionsOf('section 3 of the Act and section 9 of the Code and section 2 of the Act No. II of 1950')).toEqual([]);
+    expect(sectionsOf('article 98 of the Constitution The Convention was')).toEqual(['Constitution 98']);
+    expect(sectionsOf('article 102 of the Constitution of the People’s Republic of Bangladesh')).toEqual(['Constitution 102']);
+    expect(sectionsOf('section 342 of the Criminal Procedure Code')).toEqual(['CrPC 342']);
+    expect(sectionsOf('section 138 of the Negotiable Instrument Act, 1881')).toEqual(['Negotiable Instruments Act 138']);
+  });
+});
