@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS modules of the Worker
-import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, dmy, slugWords } from '../../worker/court/src/news/parse.js';
+import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, dmy, slugWords, fromGnews } from '../../worker/court/src/news/parse.js';
+// @ts-expect-error plain JS module of the Worker
+import { gnews, sourceById } from '../../worker/court/src/news/sources.js';
 // @ts-expect-error plain JS module of the Worker
 import { isLegal, isDeath, topicsOf, nukta } from '../../worker/court/src/news/legal.js';
 // @ts-expect-error plain JS module of the Worker
@@ -246,5 +248,26 @@ describe('the portal’s second look', () => {
     expect(items.map((x: { id: string }) => x.id)).not.toContain('old1');
     expect(items.map((x: { id: string }) => x.id)).toContain('old2');
     expect(items.find((x: { u: string }) => x.u === 'https://pa.test/r').ds).toBe('জমির নামজারি নিয়ে রুল।');
+  });
+});
+
+// decisions.md 195: papers that turn the Worker away are read through Google News' feed of their site
+describe('through Google News', () => {
+  it('builds the search feed of one site, with law words and the last three days', () => {
+    const u = new URL(gnews('jugantor.com', 'bn'));
+    expect(u.host).toBe('news.google.com');
+    expect(u.searchParams.get('q')).toMatch(/^site:jugantor\.com \(আদালত OR .*\) when:3d$/);
+    expect(u.searchParams.get('ceid')).toBe('BD:bn');
+    expect(new URL(gnews('lawgazette.co.uk', 'en', 'GB', '')).searchParams.get('q')).toBe('site:lawgazette.co.uk  when:3d');
+    for (const id of ['jugantor', 'samakal', 'ittefaq', 'dhakatribune', 'lawgazette', 'livelaw']) expect(sourceById(id)).toMatchObject({ kind: 'rss', via: 'gnews' });
+  });
+  it('takes the paper’s name off the headline; Google’s link list is not a summary', () => {
+    const xml = `<rss><channel><item><title>হাইকোর্টে জামিন পেলেন সাবেক মন্ত্রী - যুগান্তর</title><link>https://news.google.com/rss/articles/CBMi123?oc=5</link>
+<pubDate>Mon, 07 Dec 2026 03:00:00 GMT</pubDate><description>&lt;a href="https://news.google.com/rss/articles/CBMi123"&gt;হাইকোর্টে জামিন&lt;/a&gt;</description><source url="https://www.jugantor.com">যুগান্তর</source></item></channel></rss>`;
+    const [x] = parseFeed(xml, 'https://news.google.com/rss/search').map((y: unknown) => fromGnews(y, xml));
+    expect(x).toMatchObject({ t: 'হাইকোর্টে জামিন পেলেন সাবেক মন্ত্রী', u: 'https://news.google.com/rss/articles/CBMi123?oc=5', from: 'https://www.jugantor.com' });
+    expect(x.ds).toBeUndefined();
+    // a dash inside the headline stays
+    expect(fromGnews({ t: 'Court-martial: a ruling - Dhaka Tribune', u: 'x', d: '' }).t).toBe('Court-martial: a ruling');
   });
 });

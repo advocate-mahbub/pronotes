@@ -15,25 +15,41 @@
  *   country the country a source is about when it is one country's own (scotusblog: US); else from the headline
  *   legal 'all' — everything from it is legal (a bar's notices); 'words' — only items whose words are legal
  *   path  for 'words' sources: link paths that are legal sections whatever the words (a law & justice page)
+ *   via   'gnews': the paper read through Google News' feed of its site (gnews(); decisions.md 195)
  *   ok    true where the address was checked by hand (decisions.md 180); the rest are tried, and the health
  *         list (/news/health) shows whether they answer
  *
  * ainjibi.bd is never read (decisions.md 172). A source a publisher objects to is switched off from the admin page
  * (block), without a new deploy.
  */
+/**
+ * Google News' own feed of one newspaper's site (decisions.md 195): for papers that turn the Worker away (HTTP 403
+ * from Cloudflare's network) or whose own feed is gone. Only Google's public RSS search feed is read; each item
+ * links through Google to the paper's own article. The words keep it to courts and law; the portal's own legal
+ * filter still runs on every headline. `when:3d` keeps it to the last three days.
+ */
+const BN_WORDS = '(আদালত OR হাইকোর্ট OR "আপিল বিভাগ" OR মামলা OR রায় OR জামিন OR আইনজীবী OR "সুপ্রিম কোর্ট" OR ট্রাইব্যুনাল)';
+const EN_WORDS = '(court OR "High Court" OR "Supreme Court" OR verdict OR bail OR lawyer OR tribunal OR case)';
+export function gnews(site, lang, country = 'BD', words = lang === 'bn' ? BN_WORDS : EN_WORDS) {
+  const q = `site:${site} ${words} when:3d`;
+  const hl = lang === 'bn' ? 'bn' : `en-${country}`;
+  return `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${hl}&gl=${country}&ceid=${country}:${lang === 'bn' ? 'bn' : 'en'}`;
+}
+
 export const SOURCES = [
   // ── newspapers: Bangla
   { id: 'prothomalo', bn: 'প্রথম আলো', en: 'Prothom Alo', kind: 'rss', url: 'https://www.prothomalo.com/feed/', lang: 'bn', group: 'news', legal: 'words', ok: true },
   { id: 'bdnews24bn', bn: 'বিডিনিউজ২৪', en: 'bdnews24 (Bangla)', kind: 'sitemap', url: 'https://bangla.bdnews24.com/sitemap/sitemap-daily-{date}.xml', lang: 'bn', group: 'news', legal: 'words', ok: true },
-  { id: 'jugantor', bn: 'যুগান্তর', en: 'Jugantor', kind: 'links', url: 'https://www.jugantor.com/law-justice', lang: 'bn', group: 'news', legal: 'all', match: '/law-justice/' },
-  { id: 'samakal', bn: 'সমকাল', en: 'Samakal', kind: 'links', url: 'https://samakal.com/law-justice', lang: 'bn', group: 'news', legal: 'all', match: '/law-justice/' },
-  { id: 'ittefaq', bn: 'ইত্তেফাক', en: 'Ittefaq', kind: 'links', url: 'https://www.ittefaq.com.bd/law-court', lang: 'bn', group: 'news', legal: 'all', match: '/law-court/' },
+  // these three answer the Worker with 403: read through Google News (decisions.md 195)
+  { id: 'jugantor', bn: 'যুগান্তর', en: 'Jugantor', kind: 'rss', via: 'gnews', url: gnews('jugantor.com', 'bn'), lang: 'bn', group: 'news', legal: 'words' },
+  { id: 'samakal', bn: 'সমকাল', en: 'Samakal', kind: 'rss', via: 'gnews', url: gnews('samakal.com', 'bn'), lang: 'bn', group: 'news', legal: 'words' },
+  { id: 'ittefaq', bn: 'ইত্তেফাক', en: 'Ittefaq', kind: 'rss', via: 'gnews', url: gnews('ittefaq.com.bd', 'bn'), lang: 'bn', group: 'news', legal: 'words' },
   { id: 'banglatribune', bn: 'বাংলা ট্রিবিউন', en: 'Bangla Tribune', kind: 'rss', url: 'https://www.banglatribune.com/feed/', lang: 'bn', group: 'news', legal: 'words' },
   // ── newspapers: English
   { id: 'prothomaloen', bn: 'প্রথম আলো (ইংরেজি)', en: 'Prothom Alo English', kind: 'rss', url: 'https://en.prothomalo.com/feed/', lang: 'en', group: 'news', legal: 'words', ok: true },
   { id: 'dailystar', bn: 'ডেইলি স্টার', en: 'The Daily Star', kind: 'sitemap', url: 'https://www.thedailystar.net/sitemap.xml', lang: 'en', group: 'news', legal: 'words', path: /\/(law-our-rights|crime-justice|court)\b/, only: /\/(law-our-rights|crime-justice|court|politics|bangladesh)\//, ok: true },
   { id: 'bdnews24en', bn: 'বিডিনিউজ২৪ (ইংরেজি)', en: 'bdnews24 (English)', kind: 'sitemap', url: 'https://bdnews24.com/sitemap/sitemap-daily-{date}.xml', lang: 'en', group: 'news', legal: 'words' },
-  { id: 'dhakatribune', bn: 'ঢাকা ট্রিবিউন', en: 'Dhaka Tribune', kind: 'links', url: 'https://www.dhakatribune.com/bangladesh/court', lang: 'en', group: 'news', legal: 'all', match: '/bangladesh/court/' },
+  { id: 'dhakatribune', bn: 'ঢাকা ট্রিবিউন', en: 'Dhaka Tribune', kind: 'rss', via: 'gnews', url: gnews('dhakatribune.com', 'en'), lang: 'en', group: 'news', legal: 'words' },
   { id: 'tbs', bn: 'দ্য বিজনেস স্ট্যান্ডার্ড', en: 'The Business Standard', kind: 'links', url: 'https://www.tbsnews.net/bangladesh/court', lang: 'en', group: 'news', legal: 'all', match: '/bangladesh/court/' },
   // ── the Government Press: extraordinary gazettes, this month's list
   { id: 'bgpress', bn: 'বিজি প্রেস (গেজেট)', en: 'BG Press (gazette)', kind: 'gazette', url: 'https://www.dpp.gov.bd/bgpress/index.php/document/extraordinary_gazettes_monthly/{month}-01', lang: 'bn', group: 'gazette', legal: 'all', ok: true },
@@ -48,9 +64,11 @@ export const SOURCES = [
   // ── international (decisions.md 185): legal news sites' own feeds, and GDELT for the rest of the world
   { id: 'jurist', bn: 'জুরিস্ট', en: 'JURIST', kind: 'rss', url: 'https://www.jurist.org/feed/', lang: 'en', group: 'news', legal: 'all', region: 'intl' },
   { id: 'scotusblog', bn: 'স্কোটাসব্লগ', en: 'SCOTUSblog', kind: 'rss', url: 'https://www.scotusblog.com/feed/', lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'US' },
-  { id: 'lawgazette', bn: 'ল’ গেজেট (যুক্তরাজ্য)', en: 'Law Society Gazette', kind: 'rss', url: 'https://www.lawgazette.co.uk/rss', lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'GB' },
+  // its /rss is gone (404): Google News of the site, everything on it being legal (decisions.md 195)
+  { id: 'lawgazette', bn: 'ল’ গেজেট (যুক্তরাজ্য)', en: 'Law Society Gazette', kind: 'rss', via: 'gnews', url: gnews('lawgazette.co.uk', 'en', 'GB', ''), lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'GB' },
   { id: 'barandbench', bn: 'বার অ্যান্ড বেঞ্চ', en: 'Bar & Bench', kind: 'rss', url: 'https://www.barandbench.com/feed', lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'IN' },
-  { id: 'livelaw', bn: 'লাইভল', en: 'LiveLaw', kind: 'rss', url: 'https://www.livelaw.in/feed/', lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'IN' },
+  // its own feed answers 500: Google News of the site (decisions.md 195)
+  { id: 'livelaw', bn: 'লাইভল', en: 'LiveLaw', kind: 'rss', via: 'gnews', url: gnews('livelaw.in', 'en', 'IN', ''), lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'IN' },
   { id: 'gdelt', bn: 'বিশ্বের পত্রিকা (GDELT)', en: 'World press (GDELT)', kind: 'gdelt', lang: 'en', group: 'news', legal: 'words', region: 'intl',
     url: 'https://api.gdeltproject.org/api/v2/doc/doc?query=' + encodeURIComponent('("supreme court" OR "high court" OR "court of appeal" OR "constitutional court" OR verdict OR ruling OR judge OR lawsuit OR legislation OR "new law") sourcelang:english -sourcecountry:bangladesh') + '&mode=artlist&format=json&maxrecords=60&timespan=1h&sort=datedesc' },
 ];

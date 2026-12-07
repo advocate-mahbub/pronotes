@@ -39,6 +39,18 @@ export function parseFeed(xml, base = '') {
   return out;
 }
 
+/**
+ * An item of Google News' feed (decisions.md 195): the headline ends in " - <paper>", which goes; the description
+ * is only Google's link list, so it is not a summary; the paper's own address is kept beside Google's link.
+ */
+export function fromGnews(x, raw = '') {
+  const t = x.t.replace(/\s+[-–]\s+[^-–]{2,60}$/, '').trim();
+  const src = raw.match(/<source\b[^>]*url=["']([^"']+)["']/i);
+  const { ds, ...rest } = x;
+  void ds;
+  return { ...rest, t: t || x.t, ...(src ? { from: src[1] } : {}) };
+}
+
 /** a sitemap: { index: [child urls, newest first] } or { urls: [{ u, d, t?, i? }] } */
 export function parseSitemap(xml) {
   if (/<sitemapindex\b/i.test(xml)) {

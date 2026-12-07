@@ -18,7 +18,7 @@ import { idOf } from './ids.js';
 import { detect, preview, makeSource } from './custom.js';
 import { archiveRound, ownCopy, monthIndex, r2Ready, iaReady } from './archive.js';
 import { discoverRound } from './discover.js';
-import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, parsePortal, slugWords, text } from './parse.js';
+import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt, parsePortal, slugWords, text, fromGnews } from './parse.js';
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, digestTest, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
@@ -96,7 +96,9 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
       const url = addressOf(s, now);
       let found = 0;
       if (s.kind === 'rss') {
-        for (const x of parseFeed(await fetchText(url), url)) {
+        const xml = await fetchText(url);
+        // through Google News: " - <paper>" off the headline, Google's link list is no summary (decisions.md 195)
+        for (const x of parseFeed(xml, url).map((y) => (s.via === 'gnews' ? fromGnews(y, xml) : y))) {
           if (s.legal === 'all' || ((isLegal(x.t, st.words) || (s.path && s.path.test(x.u))) && !isSport(x.t + ' ' + (x.ds ?? '')))) { add(s, x); found++; }
         }
       } else if (s.kind === 'portal') {
