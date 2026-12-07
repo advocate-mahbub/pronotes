@@ -750,6 +750,8 @@ test('case diary: references — SCOB cases with bench, result and summary, sear
 });
 
 test('case diary: references — before SCOB is read, the tab says how', async ({ page }) => {
+  // the real data is in the repo now (decisions.md 201): the test gives the tab an empty file of its own
+  await page.route('**/scob-data*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export default {"volumes":[],"cases":[]};' }));
   await page.goto(APPS + '/diary/?view=refs');
   await expect(page.getByTestId('dy-ref-empty')).toContainText('SCOB update');
 });

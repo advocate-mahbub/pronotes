@@ -36,7 +36,7 @@ test('🎙 Live with a Gemini key: setup, audio, words into the page; pause and 
   await page.getByTestId('live-mic').click();
   await expect(page.getByTestId('live-consent')).toBeVisible();
   await page.getByTestId('live-ok').click();
-  await expect(page.getByTestId('live-strip')).toHaveClass(/live/);
+  await expect(page.getByTestId('live-strip')).toHaveClass(/(^| )live( |$)/);
   await expect(page.getByTestId('editor')).toContainText('বাদী পক্ষের জবানবন্দি।');
   expect(seen.urls[0]).toContain('key=AIzaTEST1234');
   // the dedicated speech-to-text model first, text out (decisions.md 138)
@@ -49,7 +49,7 @@ test('🎙 Live with a Gemini key: setup, audio, words into the page; pause and 
   await expect(page.getByTestId('live-strip')).toHaveClass(/paused/);
   expect(seen.ends).toBe(1);
   await page.getByTestId('live-resume').click();
-  await expect(page.getByTestId('live-strip')).toHaveClass(/live/);
+  await expect(page.getByTestId('live-strip')).toHaveClass(/(^| )live( |$)/);
   await expect.poll(() => seen.urls.length).toBe(2);
   await page.getByTestId('live-stop').click();
   await expect(page.getByTestId('live-strip')).toHaveCount(0);
@@ -121,7 +121,8 @@ test('leaving the app pauses Live; coming back opens a fresh session by itself',
   await page.getByTestId('editor').click();
   await page.getByTestId('live-mic').click();
   await page.getByTestId('live-ok').click();
-  await expect(page.getByTestId('live-strip')).toHaveClass(/live/);
+  // the class "live" itself, not the "live" in "live-strip": leaving while it is still starting is a different case
+  await expect(page.getByTestId('live-strip')).toHaveClass(/(^| )live( |$)/);
 
   const setVis = (v: 'hidden' | 'visible') => page.evaluate((s) => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
@@ -131,7 +132,7 @@ test('leaving the app pauses Live; coming back opens a fresh session by itself',
   await expect(page.getByTestId('live-strip')).toHaveClass(/paused/);
   expect(ends).toBe(1);
   await setVis('visible');
-  await expect(page.getByTestId('live-strip')).toHaveClass(/live/);
+  await expect(page.getByTestId('live-strip')).toHaveClass(/(^| )live( |$)/);
   await expect.poll(() => urls.length).toBe(2);
   await page.getByTestId('live-stop').click();
 });

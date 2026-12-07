@@ -45,7 +45,7 @@ test('a tap on 🎙 = Live: ● ⏸ ■ in the strip, grey words at the caret, s
   await expect(page.getByTestId('live-mic')).toHaveCount(0);
   await expect(page.getByTestId('ai-voice')).toHaveCount(0);
   await strip.getByTestId('strip-mic').tap();
-  await expect(strip.getByTestId('live-strip')).toHaveClass(/live/);
+  await expect(strip.getByTestId('live-strip')).toHaveClass(/(^| )live( |$)/);
   await expect(strip).toHaveClass(/voicing/); // 🌐 rests
   await expect(strip.getByTestId('live-pause')).toBeVisible();
   await expect(strip.getByTestId('live-stop')).toBeVisible();
