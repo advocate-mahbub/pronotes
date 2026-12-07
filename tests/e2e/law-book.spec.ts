@@ -106,6 +106,14 @@ test('law book: recent changes, new chip, and a notice of changes since the last
 
 // decisions.md 193: "498, Penal Code" — the section's link above the list; ?go=1 goes there in the same tab
 test('law book: a section search links straight to the section', async ({ page }) => {
+  // the Worker finds section 498 of the Penal Code; not section 999 (decisions.md 194)
+  await page.route('http://court.test/law/section?**', (r) => {
+    const u = new URL(r.request().url());
+    if (u.searchParams.get('go')) return r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>section page</h1>' });
+    return u.searchParams.get('act') === '11' && u.searchParams.get('s') === '498'
+      ? r.fulfill({ json: { url: 'https://bdlaws.minlaw.gov.bd/act-11/section-3535.html' }, headers: { 'Access-Control-Allow-Origin': '*' } })
+      : r.fulfill({ json: { found: false, why: 'bdlaws answered 403' }, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
   await page.goto(APPS + '/laws/');
   await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
   await page.reload();
@@ -113,7 +121,13 @@ test('law book: a section search links straight to the section', async ({ page }
   const go = page.getByTestId('lb-section-link').first();
   await expect(go).toContainText('ধারা ৪৯৮');
   await expect(go).toContainText('Penal Code');
-  await expect(go).toHaveAttribute('href', 'http://court.test/law/section?act=11&s=498&go=1');
+  // the link opens the section's own page, not the whole law
+  await expect(go).toHaveAttribute('href', 'https://bdlaws.minlaw.gov.bd/act-11/section-3535.html');
+  await expect(page.getByTestId('lb-section-state')).toContainText('সরাসরি ধারার পাতা');
+  // not found: the reason is shown, and the link goes through the Worker to the law's page
+  await page.getByTestId('lb-search').fill('৯৯৯, দণ্ডবিধি');
+  await expect(page.getByTestId('lb-section-state')).toContainText('bdlaws answered 403');
+  await expect(page.getByTestId('lb-section-link').first()).toHaveAttribute('href', 'http://court.test/law/section?act=11&s=999&go=1');
   // the list shows the law itself
   await expect(page.getByTestId('lb-list')).toContainText('Penal Code');
   await page.getByTestId('lb-search').fill('অনুচ্ছেদ ১০২ সংবিধান');
@@ -124,7 +138,6 @@ test('law book: a section search links straight to the section', async ({ page }
   await page.getByTestId('lb-search').fill('পারিবারিক আদালত');
   await expect(page.getByTestId('lb-section')).toBeHidden();
   // from the one search box: straight to the section
-  await page.route('http://court.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>section page</h1>' }));
   await page.goto(APPS + '/laws/?q=' + encodeURIComponent('498, penal code') + '&go=1');
   await expect(page).toHaveURL(/court\.test\/law\/section\?act=11&s=498&go=1/);
 });

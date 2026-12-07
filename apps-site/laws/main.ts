@@ -225,6 +225,21 @@ function elsewhere(q: string): string {
 
 /** "498, Penal Code": the section's link above the list (decisions.md 193); the list shows the law itself */
 let firstSection = '';
+/**
+ * The section's own page, asked of the Worker as soon as the search is typed (decisions.md 194), so the link
+ * opens the section itself and not the whole law; and when it cannot be found, the reason is shown. Answers are
+ * kept for the visit.
+ */
+const resolved = new Map<string, Promise<{ url?: string; why?: string }>>();
+function resolveSection(l: Law, sec: string) {
+  const k = `${l.id}|${sec}`;
+  if (!resolved.has(k)) {
+    resolved.set(k, fetch(`${COURT_API}/law/section?act=${l.id}&s=${encodeURIComponent(sec)}`)
+      .then(async (r) => { const j = await r.json().catch(() => ({})) as { url?: string; why?: string }; return r.ok && j.url ? { url: j.url } : { why: j.why || `Worker ${r.status}` }; })
+      .catch((e: Error) => ({ why: e.message || 'network' })));
+  }
+  return resolved.get(k)!;
+}
 function drawSection(ask: SectionAsk | null): void {
   const laws = ask ? sectionLaws(ask) : [];
   firstSection = laws.length ? sectionUrl(laws[0], ask!.section) : '';
@@ -233,8 +248,19 @@ function drawSection(ask: SectionAsk | null): void {
   const no = (l: Law) => `${isConstitution(l) ? L('অনুচ্ছেদ', 'Article') : L('ধারা', 'Section')} ${en ? ask.section : N(ask.section)}`;
   secBox.innerHTML = laws.length
     ? laws.map((l, i) => `<a class="lb-sec-go${i ? '' : ' first'}" href="${esc(sectionUrl(l, ask.section))}" target="_blank" rel="noopener" data-testid="lb-section-link">${no(l)} — ${esc(l.t)} ↗</a>`).join('')
-      + (COURT_API ? '' : `<p class="lb-src">${L('ধারার পাতায় সরাসরি যাওয়ার সার্ভার যুক্ত নেই; আইনের পাতা খুলবে, সেখানে ধারাটা বেছে নিন।', 'The server that finds a section’s page is not set; the law’s page opens, pick the section there.')}</p>`)
+      + (COURT_API ? '<p class="lb-src" data-testid="lb-section-state"></p>' : `<p class="lb-src">${L('ধারার পাতায় সরাসরি যাওয়ার সার্ভার যুক্ত নেই; আইনের পাতা খুলবে, সেখানে ধারাটা বেছে নিন।', 'The server that finds a section’s page is not set; the law’s page opens, pick the section there.')}</p>`)
     : `<p class="lb-src" data-testid="lb-section-none">${L(`“${esc(ask.law)}” নামে বলবৎ কোনো মূল আইন পাওয়া যায়নি। আইনের নাম অন্যভাবে লিখে দেখুন।`, `No main law in force named “${esc(ask.law)}”. Try the law’s name another way.`)}</p>`;
+  if (!COURT_API) return;
+  // each link is pointed at the section's own page once the Worker has found it
+  const want = state.q;
+  laws.forEach((l, i) => void resolveSection(l, ask.section).then((r) => {
+    if (state.q !== want) return;
+    const a = secBox.querySelectorAll<HTMLAnchorElement>('.lb-sec-go')[i];
+    if (r.url && a) { a.href = r.url; a.dataset.direct = '1'; if (!i) firstSection = r.url; }
+    const note = secBox.querySelector<HTMLElement>('[data-testid="lb-section-state"]');
+    if (!i && note) note.textContent = r.url ? L('✓ সরাসরি ধারার পাতা খুলবে', '✓ Opens the section’s own page')
+      : L(`ধারার আলাদা পাতা পাওয়া যায়নি, আইনের পুরো পাতা খুলবে। কারণ: ${r.why}`, `The section’s own page was not found; the whole law opens. Why: ${r.why}`);
+  }));
 }
 
 function draw(): void {

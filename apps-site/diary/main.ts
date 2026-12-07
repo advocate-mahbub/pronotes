@@ -389,7 +389,7 @@ function scSection(): string {
   const ups = upperCases();
   const divSel = q.divs.length === 2 ? 'both' : String(q.divs[0]);
   // the dates are in the advanced part (decisions.md 134): without it, the search is of the day shown
-  const extra = FIELDS.some(([k]) => String(q[k]).trim()) || q.buildings.length > 0 || !!q.courtNo.trim() || q.from !== st.day || q.to !== st.day || adv.more;
+  const extra = FIELDS.some(([k]) => String(q[k]).trim()) || q.from !== st.day || q.to !== st.day || adv.more;
   return `<section class="dy-page dy-noprint dy-sc" data-testid="dy-sc">
     <h2 class="dy-h2" style="margin-top:0">${L('অ্যাডভান্সড সার্চ — সুপ্রীম কোর্টের কার্যতালিকা', 'Advanced search — Supreme Court cause lists')}</h2>
     <div class="dy-form dy-adv">
@@ -401,6 +401,11 @@ function scSection(): string {
           <option value="2" ${divSel === '2' ? 'selected' : ''}>${L('হাইকোর্ট বিভাগ', 'High Court Division')}</option>
           <option value="1" ${divSel === '1' ? 'selected' : ''}>${L('আপিল বিভাগ', 'Appellate Division')}</option></select>
       </div>
+      <!-- the building and court number stay in sight, not under Advanced search (decisions.md 194) -->
+      <fieldset class="dy-bld" data-testid="dy-sc-buildings-pick"><legend>${L('ভবন (কিছু না বাছলে সব)', 'Building (none ticked = all)')}</legend>
+          ${BUILDINGS.map((b) => `<label class="dy-bchk"><input type="checkbox" data-a="bld" value="${b.id}" ${q.buildings.includes(b.id) ? 'checked' : ''} data-testid="dy-sc-b-${b.id}" /> ${L(b.bn, b.en)}</label>`).join('')}
+          <label class="dy-cno">${L('কোর্ট নম্বর', 'Court no.')}<input data-a="courtNo" inputmode="numeric" value="${esc(q.courtNo)}" placeholder="23" data-testid="dy-sc-courtNo" /></label>
+        </fieldset>
       <details ${extra ? 'open' : ''} data-more><summary data-testid="dy-sc-more">${L('অ্যাডভান্সড সার্চ', 'Advanced search')} <button type="button" class="dy-i" data-i aria-expanded="false" aria-label="${L('বিস্তারিত', 'About')}" data-testid="dy-sc-i">i</button></summary>
         <div class="dy-two">
           <label>${L('যেদিন থেকে', 'From')}<input type="date" data-a="from" value="${q.from}" data-testid="dy-sc-from" /></label>
@@ -411,10 +416,6 @@ function scSection(): string {
           <button type="button" class="dy-btn" data-range="30" data-testid="dy-sc-30">${L('গত ৩০ দিন', 'Last 30 days')}</button>
           <button type="button" class="dy-btn" data-range="182">${L('গত ৬ মাস', 'Last 6 months')}</button>
         </div>
-        <fieldset class="dy-bld" data-testid="dy-sc-buildings-pick"><legend>${L('ভবন (কিছু না বাছলে সব)', 'Building (none ticked = all)')}</legend>
-          ${BUILDINGS.map((b) => `<label class="dy-bchk"><input type="checkbox" data-a="bld" value="${b.id}" ${q.buildings.includes(b.id) ? 'checked' : ''} data-testid="dy-sc-b-${b.id}" /> ${L(b.bn, b.en)}</label>`).join('')}
-          <label class="dy-cno">${L('কোর্ট নম্বর', 'Court no.')}<input data-a="courtNo" inputmode="numeric" value="${esc(q.courtNo)}" placeholder="23" data-testid="dy-sc-courtNo" /></label>
-        </fieldset>
         <div class="dy-two">${FIELDS.map(([k, bn, e, ph]) => `<label>${L(bn, e)}${k === 'party' ? `<span class="dy-inline"><input data-a="party" value="${esc(q.party)}" placeholder="${ph}" data-testid="dy-sc-party" />
           <select data-a="side" class="dy-sel" aria-label="${L('কোন পক্ষ', 'Which side')}">${([['any', L('যেকোনো পক্ষ', 'Either side')], ['first', L('প্রথম পক্ষ', 'First party')], ['second', L('দ্বিতীয় পক্ষ', 'Second party')]] as [string, string][]).map(([v, t]) =>
             `<option value="${v}" ${q.side === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span>`

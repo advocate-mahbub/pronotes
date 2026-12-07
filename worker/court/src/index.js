@@ -54,7 +54,7 @@ export default {
     }
     // straight to a section of a law on bdlaws (decisions.md 193)
     if (url.pathname === '/law/section') {
-      return lawSection(req, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 ? 'public, max-age=86400' : 'no-store' }) }));
+      return lawSection(req, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': body?.found ? 'public, max-age=86400' : 'no-store' }) }));
     }
     if (url.pathname.startsWith('/watch/') || url.pathname.startsWith('/dir/')) {
       return watch(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }));
