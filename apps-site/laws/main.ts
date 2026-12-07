@@ -67,6 +67,8 @@ const saveStars = () => { try { localStorage.setItem(STAR, JSON.stringify([...st
 type View = 'practice' | 'all' | 'repealed' | 'mine';
 type Kind = 'l' | 'a' | 'b' | 'all';
 type Sort = 'new' | 'old' | 'name';
+/** the bar's tabs (decisions.md 204): the laws, the reported cases, or both in one search */
+type Tab = 'laws' | 'refs' | 'all';
 const P = new URLSearchParams(location.search);
 const state = {
   q: P.get('q') ?? '',
@@ -75,7 +77,7 @@ const state = {
   kind: 'l' as Kind, shown: 60,
   sort: (['old', 'name'].includes(P.get('sort') ?? '') ? P.get('sort') : 'new') as Sort,
   /** the laws, or the reported cases on them (decisions.md 203): one search box for both */
-  tab: (P.get('tab') === 'refs' ? 'refs' : 'laws') as 'laws' | 'refs',
+  tab: (['refs', 'all'].includes(P.get('tab') ?? '') ? P.get('tab') : 'laws') as Tab,
   div: (['AD', 'HCD'].includes(P.get('div') ?? '') ? P.get('div') : '') as '' | 'AD' | 'HCD',
   ry: P.get('ry') ?? '', rShown: 40,
 };
@@ -130,10 +132,20 @@ async function lawPdf(l: Law): Promise<void> {
   if (!w) { location.href = page; return; }
   w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(l.t)}</title><p style="font-family:sans-serif;padding:24px">${L('আইনটা আনা হচ্ছে…', 'Fetching the law…')}</p>`);
   if (!COURT_API) { w.location.href = page; return; }
+  // bdlaws down or slow (decisions.md 204): the tab says so and gives both addresses, never a blank page
+  const failed = (why: string, law?: string) => {
+    const arch = law && law !== page ? law : `https://web.archive.org/web/2026/${page}`;
+    w.document.open();
+    w.document.write(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(l.t)}</title>
+<div style="font-family:sans-serif;padding:24px;line-height:1.6"><h2 style="margin:0 0 8px">${esc(l.t)}</h2>
+<p>${L('bdlaws থেকে আইনটা আনা গেল না', 'The law could not be fetched from bdlaws')} (${esc(why)}).</p>
+<p><a href="${esc(arch)}">${L('archive.org-এর কপি খুলুন', 'Open archive.org’s copy')}</a> · <a href="${esc(page)}">${L('bdlaws-এ খুলুন', 'Open on bdlaws')}</a></p></div>`);
+    w.document.close();
+  };
   try {
-    const r = await fetch(`${COURT_API}/law/full?act=${l.id}`);
-    const j = await r.json() as { title?: string; blocks?: { h?: boolean; t: string }[]; source?: string; error?: string };
-    if (!j.blocks?.length) { w.location.href = page; return; }
+    const r = await fetch(`${COURT_API}/law/full?act=${l.id}`, { signal: AbortSignal.timeout(30000) });
+    const j = await r.json() as { title?: string; blocks?: { h?: boolean; t: string }[]; source?: string; error?: string; law?: string };
+    if (!j.blocks?.length) { failed(j.error || `Worker ${r.status}`, j.law); return; }
     const body = j.blocks.map((b) => (b.h ? `<h2>${esc(b.t)}</h2>` : `<p>${esc(b.t)}</p>`)).join('\n');
     w.document.open();
     w.document.write(`<!doctype html><html lang="${en ? 'en' : 'bn'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -150,7 +162,7 @@ ${body}
 </body></html>`);
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch { /* the button is there */ } }, 400);
-  } catch { w.location.href = page; }
+  } catch (e) { failed((e as Error).name === 'TimeoutError' ? L('৩০ সেকেন্ডে উত্তর আসেনি', 'no answer in 30 seconds') : (e as Error).message || 'network'); }
 }
 const isConstitution = (l: Law) => /constitution|সংবিধান/i.test(l.t) && !/amendment|সংশোধন/i.test(l.t);
 
@@ -171,7 +183,6 @@ root.innerHTML = `
   <div data-testid="lb-alert-box"></div>
   <details class="lb-recent" data-testid="lb-recent" ${RECENT.length ? '' : 'hidden'}></details>
   <input class="lb-search" type="search" enterkeyhint="go" data-testid="lb-search" placeholder="${L('যেমন: পারিবারিক আদালত, ২০২৩, বা ধারা: ৪৯৮, দণ্ডবিধি', 'e.g. Family Courts, 2023, or a section: 498, Penal Code')}" aria-label="${L('আইন খুঁজুন', 'Search laws')}" />
-  <div class="lb-modes" role="tablist" data-testid="lb-modes"></div>
   <div class="lb-section" data-testid="lb-section" hidden></div>
   <div class="lb-refs-peek lb-laws-only" data-testid="lb-refs-peek" hidden></div>
   <section class="lb-refs" data-testid="lb-refs" hidden></section>
@@ -196,7 +207,12 @@ const subjectSel = root.querySelector<HTMLSelectElement>('[data-testid=lb-subjec
 const sortSel = root.querySelector<HTMLSelectElement>('[data-testid=lb-sort]')!;
 const allFilters = root.querySelector<HTMLDivElement>('.lb-more-filters')!;
 const secBox = root.querySelector<HTMLDivElement>('.lb-section')!;
-const modes = root.querySelector<HTMLDivElement>('.lb-modes')!;
+// the tabs sit in the bar, beside the law book's name (decisions.md 204)
+const modes = document.createElement('div');
+modes.className = 'lb-modes';
+modes.setAttribute('role', 'tablist');
+modes.dataset.testid = 'lb-modes';
+{ const bar = document.getElementById('law-tabs'); bar?.insertBefore(modes, bar.querySelector('.law-tools')); }
 const peek = root.querySelector<HTMLDivElement>('.lb-refs-peek')!;
 const refsBox = root.querySelector<HTMLElement>('.lb-refs')!;
 const W: Words = { en, L, N, esc };
@@ -206,7 +222,7 @@ input.value = state.q;
 function keepUrl(): void {
   const u = new URL(location.href);
   for (const [k, v] of [['view', state.view === 'practice' ? '' : state.view], ['b', state.b], ['cat', state.s], ['q', state.q], ['sort', state.sort === 'new' ? '' : state.sort],
-    ['tab', state.tab === 'refs' ? 'refs' : ''], ['div', state.tab === 'refs' ? state.div : ''], ['ry', state.tab === 'refs' ? state.ry : '']] as const) {
+    ['tab', state.tab === 'laws' ? '' : state.tab], ['div', state.tab === 'refs' ? state.div : ''], ['ry', state.tab === 'refs' ? state.ry : '']] as const) {
     if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
   }
   u.searchParams.delete('go');
@@ -279,12 +295,15 @@ let firstSection = '';
  * opens the section itself and not the whole law; and when it cannot be found, the reason is shown. Answers are
  * kept for the visit.
  */
-const resolved = new Map<string, Promise<{ url?: string; why?: string }>>();
+const resolved = new Map<string, Promise<{ url?: string; why?: string; law?: string; archived?: boolean }>>();
 function resolveSection(l: Law, sec: string) {
   const k = `${l.id}|${sec}`;
   if (!resolved.has(k)) {
-    resolved.set(k, fetch(`${COURT_API}/law/section?act=${l.id}&s=${encodeURIComponent(sec)}`)
-      .then(async (r) => { const j = await r.json().catch(() => ({})) as { url?: string; why?: string }; return r.ok && j.url ? { url: j.url } : { why: j.why || `Worker ${r.status}` }; })
+    resolved.set(k, fetch(`${COURT_API}/law/section?act=${l.id}&s=${encodeURIComponent(sec)}`, { signal: AbortSignal.timeout(30000) })
+      .then(async (r) => {
+        const j = await r.json().catch(() => ({})) as { url?: string; why?: string; law?: string; archived?: boolean };
+        return r.ok && j.url ? { url: j.url, archived: j.archived } : { why: j.why || `Worker ${r.status}`, law: j.law, archived: j.archived };
+      })
       .catch((e: Error) => ({ why: e.message || 'network' })));
   }
   return resolved.get(k)!;
@@ -307,8 +326,11 @@ function drawSection(ask: SectionAsk | null): void {
     if (state.q !== want) return;
     const a = secBox.querySelectorAll<HTMLAnchorElement>('.lb-sec-go')[i];
     if (r.url && a) { a.href = r.url; a.dataset.direct = '1'; if (!i) firstSection = r.url; }
+    // bdlaws down: archive.org's copy of the law (decisions.md 204)
+    else if (r.archived && r.law && a) { a.href = r.law; if (!i) firstSection = r.law; }
     const note = secBox.querySelector<HTMLElement>('[data-testid="lb-section-state"]');
-    if (!i && note) note.textContent = r.url ? L('✓ সরাসরি ধারার পাতা খুলবে', '✓ Opens the section’s own page')
+    if (!i && note) note.textContent = r.archived ? L('⚠ bdlaws এখন সাড়া দিচ্ছে না; archive.org-এর কপি খুলবে', '⚠ bdlaws is not answering; archive.org’s copy opens')
+      : r.url ? L('✓ সরাসরি ধারার পাতা খুলবে', '✓ Opens the section’s own page')
       : L(`ধারার আলাদা পাতা পাওয়া যায়নি, আইনের পুরো পাতা খুলবে। কারণ: ${r.why}`, `The section’s own page was not found; the whole law opens. Why: ${r.why}`);
   }));
 }
@@ -316,21 +338,23 @@ function drawSection(ask: SectionAsk | null): void {
 // ── the reported cases (decisions.md 196, 203): the same search, in the Supreme Court Online Bulletin ──────────
 const refAsk = () => ({ q: state.q, div: state.tab === 'refs' ? state.div : '' as const, year: state.tab === 'refs' ? state.ry : '' });
 function drawModes(): void {
-  const d = state.q.trim() || state.tab === 'refs' ? scob(draw) : null;
+  const d = state.q.trim() || state.tab !== 'laws' ? scob(draw) : null;
   const n = d && state.q.trim() ? findRefs(d, { q: state.q, div: '', year: '' }).length : -1;
-  const tab = (id: 'laws' | 'refs', t: string) => `<button type="button" role="tab" class="lb-chip-btn" data-tab="${id}" data-testid="lb-tab-${id}" aria-selected="${state.tab === id}" aria-pressed="${state.tab === id}">${t}</button>`;
-  modes.innerHTML = tab('laws', L('আইন', 'Laws')) + tab('refs', L('রেফারেন্স (SCOB)', 'References (SCOB)') + (n >= 0 ? ` <span data-testid="lb-tab-refs-n">${N(n)}</span>` : ''));
-  modes.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { state.tab = b.dataset.tab as 'laws' | 'refs'; state.rShown = 40; draw(); }));
+  const tab = (id: Tab, t: string, extra = '') => `<button type="button" role="tab" class="lb-bar-tab" data-tab="${id}" data-testid="lb-tab-${id}" aria-selected="${state.tab === id}" ${state.tab === id ? 'aria-current="page"' : ''}>${t}${extra}</button>`;
+  modes.innerHTML = tab('laws', L('আইন', 'Laws'))
+    + tab('refs', L('রেফারেন্স', 'References'), n >= 0 ? ` <span class="lb-tab-n" data-testid="lb-tab-refs-n">${N(n)}</span>` : '')
+    + tab('all', L('আইন + রেফারেন্স', 'Laws + references'));
+  modes.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { state.tab = b.dataset.tab as Tab; state.rShown = 40; draw(); }));
 }
-/** under the laws: the first few cases the same search finds, and a way to all of them */
+/** both together: the cases the same search finds, above the laws, and a way to all of them */
 function drawPeek(): void {
-  const d = state.q.trim() ? scob(draw) : null;
+  const d = state.tab === 'all' && state.q.trim() ? scob(draw) : null;
   const found = d ? findRefs(d, refAsk()) : [];
   peek.hidden = !found.length;
   if (!found.length) { peek.innerHTML = ''; return; }
   peek.innerHTML = `<div class="lb-peek-head">${L(`এই খোঁজে SCOB-এ ${N(found.length)}টি রেফারেন্স`, `${found.length} reported cases in SCOB for this search`)}</div>
-    <ul class="lb-ref-list">${found.slice(0, 3).map((r) => refItem(r, W)).join('')}</ul>
-    ${found.length > 3 ? `<button type="button" class="lb-chip-btn" data-all-refs data-testid="lb-refs-all">${L(`সব ${N(found.length)}টি রেফারেন্স দেখুন`, `Show all ${found.length}`)}</button>` : ''}`;
+    <ul class="lb-ref-list">${found.slice(0, 5).map((r) => refItem(r, W)).join('')}</ul>
+    ${found.length > 5 ? `<button type="button" class="lb-chip-btn" data-all-refs data-testid="lb-refs-all">${L(`সব ${N(found.length)}টি রেফারেন্স দেখুন`, `Show all ${found.length}`)}</button>` : ''}`;
   peek.querySelector<HTMLButtonElement>('[data-all-refs]')?.addEventListener('click', () => { state.tab = 'refs'; state.rShown = 40; draw(); window.scrollTo({ top: 0 }); });
 }
 function drawRefs(): void {
@@ -356,7 +380,8 @@ function drawRefs(): void {
 function draw(): void {
   root.dataset.tab = state.tab;
   refsBox.hidden = state.tab !== 'refs';
-  input.placeholder = state.tab === 'refs' ? L('যেমন: ৪২ সুনির্দিষ্ট প্রতিকার, res judicata, RAJUK, ২০২৪', 'e.g. 42 Specific Relief Act, res judicata, RAJUK, 2024')
+  input.placeholder = state.tab === 'all' ? L('আইন ও রেফারেন্স একসাথে: যেমন ৪২, সুনির্দিষ্ট প্রতিকার', 'Laws and references together: e.g. 42, Specific Relief Act')
+    : state.tab === 'refs' ? L('যেমন: ৪২ সুনির্দিষ্ট প্রতিকার, res judicata, RAJUK, ২০২৪', 'e.g. 42 Specific Relief Act, res judicata, RAJUK, 2024')
     : L('যেমন: পারিবারিক আদালত, ২০২৩, বা ধারা: ৪৯৮, দণ্ডবিধি', 'e.g. Family Courts, 2023, or a section: 498, Penal Code');
   drawModes();
   keepUrl();
@@ -394,7 +419,7 @@ input.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   state.q = input.value;
   draw();
-  if (firstSection && state.tab === 'laws') { e.preventDefault(); window.open(firstSection, '_blank', 'noopener'); }
+  if (firstSection && state.tab !== 'refs') { e.preventDefault(); window.open(firstSection, '_blank', 'noopener'); }
 });
 input.addEventListener('input', () => { clearTimeout(t); t = window.setTimeout(() => { state.q = input.value; state.shown = 60; draw(); }, 120); });
 subjectSel.onchange = () => { state.s = subjectSel.value; state.shown = 60; draw(); };

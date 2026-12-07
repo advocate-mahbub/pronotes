@@ -128,6 +128,19 @@ export function parseLinks(html, base, match) {
 }
 
 /** an article's own og: tags: { t, i, d } */
+/**
+ * The headline alone (decisions.md 204): some papers' lists give the headline and the first lines of the article as
+ * one link text (Amar Desh: "… ৭ জানুয়ারি বৈষম্যবিরোধী আন্দোলনকেন্দ্রিক রাজধানীর …"). Where the summary's first words
+ * are found inside the title, the title ends there; the summary is shown under it.
+ */
+export function headline(t, ds) {
+  if (!t || !ds) return t;
+  const key = ds.replace(/[….]+$/, '').trim().slice(0, 24);
+  if (key.length < 16) return t;
+  const i = t.indexOf(key);
+  return i >= 12 ? t.slice(0, i).replace(/[\s।:,–-]+$/, '').trim() : t;
+}
+
 export function parseOg(html, base = '') {
   const head = html.slice(0, 200000);
   const meta = (k) => { for (const m of head.matchAll(/<meta\b[^>]*>/gi)) { const p = attr(m[0], 'property') || attr(m[0], 'name'); if (p.toLowerCase() === k) return attr(m[0], 'content'); } return ''; };

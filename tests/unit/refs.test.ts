@@ -46,6 +46,6 @@ import { isName } from '../../apps-site/laws/refs-view';
 describe('the bench as shown', () => {
   it('names pass, sentences do not', () => {
     for (const n of ['Obaidul Hassan', 'M. Enayetur Rahim', 'Syed Refaat Ahmed, CJ', 'Md. Badruzzaman.']) expect(isName(n)).toBe(true);
-    for (const n of ['appellants along', 'form without challenging the judgment, decree passed in', 'suit of the plaintiff is not at all maintainable', '']) expect(isName(n)).toBe(false);
+    for (const n of ['appellants along', 'form without challenging the judgment, decree passed in', 'suit of the plaintiff is not at all maintainable', 'Court Division', '']) expect(isName(n)).toBe(false);
   });
 });

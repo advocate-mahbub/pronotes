@@ -25,7 +25,7 @@ export const scobError = () => error;
 export const findRefs = (d: RefData, ask: RefAsk): Ref[] => searchRefs(d.cases, ask);
 
 /** a judge's name, not a sentence: short, and none of the small words a sentence has */
-export const isName = (s: string) => !!s && s.length <= 45 && !/\b(?:the|of|is|was|that|to|in|by|for|along|said|which|has|have|not|be)\b|[:;]/i.test(s);
+export const isName = (s: string) => !!s && s.length <= 45 && !/\b(?:the|of|is|was|that|to|in|by|for|along|said|which|has|have|not|be|court|division|bench|plaintiffs?|petitioners?|respondents?|appellants?|learned|counsel|advocates?|state)\b|[:;]/i.test(s);
 
 /** one case: title, citation, bench, how it ended, laws and key words, and the short summary (in Bangla, so only
  *  on the Bangla page — the English page has no Bangla letters) */

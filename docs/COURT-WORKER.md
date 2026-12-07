@@ -209,14 +209,16 @@ one search box on ProNotes' apps screen use it. Nothing to set up: it is part of
 When the section is not found the answer is still 200, with `found: false` and `why` (decisions.md 194).
 
 bdlaws' https address fails Cloudflare's handshake from the Worker (HTTP 525, seen 7 Dec 2026). Since decision 202
-the Worker then asks the plain http:// address; a redirect back to https is not followed. If `why` still says
-"bdlaws answered 525", http does not help either and the link opens the whole law.
+the Worker then asks the plain http:// address; a redirect back to https is not followed. Each try waits at most 8 seconds
+(decision 204). When bdlaws does not answer at all, the Worker reads archive.org's latest copy of the page
+(`web.archive.org/web/2026id_/…`): the section link then opens archive.org's copy and the answer has `archived: true`;
+with no copy either, `law` is the law's archive.org address and `why` the reason.
 
 ## A whole law for PDF (decisions.md 199)
 
-`GET /law/full?act=11` reads bdlaws' one-page copy of the law (`act-details-11.html`, same http fallback) and answers
-with its title and text blocks; the law book's PDF button lays them out for the browser's print. Without an answer
-the button opens bdlaws' own page.
+`GET /law/full?act=11` reads bdlaws' one-page copy of the law (`act-details-11.html`, same http and archive.org
+fallbacks) and answers with its title and text blocks; the law book's PDF button lays them out for the browser's
+print. Without an answer (30 seconds at most) the PDF tab says why and links archive.org's copy and bdlaws.
 
 ## The owner's own cases in the cause lists (decisions.md 199)
 

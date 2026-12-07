@@ -1,4 +1,4 @@
-/* global Response, fetch -- a Cloudflare Worker: these are its built-ins */
+/* global Response, fetch, AbortSignal -- a Cloudflare Worker: these are its built-ins */
 /**
  * Straight to a section of a law (decisions.md 193): "498, Penal Code" in the law book opens section 498 itself.
  * bdlaws gives each section a page of its own, but its address carries bdlaws' own number, not the section's
@@ -14,13 +14,22 @@ const BDLAWS = 'https://bdlaws.minlaw.gov.bd';
  * asks the plain http:// address. A redirect from there back to https is the same failure, so it is not followed.
  * Laws are public pages; nothing of the reader's goes with the request.
  */
-export async function bdlaws(u, init, get = fetch) {
+/** archive.org's latest copy of a bdlaws page, for a reader's browser */
+export const wayback = (u) => `https://web.archive.org/web/2026/${u}`;
+export async function bdlaws(u, init, get = fetch, wait = 8000) {
+  // each try has its own time limit (decisions.md 204): a bdlaws that does not answer must not hold the reader
+  const timed = (x, extra = {}) => get(x, { ...init, ...extra, signal: AbortSignal.timeout(wait) });
   let first;
-  try { first = await get(u, init); if (first.ok || ![520, 521, 522, 523, 524, 525, 526].includes(first.status)) return first; } catch (e) { first = e; }
+  try { first = await timed(u); if (first.ok || ![520, 521, 522, 523, 524, 525, 526].includes(first.status)) return first; } catch (e) { first = e; }
   try {
-    const r = await get(u.replace(/^https:/, 'http:'), { ...init, redirect: 'manual' });
+    const r = await timed(u.replace(/^https:/, 'http:'), { redirect: 'manual' });
     if (r.ok) return r;
   } catch { /* the plain address does not answer either */ }
+  // bdlaws down: archive.org's latest copy of the same page, as it was (id_: without archive.org's own frame)
+  try {
+    const r = await timed(`https://web.archive.org/web/2026id_/${u}`);
+    if (r.ok) { Object.defineProperty(r, 'archived', { value: true }); return r; }
+  } catch { /* no copy either */ }
   if (first instanceof Error) throw first;
   return first;
 }
@@ -64,18 +73,25 @@ export async function handle(req, url, json, get = fetch) {
   // bdlaws not answering, answering with an error, or answering without this section on the law's page
   let why = '';
   let links = 0;
+  // bdlaws down: the section and the law open from archive.org's copy instead (decisions.md 204)
+  let archived = false;
+  let down = false;
   try {
     const r = await bdlaws(lawPage, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; pronotes-court/1; law book section links)', Accept: 'text/html' }, cf: { cacheTtl: 86400 } }, get);
     if (r.ok) {
+      archived = Boolean(r.archived);
       const html = await r.text();
       links = sectionsOf(html, act).length;
       found = findSection(html, act, s);
+      if (found && archived) found = { ...found, url: wayback(found.url) };
       if (!found) why = links ? `section ${s} is not among the ${links} sections on the law's page` : 'no section links on the law\'s page';
-    } else why = `bdlaws answered ${r.status}`;
-  } catch (e) { why = `bdlaws did not answer (${String(e?.message ?? e).slice(0, 80)})`; }
-  if (url.searchParams.get('go')) return Response.redirect(found?.url ?? lawPage, 302);
+    } else { why = `bdlaws answered ${r.status}`; down = r.status >= 500; }
+  } catch (e) { why = `bdlaws did not answer (${String(e?.message ?? e).slice(0, 80)})`; down = true; }
+  const lawNow = archived || down ? wayback(lawPage) : lawPage;
+  if (url.searchParams.get('go')) return Response.redirect(found?.url ?? lawNow, 302);
   // not found is still a 200 answer, with found false and the reason, so it can be read anywhere (decisions.md 194)
-  return found ? json({ found: true, act: +act, s, url: found.url, title: found.title }, 200) : json({ found: false, why, links, law: lawPage }, 200);
+  return found ? json({ found: true, act: +act, s, url: found.url, title: found.title, ...(archived ? { archived } : {}) }, 200)
+    : json({ found: false, why, links, law: lawNow, ...(archived || down ? { archived: true } : {}) }, 200);
 }
 
 /**
@@ -109,9 +125,9 @@ export async function handleFull(url, json, get = fetch) {
   const page = `${BDLAWS}/act-details-${act}.html`;
   try {
     const r = await bdlaws(page, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; pronotes-court/1; law book PDF)', Accept: 'text/html' }, cf: { cacheTtl: 86400 } }, get);
-    if (!r.ok) return json({ error: `bdlaws answered ${r.status}`, law: page }, 200);
+    if (!r.ok) return json({ error: `bdlaws answered ${r.status}`, law: r.status >= 500 ? wayback(page) : page }, 200);
     const { title, blocks } = fullOf(await r.text());
     if (blocks.length < 3) return json({ error: 'the law\'s page had no text', law: page }, 200);
-    return json({ act: +act, title, blocks: blocks.slice(0, 20000), source: page }, 200);
-  } catch (e) { return json({ error: `bdlaws did not answer (${String(e?.message ?? e).slice(0, 80)})`, law: page }, 200); }
+    return json({ act: +act, title, blocks: blocks.slice(0, 20000), source: r.archived ? wayback(page) : page, ...(r.archived ? { archived: true } : {}) }, 200);
+  } catch (e) { return json({ error: `bdlaws did not answer (${String(e?.message ?? e).slice(0, 80)})`, law: wayback(page) }, 200); }
 }

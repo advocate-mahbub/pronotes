@@ -755,17 +755,26 @@ test('law book: references — the References tab, with bench, result and summar
   await expect(page.getByTestId('lb-ref-res').first()).toHaveText('Allowed');
 });
 
-test('law book: a search among the laws shows the cases on it too, and leads to all of them', async ({ page, context }) => {
+test('law book: the bar’s tabs — laws, references, or both in one search', async ({ page, context }) => {
   // the context's route: the law pages' service worker asks for the file too
   await context.route('**/scob-data*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(SCOB)};` }));
   await page.goto(APPS + '/laws/');
+  // the tabs sit in the bar beside the law book's name (decisions.md 204)
+  await expect(page.locator('#law-tabs [data-testid=lb-tab-refs]')).toBeVisible();
   await page.getByTestId('lb-search').fill('42, Specific Relief Act');
-  // the law itself, and the case on its section
   await expect(page.getByTestId('lb-section-link').first()).toContainText(/specific relief/i);
-  await expect(page.getByTestId('lb-refs-peek').getByTestId('lb-ref')).toHaveCount(1);
   await expect(page.getByTestId('lb-tab-refs-n')).toHaveText('১');
+  // laws alone: no cases
+  await expect(page.getByTestId('lb-refs-peek')).toBeHidden();
+  // both: the law and the case on its section
+  await page.getByTestId('lb-tab-all').click();
+  await expect(page).toHaveURL(/tab=all/);
+  await expect(page.getByTestId('lb-refs-peek').getByTestId('lb-ref')).toHaveCount(1);
+  await expect(page.getByTestId('lb-list')).toBeVisible();
+  // references alone, the same words in the box
   await page.getByTestId('lb-tab-refs').click();
   await expect(page.getByTestId('lb-refs').getByTestId('lb-ref')).toHaveCount(1);
+  await expect(page.getByTestId('lb-list')).toBeHidden();
   await expect(page.getByTestId('lb-search')).toHaveValue('42, Specific Relief Act');
   await page.getByTestId('lb-tab-laws').click();
   await expect(page.getByTestId('lb-list')).toBeVisible();
@@ -800,4 +809,15 @@ test('law book: the PDF button lays the whole law out for printing', async ({ pa
   await expect(tab.locator('h2')).toHaveText('CHAPTER I INTRODUCTION');
   await expect(tab.locator('body')).toContainText('1. This Act shall be called the Penal Code.');
   await expect(tab.locator('h1')).toContainText('Penal Code');
+});
+
+// decisions.md 204: bdlaws down — the PDF tab says so and gives archive.org's copy, never a blank page
+test('law book: when bdlaws does not answer, the PDF tab says so with archive.org’s copy', async ({ page }) => {
+  await page.route('http://court.test/law/full?**', (r) => r.fulfill({ json: { error: 'bdlaws did not answer (timed out)', law: 'https://web.archive.org/web/2026/https://bdlaws.minlaw.gov.bd/act-details-11.html' }, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.goto(APPS + '/laws/?view=all&q=penal%20code');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('lb-pdf').first().click()]);
+  await expect(tab.locator('body')).toContainText('bdlaws did not answer');
+  await expect(tab.getByRole('link', { name: /archive\.org/ })).toHaveAttribute('href', /^https:\/\/web\.archive\.org\/web\/2026\//);
 });

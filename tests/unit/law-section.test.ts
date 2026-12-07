@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { sectionAsk } from '../../apps-site/laws/section';
 // @ts-expect-error plain JS module of the Worker
-import { sectionsOf, findSection, sectionKey, handle, bdlaws } from '../../worker/court/src/law-section.js';
+import { sectionsOf, findSection, sectionKey, handle, handleFull, bdlaws } from '../../worker/court/src/law-section.js';
 
 // decisions.md 193: "498, Penal Code" opens section 498 itself
 describe('a section search, as typed', () => {
@@ -88,5 +88,35 @@ describe('reading bdlaws from the Worker', () => {
     expect(asked).toHaveLength(1);
     const both = async (u: string) => (u.startsWith('https:') ? { ok: false, status: 525 } : { ok: false, status: 301 });
     expect((await bdlaws('https://bdlaws.minlaw.gov.bd/act-1.html', {}, both)).status).toBe(525);
+  });
+});
+
+// decisions.md 204: bdlaws down altogether: archive.org's copy, and no reader left waiting
+describe('when bdlaws is down', () => {
+  const PAGE = '<a href="/act-11/section-3535.html">498. Enticing or taking away</a><a href="/act-11/section-3536.html">499. Defamation</a>';
+  const down = async (u: string) => {
+    if (u.startsWith('https://web.archive.org/web/2026id_/')) return { ok: true, status: 200, text: async () => PAGE };
+    throw new Error('timed out');
+  };
+  const json = (b: unknown, status: number) => ({ b, status });
+  const u = (q: string) => new URL('https://w.test/law/section?' + q);
+  it('a section opens from archive.org’s copy', async () => {
+    const r = await handle(new Request('https://w.test'), u('act=11&s=498'), json, down) as { b: { url: string; archived: boolean } };
+    expect(r.b.url).toBe('https://web.archive.org/web/2026/https://bdlaws.minlaw.gov.bd/act-11/section-3535.html');
+    expect(r.b.archived).toBe(true);
+  });
+  it('with no copy either, the law’s archive.org address and the reason', async () => {
+    const none = async () => { throw new Error('timed out'); };
+    const r = await handle(new Request('https://w.test'), u('act=11&s=498'), json, none) as { b: { found: boolean; why: string; law: string } };
+    expect(r.b).toMatchObject({ found: false, law: 'https://web.archive.org/web/2026/https://bdlaws.minlaw.gov.bd/act-11.html' });
+    expect(r.b.why).toMatch(/did not answer/);
+    const f = await handleFull(new URL('https://w.test/law/full?act=11'), json, none) as { b: { error: string; law: string } };
+    expect(f.b.law).toMatch(/^https:\/\/web\.archive\.org\//);
+  });
+  it('every try has a time limit', async () => {
+    const seen: (AbortSignal | undefined)[] = [];
+    await bdlaws('https://bdlaws.minlaw.gov.bd/act-1.html', {}, async (_u: string, init?: { signal?: AbortSignal }) => { seen.push(init?.signal); throw new Error('x'); }).catch(() => {});
+    expect(seen).toHaveLength(3);
+    expect(seen.every((s) => s instanceof AbortSignal)).toBe(true);
   });
 });
