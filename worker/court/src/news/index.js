@@ -22,7 +22,7 @@ import { parseFeed, parseSitemap, parseGazette, parseLinks, parseOg, parseGdelt,
 import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, digestTest, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
-import { storiesRound, aiReady } from './stories.js';
+import { storiesRound, aiReady, geminiModel } from './stories.js';
 
 export const KEEP_DAYS = 90;
 export const MAX_ITEMS = 5000;
@@ -187,7 +187,7 @@ export async function storiesRun(env, now = Date.now(), { get = fetch, read = pa
   const st = await getJSON(kv, 'news:state', {});
   setCustom(st.custom);
   let made = [];
-  try { made = await storiesRound(env, items, now, { get, page: read }); st.ai = { at: new Date(now).toISOString(), n: made.length }; } catch (e) { st.ai = { at: new Date(now).toISOString(), err: String(e?.message ?? e).slice(0, 120) }; }
+  try { made = await storiesRound(env, items, now, { get, page: read }); st.ai = { at: new Date(now).toISOString(), n: made.length, model: geminiModel() }; } catch (e) { st.ai = { at: new Date(now).toISOString(), err: String(e?.message ?? e).slice(0, 120) }; }
   if (made.length) await putJSON(kv, 'news:items', [...made, ...items]);
   await putJSON(kv, 'news:state', st);
   return made.length;

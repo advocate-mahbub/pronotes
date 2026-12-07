@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module of the Worker
-import { storiesRound, copies, articleText, groupPrompt } from '../../worker/court/src/news/stories.js';
+import { storiesRound, copies, articleText, groupPrompt, gemini, geminiModel } from '../../worker/court/src/news/stories.js';
 // @ts-expect-error plain JS module of the Worker
 import { storiesRun, handle, sharePage } from '../../worker/court/src/news/index.js';
 
@@ -77,5 +77,29 @@ describe('AI stories', () => {
     expect(after.edited).toBeTruthy();
     // without a key nothing runs
     expect(await storiesRun({ WATCH: kv }, NOW, { get })).toBe(null);
+  });
+});
+
+// decisions.md 197: a new key gets 404 for the 2.5 models; the next model is tried, and remembered
+describe('the Gemini model', () => {
+  it('skips a model that is not there for this key, and stops on other errors', async () => {
+    const tried: string[] = [];
+    const get = async (u: string) => {
+      const m = u.match(/models\/([^:]+):/)![1];
+      tried.push(m);
+      if (m === 'gemini-3.5-flash-lite') return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"groups":[]}' }] } }] }) };
+    };
+    expect(await gemini({ GEMINI_API_KEY: 'k' }, 'x', get)).toEqual({ groups: [] });
+    expect(tried).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash']);
+    expect(geminiModel()).toBe('gemini-3.8-flash');
+    // the one that answered goes first next time; GEMINI_MODEL before it
+    tried.length = 0;
+    await gemini({ GEMINI_API_KEY: 'k', GEMINI_MODEL: 'my-model' }, 'x', get);
+    expect(tried).toEqual(['my-model']);
+    const bad = async () => ({ ok: false, status: 429, json: async () => ({}) });
+    await expect(gemini({ GEMINI_API_KEY: 'k' }, 'x', bad)).rejects.toThrow('Gemini 429');
+    const none = async () => ({ ok: false, status: 404, json: async () => ({}) });
+    await expect(gemini({ GEMINI_API_KEY: 'k' }, 'x', none)).rejects.toThrow('Gemini 404');
   });
 });

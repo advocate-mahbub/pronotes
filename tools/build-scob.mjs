@@ -17,7 +17,8 @@ const PAGE = 'https://www.supremecourt.gov.bd/web/?page=bulletin.php&menu=00';
 const OUT = new URL('../apps-site/diary/scob-data.json', import.meta.url);
 const env = process.env;
 const AI_MAX = +(env.SCOB_AI_MAX || 60);
-const MODEL = env.GEMINI_MODEL || 'gemini-2.5-flash';
+// a new key gets 404 for the 2.5 models (decisions.md 197): a newer one by default
+const MODEL = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const old = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : { volumes: [], cases: [] };
 const say = (s) => console.log(s);
 

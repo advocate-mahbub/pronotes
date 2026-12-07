@@ -13,26 +13,42 @@ import { text } from './parse.js';
 import { sourceById } from './sources.js';
 import { nukta, topicsOf } from './legal.js';
 
-export const MODEL = 'gemini-2.5-flash';
+/**
+ * The models tried, in order (decisions.md 197). Google keeps the 2.5 models only for keys that used them before;
+ * a new key gets 404 for them, so the newer ones come first. GEMINI_MODEL (a Worker secret) puts one in front.
+ * The first that answers is remembered while the Worker stays warm.
+ */
+export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash'];
+export const MODEL = MODELS[0];
 export const STORIES_PER_RUN = 3;
 const MAX_HEADLINES = 120;
 const MAX_ARTICLES = 4;
 
 export const aiReady = (env) => !!env.GEMINI_API_KEY;
 
-/** ask Gemini for JSON; get(url, init) is fetch (tests pass their own) */
+let working = '';
+/** ask Gemini for JSON; get(url, init) is fetch (tests pass their own). A model that is not there (404) or not
+ *  open to this key (403) is skipped for the next one; any other error stops. */
 export async function gemini(env, prompt, get = fetch) {
-  const model = env.GEMINI_MODEL || MODEL;
-  const r = await get(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, responseMimeType: 'application/json' } }),
-  });
-  if (!r.ok) throw new Error('Gemini ' + r.status);
-  const b = await r.json();
-  const out = b?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-  return JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+  const order = [...new Set([env.GEMINI_MODEL, working, ...MODELS].filter(Boolean))];
+  let last = '';
+  for (const model of order) {
+    const r = await get(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, responseMimeType: 'application/json' } }),
+    });
+    if (r.status === 404 || r.status === 403) { last = `Gemini ${r.status} (${model})`; continue; }
+    if (!r.ok) throw new Error(`Gemini ${r.status} (${model})`);
+    working = model;
+    const b = await r.json();
+    const out = b?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+    return JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+  }
+  throw new Error(last || 'Gemini: no model answered');
 }
+/** the model that answered last (for the admin box) */
+export const geminiModel = () => working;
 
 /** the prompt that groups headlines: the ids of each event reported by two or more sources */
 export function groupPrompt(list) {
