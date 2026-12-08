@@ -263,3 +263,15 @@ once their text is in D1.
 
 By hand: Actions → AI summaries → Run workflow — "Only" (`scob` or `act`), "Only these" (e.g. `19-AD-125,11`), "At
 most", and "Write again" to replace summaries already written.
+
+## The owner's own references (decisions.md 209)
+
+`/refs/own…` keeps law-report pages and judgments the owner adds (DLR, MLR, BLD … from copies the owner holds) in
+the same D1 database (table `own_refs`). Every call needs the admin key. `POST /refs/own/read` sends photos, a scan
+or a PDF (or pasted text) to Gemini, which returns a draft — the page's text, its citation, court, bench, sections,
+key words and a summary — and saves nothing; `POST /refs/own` saves what the owner checked; `GET /refs/own?m=…`
+searches; `GET /refs/own/one?id=` gives one with its text; `DELETE /refs/own?id=` removes one. No file is kept.
+
+Nothing to set up beyond what is already there: the Worker's `GEMINI_API_KEY` secret and the D1 binding
+(`LAWS_D1_ID`). On the law book the "Your references" part appears only on a device with the admin key
+(the case diary's key, `pn-watch-key`).
