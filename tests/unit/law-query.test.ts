@@ -30,3 +30,13 @@ describe('advanced search', () => {
     expect(parseQuery(q)).toMatchObject({ rest: '42 Specific Relief', judge: 'obaidul hassan', from: 2015, to: 2025, div: 'HCD', res: 'allowed' });
   });
 });
+
+// decisions.md 206: the same search inside the laws' text
+import { ftsMatch } from '../../apps-site/laws/query';
+describe('search inside the laws', () => {
+  it('builds the match: all words, phrases, either-or, not', () => {
+    expect(ftsMatch(parseQuery('উচ্ছেদ "res judicata" eviction OR tenancy -criminal'))).toBe('"উচ্ছেদ" AND "res judicata" AND ("eviction" OR "tenancy") NOT "criminal"');
+    expect(ftsMatch(parseQuery('a "b" of'))).toBe('');
+    expect(ftsMatch(parseQuery('say "hi" "x""'))).toBe('"say"');
+  });
+});

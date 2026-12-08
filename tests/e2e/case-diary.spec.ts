@@ -828,3 +828,31 @@ test('law book: advanced search over laws and references', async ({ page, contex
   await page.getByTestId('lb-search').fill('"penal code" year:1860');
   await expect(page.getByTestId('lb-item')).toHaveCount(1);
 });
+
+// decisions.md 206: inside the laws' text (the Worker's D1) — the words in every law, and a section's own text
+test('law book: search inside the laws’ text, and a section’s text', async ({ page }) => {
+  const cors = { 'Access-Control-Allow-Origin': '*' };
+  const asked: string[] = [];
+  await page.route('http://court.test/law/search?**', (r) => {
+    asked.push(new URL(r.request().url()).searchParams.get('m')!);
+    return r.fulfill({ headers: cors, json: { laws: 2, hits: [{ act: 11, no: '498', head: 'প্রলুব্ধ করা', part: '', url: 'https://bdlaws.minlaw.gov.bd/act-11/section-3535.html', snip: '…কোনো নারীকে «প্রলুব্ধ» করে…' }] } });
+  });
+  await page.route('http://court.test/law/text?**', (r) => r.fulfill({ headers: cors, json: { found: true, act: 11, no: '498', head: 'প্রলুব্ধ করা', part: 'অধ্যায় ২০', body: '৪৯৮। যে ব্যক্তি কোনো নারীকে প্রলুব্ধ করে, সে দণ্ডিত হইবে।', url: 'u' } }));
+  await page.route('http://court.test/law/section?**', (r) => r.fulfill({ headers: cors, json: { found: false, why: 'test' } }));
+  await page.goto(APPS + '/laws/');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  await page.getByTestId('lb-search').fill('প্রলুব্ধ -পুরুষ');
+  await expect(page.getByTestId('lb-inside-hit')).toHaveCount(1);
+  expect(asked.at(-1)).toBe('"প্রলুব্ধ" NOT "পুরুষ"');
+  await expect(page.getByTestId('lb-inside-hit').locator('mark')).toHaveText('প্রলুব্ধ');
+  await expect(page.getByTestId('lb-inside-hit').getByRole('link')).toHaveAttribute('href', /section-3535/);
+  await expect(page.getByTestId('lb-inside-cover')).toContainText('২/');
+  // a section search: the section's own words
+  await page.getByTestId('lb-search').fill('৪৯৮, দণ্ডবিধি');
+  await expect(page.getByTestId('lb-section-text')).toContainText('দণ্ডিত হইবে');
+  await expect(page.getByTestId('lb-inside')).toBeHidden();
+  // references only: no search inside the laws
+  await page.getByTestId('lb-tab-refs').click();
+  await expect(page.getByTestId('lb-inside')).toBeHidden();
+});

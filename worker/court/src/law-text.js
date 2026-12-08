@@ -1,0 +1,47 @@
+/**
+ * Searching inside the laws (decisions.md 206): the laws' own text, section by section, kept in the owner's D1
+ * database (binding LAWS_DB) by tools/build-law-text.mjs. Public laws only; nothing of the reader is kept.
+ *   GET /law/search?m=<FTS5 match>&act=11&limit=20&offset=0
+ *       → { hits: [{ act, no, head, part, url, snip }], laws }     (laws: how many laws the database holds)
+ *   GET /law/text?act=11&s=498 → { act, no, head, part, body, url } or { found: false }
+ * The match is built by the law book (apps-site/laws/query.ts ftsMatch) and passed to SQLite as a bound value:
+ * a bad one is an FTS error, answered 400, never SQL.
+ */
+const latin = (s) => s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+
+async function lawsHeld(db) {
+  try { return +((await db.prepare("SELECT v FROM meta WHERE k = 'laws'").first())?.v ?? 0); } catch { return 0; }
+}
+
+export async function handleSearch(url, json, env) {
+  const db = env.LAWS_DB;
+  if (!db) return json({ error: 'the laws database is not set', hits: [], laws: 0 }, 200);
+  const m = (url.searchParams.get('m') ?? '').trim();
+  if (!m || m.length > 400) return json({ error: 'm is the search, up to 400 letters' }, 400);
+  const act = url.searchParams.get('act') ?? '';
+  if (act && !/^\d{1,5}$/.test(act)) return json({ error: 'act is a number' }, 400);
+  const limit = Math.min(50, Math.max(1, +(url.searchParams.get('limit') ?? 20) || 20));
+  const offset = Math.min(1000, Math.max(0, +(url.searchParams.get('offset') ?? 0) || 0));
+  try {
+    const { results } = await db.prepare(
+      `SELECT s.act, s.no, s.head, s.part, s.url, snippet(sec_fts, 1, '«', '»', '…', 40) AS snip
+         FROM sec_fts JOIN sections s ON s.id = sec_fts.rowid
+        WHERE sec_fts MATCH ?1 ${act ? 'AND s.act = ?4' : ''}
+        ORDER BY rank LIMIT ?2 OFFSET ?3`,
+    ).bind(...(act ? [m, limit, offset, +act] : [m, limit, offset])).all();
+    return json({ hits: results ?? [], laws: await lawsHeld(db) }, 200);
+  } catch (e) {
+    return json({ error: `the search could not be read (${String(e?.message ?? e).slice(0, 120)})` }, 400);
+  }
+}
+
+export async function handleText(url, json, env) {
+  const db = env.LAWS_DB;
+  if (!db) return json({ found: false, why: 'the laws database is not set' }, 200);
+  const act = url.searchParams.get('act') ?? '';
+  const s = latin(url.searchParams.get('s') ?? '').trim();
+  if (!/^\d{1,5}$/.test(act) || !s || s.length > 12) return json({ error: 'act is a number and s a section' }, 400);
+  const r = await db.prepare('SELECT act, no, head, part, body, url FROM sections WHERE act = ?1 AND lower(no) = lower(?2) ORDER BY n LIMIT 1').bind(+act, s).first();
+  return json(r ? { found: true, ...r } : { found: false, why: 'this section is not in the database yet' }, 200);
+}
+

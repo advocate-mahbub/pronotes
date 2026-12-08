@@ -20,6 +20,8 @@ interface Props {
 
 const PX_PER: Record<'cm' | 'in', number> = { cm: 96 / 2.54, in: 96 };
 const TW_PER_PX = 15;
+/** one default tab stop: 720 twips = 1.27 cm = 48 px */
+const TAB_PX = 720 / TW_PER_PX;
 
 export function Ruler({ editor, pageW, ml, mr, zoom, unit, legal }: Props) {
   const { t } = useT();
@@ -62,6 +64,9 @@ export function Ruler({ editor, pageW, ml, mr, zoom, unit, legal }: Props) {
   const ticks: React.ReactNode[] = [];
   for (let i = 1; ml + i * step < pageW - mr + 0.5; i++) ticks.push(<span key={'p' + i} className="rl-num" style={{ left: (ml + i * step) * zoom }}>{i}</span>);
   for (let i = 1; ml - i * step > 0; i++) ticks.push(<span key={'n' + i} className="rl-num" style={{ left: (ml - i * step) * zoom }}>{i}</span>);
+  // Word's default tab stops, every 1.27 cm from the paragraph's left edge (decisions.md 207): where a tab, or Tab at
+  // a line's start, puts the text; app.css tab-size is the same 48 px
+  for (let x = leftX + TAB_PX; x < rightX - 0.5; x += TAB_PX) ticks.push(<span key={'t' + x} className="rl-tab" data-testid="ruler-tab" style={{ left: x * zoom }} />);
 
   return (
     <div className="ruler" ref={bar} data-testid="ruler" style={{ width: pageW * zoom, ['--tick' as string]: step * zoom + 'px', ['--minor' as string]: (unit === 'cm' ? step / 4 : step / 8) * zoom + 'px', ['--ml' as string]: ml * zoom + 'px' } as React.CSSProperties}>

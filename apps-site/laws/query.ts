@@ -26,7 +26,7 @@ export interface Query {
 
 const BN = '০১২৩৪৫৬৭৮৯';
 const latin = (s: string) => s.replace(/[০-৯]/g, (d) => String(BN.indexOf(d)));
-const low = (s: string) => latin(s.normalize('NFC').replace(/য়/g, 'য়')).toLowerCase();
+const low = (s: string) => latin(s.normalize('NFC').replace(/\u09af\u09bc/g, '\u09df')).toLowerCase();
 
 const FIELD: Record<string, keyof Query> = {
   judge: 'judge', 'বিচারপতি': 'judge', year: 'from', 'সাল': 'from', div: 'div', 'বিভাগ': 'div', result: 'res', 'ফলাফল': 'res',
@@ -40,7 +40,7 @@ const RES: [RegExp, string][] = [
 
 export function parseQuery(q: string): Query {
   const out: Query = { rest: '', phrases: [], not: [], any: [], judge: '', from: null, to: null, div: '', res: '' };
-  let s = q.normalize('NFC').replace(/য়/g, 'য়');
+  let s = q.normalize('NFC').replace(/\u09af\u09bc/g, '\u09df');
   // phrases first: "…" and “…”
   s = s.replace(/["“”]([^"“”]+)["“”]/g, (_m, p: string) => { if (p.trim()) out.phrases.push(low(p.trim())); return ' '; });
   // field:value (a value in quotes may hold spaces)
@@ -88,4 +88,19 @@ export function buildQuery(f: { all: string; phrase: string; any: string; not: s
   if (f.div) parts.push(`div:${f.div}`);
   if (f.res) parts.push(`result:${f.res}`);
   return parts.join(' ');
+}
+
+/**
+ * The search inside the laws' text (decisions.md 206) as an FTS5 match for the Worker's D1: every plain word and
+ * phrase must be there, one of each either-or group, none of the not-words. The trigram index finds parts of
+ * words, but nothing shorter than three letters, so shorter words are left out. '' when nothing is left to find.
+ */
+export function ftsMatch(x: Query, words = x.rest): string {
+  const q = (t: string) => `"${t.replace(/"/g, '""')}"`;
+  const ok = (t: string) => [...t].length >= 3;
+  const plain = words.normalize('NFC').replace(/\u09af\u09bc/g, '\u09df').split(/[\s,;\u0964]+/).filter(ok);
+  const must = [...plain, ...x.phrases.filter(ok)].map(q);
+  for (const g of x.any) { const k = g.filter(ok); if (k.length) must.push(k.length > 1 ? `(${k.map(q).join(' OR ')})` : q(k[0])); }
+  if (!must.length) return '';
+  return must.join(' AND ') + x.not.filter(ok).map((w) => ` NOT ${q(w)}`).join('');
 }

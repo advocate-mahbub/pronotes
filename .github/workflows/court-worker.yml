@@ -1,5 +1,6 @@
 # Deploys the case diary's cause-list reader, a Cloudflare Worker (worker/court, decisions.md 127).
-# Needs two repository secrets: CLOUDFLARE_API_TOKEN (a token with "Edit Cloudflare Workers" only) and
+# Needs two repository secrets: CLOUDFLARE_API_TOKEN (a token with "Edit Cloudflare Workers", and "D1: Edit" for the
+# laws' text, decisions.md 206) and
 # CLOUDFLARE_ACCOUNT_ID. Without them the job says so and stops. No other secret, no client data.
 name: Court worker
 on:
@@ -25,6 +26,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WATCH_KV_ID: ${{ vars.WATCH_KV_ID }}
           ARCHIVE_BUCKET: ${{ vars.ARCHIVE_BUCKET }}
+          LAWS_D1_ID: ${{ vars.LAWS_D1_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set; see docs/COURT-WORKER.md"; exit 0
@@ -33,4 +35,6 @@ jobs:
           if [ -n "$WATCH_KV_ID" ]; then printf '\n[[kv_namespaces]]\nbinding = "WATCH"\nid = "%s"\n' "$WATCH_KV_ID" >> wrangler.toml; fi
           # the legal news archive (decisions.md 187): an R2 bucket made by the owner, its name a repository variable
           if [ -n "$ARCHIVE_BUCKET" ]; then printf '\n[[r2_buckets]]\nbinding = "ARCHIVE"\nbucket_name = "%s"\n' "$ARCHIVE_BUCKET" >> wrangler.toml; fi
+          # the laws' own text (decisions.md 206): a D1 database made by the owner, its id a repository variable
+          if [ -n "$LAWS_D1_ID" ]; then printf '\n[[d1_databases]]\nbinding = "LAWS_DB"\ndatabase_name = "pronotes-laws"\ndatabase_id = "%s"\n' "$LAWS_D1_ID" >> wrangler.toml; fi
           npx --yes wrangler@4 deploy

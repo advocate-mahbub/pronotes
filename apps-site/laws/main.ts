@@ -19,7 +19,7 @@ import changesData from './laws-changes.json';
 import { daysBefore, since, touching, type Change } from './changes.js';
 import { sound } from './search';
 import { sectionAsk, type SectionAsk } from './section';
-import { parseQuery, isAdvanced, textPasses, yearPasses, buildQuery } from './query';
+import { parseQuery, isAdvanced, textPasses, yearPasses, buildQuery, ftsMatch } from './query';
 import { RESULT as RESULTS } from './refs';
 import { scob, scobError, findRefs, refItem, indianKanoon, type Words } from './refs-view';
 
@@ -162,6 +162,7 @@ root.innerHTML = `
   </details>
   <div class="lb-section" data-testid="lb-section" hidden></div>
   <div class="lb-refs-peek lb-laws-only" data-testid="lb-refs-peek" hidden></div>
+  <section class="lb-inside lb-laws-only" data-testid="lb-inside" hidden></section>
   <section class="lb-refs" data-testid="lb-refs" hidden></section>
   <div class="lb-filters lb-laws-only">
     <span class="seg" role="radiogroup" data-testid="lb-view">${[['practice', L('প্র্যাকটিসের আইন', 'Practice laws')], ['all', L('সব বলবৎ আইন', 'All in force')], ['repealed', L('রহিত আইন', 'Repealed')], ['mine', L('আমার আইন ☆', 'My laws ☆')]].map(([v, t]) => `<label><input type="radio" name="vw" value="${v}" ${v === state.view ? 'checked' : ''}/>${t}</label>`).join('')}</span>
@@ -193,6 +194,7 @@ modes.dataset.testid = 'lb-modes';
 const peek = root.querySelector<HTMLDivElement>('.lb-refs-peek')!;
 const refsBox = root.querySelector<HTMLElement>('.lb-refs')!;
 const W: Words = { en, L, N, esc };
+const inside = root.querySelector<HTMLElement>('.lb-inside')!;
 input.value = state.q;
 
 /** the address keeps the view, branch, subject and search, so a list can be sent as a link */
@@ -299,6 +301,17 @@ function drawSection(ask: SectionAsk | null): void {
   if (!COURT_API) return;
   // each link is pointed at the section's own page once the Worker has found it
   const want = state.q;
+  // the section's own words, from the laws' text in D1 (decisions.md 206): read here, even when bdlaws is down
+  if (laws.length) void fetch(`${COURT_API}/law/text?act=${laws[0].id}&s=${encodeURIComponent(ask.section)}`, { signal: AbortSignal.timeout(15000) })
+    .then((r) => r.json()).then((j: { found?: boolean; no?: string; head?: string; part?: string; body?: string }) => {
+      if (state.q !== want || !j.found || !j.body) return;
+      const d = document.createElement('details');
+      d.className = 'lb-sec-text';
+      d.open = true;
+      d.dataset.testid = 'lb-section-text';
+      d.innerHTML = `<summary>${L('ধারার লেখা', 'The section’s text')}${j.head ? ` — ${esc(j.head)}` : ''}</summary>${j.part ? `<div class="lb-src">${esc(j.part)}</div>` : ''}<p>${esc(j.body)}</p>`;
+      secBox.querySelector('.lb-sec-go')?.after(d);
+    }).catch(() => { /* the link is still there */ });
   laws.forEach((l, i) => void resolveSection(l, ask.section).then((r) => {
     if (state.q !== want) return;
     const a = secBox.querySelectorAll<HTMLAnchorElement>('.lb-sec-go')[i];
@@ -357,6 +370,36 @@ function drawRefs(): void {
   refsBox.querySelector<HTMLButtonElement>('[data-ref-more]')?.addEventListener('click', () => { state.rShown += 40; draw(); });
 }
 
+// ── inside the laws' own text (decisions.md 206): the Worker searches D1 ─────────────────────────────────────
+const insideCache = new Map<string, Promise<{ hits?: { act: number; no: string; head: string; part: string; url: string; snip: string }[]; laws?: number; error?: string }>>();
+let insideShown = 10;
+let lastInside = '';
+let insideTimer = 0;
+function drawInside(m: string): void {
+  clearTimeout(insideTimer);
+  if (!COURT_API || !m || state.tab === 'refs') { inside.hidden = true; inside.innerHTML = ''; return; }
+  insideTimer = window.setTimeout(() => {
+    const key = `${m}|${insideShown}`;
+    if (!insideCache.has(key)) insideCache.set(key, fetch(`${COURT_API}/law/search?limit=${insideShown}&m=${encodeURIComponent(m)}`, { signal: AbortSignal.timeout(20000) }).then((r) => r.json()).catch(() => ({ error: 'network' })));
+    void insideCache.get(key)!.then((j) => {
+      const pq = parseQuery(state.q);
+      if (ftsMatch(pq, sectionAsk(pq.rest) ? '' : pq.rest) !== m) return;
+      // years and phrases in the law's name do not apply here; the law's year does
+      const hits = (j.hits ?? []).filter((h) => { const l = BYID.get(h.act); return !l || yearPasses(pq, +toLatin(l.y)); });
+      if (j.error || (!hits.length && !j.laws)) { inside.hidden = true; inside.innerHTML = ''; return; }
+      inside.hidden = false;
+      const mark = (t: string) => esc(t).replace(/«/g, '<mark>').replace(/»/g, '</mark>');
+      const sec = (h: { act: number; no: string }) => { const l = BYID.get(h.act); return `${l && isConstitution(l) ? L('অনুচ্ছেদ', 'Article') : L('ধারা', 'Section')} ${en ? h.no : N(h.no)}`; };
+      inside.innerHTML = `<div class="lb-peek-head" data-testid="lb-inside-head">${hits.length ? L(`আইনের ভেতরের লেখায় পাওয়া গেছে${hits.length >= insideShown ? ` (প্রথম ${N(hits.length)}টি)` : ` (${N(hits.length)}টি)`}`, `Found inside the laws’ text${hits.length >= insideShown ? ` (first ${hits.length})` : ` (${hits.length})`}`) : L('আইনের ভেতরের লেখায় পাওয়া যায়নি', 'Not found inside the laws’ text')}</div>
+        <ul class="lb-ref-list">${hits.map((h) => `<li class="lb-ref" data-testid="lb-inside-hit"><a class="lb-ref-t" href="${esc(h.url)}" target="_blank" rel="noopener">${esc(BYID.get(h.act)?.t ?? `#${h.act}`)} — ${sec(h)}${h.head ? `: ${esc(h.head)}` : ''} <span class="lb-out" aria-hidden="true">↗</span></a>
+          <p class="lb-ref-sum">${mark(h.snip)}</p></li>`).join('')}</ul>
+        ${hits.length >= insideShown && insideShown < 50 ? `<button type="button" class="lb-chip-btn" data-inside-more data-testid="lb-inside-more">${L('আরও দেখুন', 'Show more')}</button>` : ''}
+        ${j.laws && j.laws < LAWS.length ? `<p class="lb-src" data-testid="lb-inside-cover">${L(`এখন পর্যন্ত ${N(j.laws)}/${N(LAWS.length)}টি আইনের লেখা আনা হয়েছে; বাকিগুলো প্রতি রাতে আসছে।`, `${j.laws} of ${LAWS.length} laws’ text read so far; the rest come night by night.`)}</p>` : ''}`;
+      inside.querySelector('[data-inside-more]')?.addEventListener('click', () => { insideShown = Math.min(50, insideShown + 20); drawInside(m); });
+    });
+  }, 350);
+}
+
 function draw(): void {
   root.dataset.tab = state.tab;
   refsBox.hidden = state.tab !== 'refs';
@@ -372,6 +415,10 @@ function draw(): void {
   drawSection(ask);
   if (state.tab === 'refs') { drawRefs(); return; }
   drawPeek();
+  // a section search shows the section's text instead; otherwise the words inside every law
+  const m = ftsMatch(pq, ask ? '' : pq.rest);
+  if (m !== lastInside) { insideShown = 10; lastInside = m; }
+  drawInside(ask && !pq.phrases.length && !pq.any.length ? '' : m);
   drawFilters();
   const q = ask ? ask.law : pq.rest;
   let found = search(q, { view: state.view, b: state.b, s: state.s, kind: state.kind, sort: state.sort });

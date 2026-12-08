@@ -1,0 +1,42 @@
+# Every night: the laws' own text, section by section, into the owner's Cloudflare D1 database, so the law book
+# can search inside every law (tools/build-law-text.mjs, decisions.md 206). Slow on purpose: a few seconds between
+# pages, and it stops when the day's share of the free plan is used. The first fill takes a couple of weeks.
+# Needs the secrets CLOUDFLARE_API_TOKEN (with "D1: Edit" added) and CLOUDFLARE_ACCOUNT_ID, and the repository
+# variable LAWS_D1_ID (the database's id). Without them the job says so and stops. Public laws only, no client data.
+name: Law text
+on:
+  schedule:
+    - cron: '23 21 * * *' # 03:23 Dhaka time
+  workflow_dispatch:
+    inputs:
+      acts:
+        description: 'Only these laws (bdlaws numbers, comma-separated), e.g. 11,75,86'
+        required: false
+      max:
+        description: 'At most this many laws in this run'
+        required: false
+        default: '400'
+permissions:
+  contents: read
+concurrency:
+  group: law-text
+  cancel-in-progress: false
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Read laws into D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LAWS_D1_ID: ${{ vars.LAWS_D1_ID }}
+          ACTS: ${{ inputs.acts }}
+          MAX: ${{ inputs.max }}
+        run: node tools/build-law-text.mjs ${ACTS:+--acts "$ACTS"} --max "${MAX:-400}"
