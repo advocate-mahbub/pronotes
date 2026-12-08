@@ -229,7 +229,7 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
               about={t('আদালতের দৈনিক ডায়েরি: আগের ও পরের তারিখ, পদক্ষেপ — তথ্য শুধু এই ডিভাইসে — নতুন ট্যাবে')}
               onOpen={() => window.open(diaryUrl(appsOrigin(), lang), '_blank', 'noopener')} />
             {/* the law book (decisions.md 119): every law of Bangladesh, in force or repealed, on the apps address */}
-            <AppIcon testid="craft-laws" name={t('আইনের বই')} glyph={BOOK_GLYPH}
+            <AppIcon testid="craft-laws" name={t('রিসার্চ')} glyph={BOOK_GLYPH}
               about={t('বাংলাদেশের সব আইন — কোনটা চালু, কোনটা রহিত; নাম বা সন লিখে খুঁজুন — নতুন ট্যাবে')}
               onOpen={() => window.open(`${appsOrigin()}/laws/?lang=${lang}`, '_blank', 'noopener')} />
             {/* the legal news portal (decisions.md 180): headlines, gazettes, bar notices, on the apps address */}

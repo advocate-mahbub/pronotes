@@ -5,6 +5,7 @@
  * Built without a framework so the law book (now) and ProNotes itself (next) can use the same window.
  */
 import './assistant.css';
+import { PcmRecorder, encodeWav, peak, toBase64, cleanTranscript } from '../../src/ai/transcribe';
 import { cloudVoice, setVoiceChoice, voiceChoice, type VoiceChoice } from '../../src/voice/cloud-voice';
 
 export interface Source { n: number; kind: string; title: string; label?: string; url?: string; used?: boolean; /** opened in the page (onSource), when there is no address */ id?: string }
@@ -195,24 +196,61 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
   // speaking the question, where the browser can (Safari, Chrome)
   const SR = (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition
     ?? (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition;
-  if (SR) {
-    const mic = $<HTMLButtonElement>('[data-mic]');
-    mic.hidden = false;
-    mic.onclick = () => {
-      const r = new SR();
-      r.lang = lang === 'en' ? 'en-US' : 'bn-BD';
-      r.interimResults = false;
-      r.onresult = (ev) => { q.value = (q.value ? q.value + ' ' : '') + ev.results[0][0].transcript; };
-      mic.classList.add('on');
-      r.onend = () => mic.classList.remove('on');
-      r.start();
-    };
-  }
+  // The question spoken (decisions.md 215): recorded here, written down by Gemini through the Worker (/hear) — Bangla
+  // in Bangla letters, English in English, whatever the EN/বাং switch says. The browser's own speech service (Safari
+  // takes no Bangla) only where recording cannot run.
+  const mic = $<HTMLButtonElement>('[data-mic]');
+  const canRecord = PcmRecorder.supported();
+  const addText = (t: string) => { q.value = (q.value ? q.value.trimEnd() + ' ' : '') + t.trim(); q.dispatchEvent(new Event('input')); q.focus(); };
+  const browserSpeech = () => {
+    if (!SR) return;
+    const r = new SR();
+    r.lang = lang === 'en' ? 'en-US' : 'bn-BD';
+    r.interimResults = false;
+    r.onresult = (ev) => addText(ev.results[0][0].transcript);
+    mic.classList.add('on');
+    r.onend = () => mic.classList.remove('on');
+    r.start();
+  };
+  let rec: PcmRecorder | null = null;
+  const hint = (t: string) => { const was = q.placeholder; q.placeholder = t; setTimeout(() => { if (q.placeholder === t) q.placeholder = was; }, 3500); };
+  if (canRecord || SR) mic.hidden = false;
+  mic.onclick = () => {
+    if (rec) {
+      const r = rec;
+      rec = null;
+      mic.classList.remove('on');
+      let samples: Float32Array;
+      try { samples = r.stop(); } catch { hint(L('কিছু শোনা যায়নি', 'Nothing was heard')); return; }
+      if (peak(samples) < 0.01) { hint(L('কিছু শোনা যায়নি', 'Nothing was heard')); return; }
+      mic.classList.add('wait');
+      void fetch(o.api + '/hear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audio: toBase64(encodeWav(samples)), lang }), signal: AbortSignal.timeout(90000) })
+        .then(async (res) => { const j = await res.json().catch(() => ({})) as { text?: string; error?: string }; if (!res.ok || typeof j.text !== 'string') throw new Error(j.error || String(res.status)); if (j.text.trim()) addText(cleanTranscript(j.text)); else hint(L('কিছু শোনা যায়নি', 'Nothing was heard')); })
+        .catch(() => { hint(L('কথা লেখা গেল না; আবার চেষ্টা করুন', 'Could not write it down; try again')); })
+        .finally(() => mic.classList.remove('wait'));
+      return;
+    }
+    if (!canRecord) { browserSpeech(); return; }
+    // started in the tap itself (iPad)
+    const r = new PcmRecorder();
+    rec = r;
+    mic.classList.add('on');
+    hint(L('বলুন… শেষ হলে মাইকে আবার চাপুন', 'Speak… tap the mic again when done'));
+    r.start().catch(() => { if (rec === r) { rec = null; mic.classList.remove('on'); } browserSpeech(); });
+  };
 
   $<HTMLFormElement>('[data-form]').addEventListener('submit', (e) => { e.preventDefault(); const t = q.value; q.value = ''; void send(t); });
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $<HTMLFormElement>('[data-form]').requestSubmit(); } });
   q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Math.min(140, q.scrollHeight) + 'px'; });
-  const open = (ask?: string) => { win.hidden = false; root.classList.add('pa-open'); draw(); if (ask) void send(ask); else q.focus(); };
+  // the window fits the screen that is really visible (an iPad's toolbars, the on-screen keyboard; decisions.md 215)
+  const fit = () => {
+    const vv = window.visualViewport;
+    const h = vv ? vv.height : window.innerHeight;
+    win.style.maxHeight = Math.max(260, h - 100) + 'px';
+  };
+  window.visualViewport?.addEventListener('resize', fit);
+  window.addEventListener('resize', fit);
+  const open = (ask?: string) => { win.hidden = false; root.classList.add('pa-open'); fit(); draw(); if (ask) void send(ask); else q.focus(); };
   $<HTMLButtonElement>('.pa-fab').onclick = () => (win.hidden ? open() : (win.hidden = true, root.classList.remove('pa-open')));
   $<HTMLButtonElement>('[data-close]').onclick = () => { win.hidden = true; root.classList.remove('pa-open'); };
   $<HTMLButtonElement>('[data-new]').onclick = () => { talk = []; keep(); draw(); };

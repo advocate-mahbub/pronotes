@@ -64,3 +64,28 @@ describe('the research assistant', () => {
     expect((await call('GET', '/ask/notes')).b.notes.map((n) => n.id)).toEqual([b.id]);
   });
 });
+
+describe('the spoken question (decisions.md 215)', () => {
+  const json = (b: unknown, status = 200) => ({ b, status });
+  const same = async (a: string, b: string) => a === b;
+  const call = (body: unknown, get: unknown, env: Record<string, string> = { GEMINI_API_KEY: 'g' }) =>
+    handle(new Request('https://w.test/hear', { method: 'POST', body: JSON.stringify(body) }), env, new URL('https://w.test/hear'), json, same, get) as Promise<{ b: { text?: string; error?: string }; status: number }>;
+  it('Gemini hears the WAV and writes Bangla in Bangla letters, English in English', async () => {
+    let sent: { contents: { parts: ({ text: string } | { inline_data: { mime_type: string; data: string } })[] }[] } | null = null;
+    const get = async (_u: string, init: { body: string }) => {
+      sent = JSON.parse(init.body);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '“res judicata কখন প্রযোজ্য?”' }] } }] }));
+    };
+    const r = await call({ audio: 'UklGRiQAAABXQVZF', lang: 'bn' }, get);
+    expect(r.b.text).toBe('res judicata কখন প্রযোজ্য?');
+    const parts = sent!.contents[0].parts;
+    expect((parts[0] as { text: string }).text).toMatch(/বাংলা অক্ষরে/);
+    expect(parts[1]).toEqual({ inline_data: { mime_type: 'audio/wav', data: 'UklGRiQAAABXQVZF' } });
+  });
+  it('no audio, or not base64: 400; no key: 503; Gemini at its limit: 429', async () => {
+    expect((await call({}, null)).status).toBe(400);
+    expect((await call({ audio: '<script>' }, null)).status).toBe(400);
+    expect((await call({ audio: 'AAAA' }, null, {})).status).toBe(503);
+    expect((await call({ audio: 'AAAA' }, async () => new Response('{}', { status: 429 }))).status).toBe(429);
+  });
+});

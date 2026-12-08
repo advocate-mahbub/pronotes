@@ -63,7 +63,7 @@ export default {
     // read aloud in Azure's Bangladeshi Bangla and English voices (decisions.md 213)
     if (url.pathname === '/speak') return speak(req, env, bad, headers);
     // the research assistant and its notes (decisions.md 210)
-    if (url.pathname === '/ask' || url.pathname === '/ask/notes' || url.pathname === '/ask/diary') {
+    if (url.pathname === '/ask' || url.pathname === '/ask/notes' || url.pathname === '/ask/diary' || url.pathname === '/hear') {
       return ask(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }), same);
     }
     // the owner's own references: admin only, in D1 (decisions.md 209)

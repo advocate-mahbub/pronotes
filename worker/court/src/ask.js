@@ -12,6 +12,7 @@
  *   POST /ask                 { q, history: [{ role: 'user'|'ai', text }], lang: 'bn'|'en' } → { answer, sources }
  *   GET  /ask/notes           published notes (with the admin key: all)          POST /ask/notes (admin) save / publish
  *   DELETE /ask/notes?id=     (admin)
+ *   POST /hear                { audio: base64 WAV, lang } → { text }: a spoken question written down by Gemini (decisions.md 215)
  *   POST /ask/diary (admin)   ProNotesAI (decisions.md 211): { q, history, lang, diary } — the case diary's table, sent by the
  *                             owner's device for this one question, answered from and never kept → { answer, cases }
  */
@@ -28,6 +29,32 @@ const NOTES = [
 ];
 const notesReady = new WeakSet();
 async function ensureNotes(db) { if (!notesReady.has(db)) { await db.batch(NOTES.map((s) => db.prepare(s))); notesReady.add(db); } }
+
+/** how a spoken question is written down (the same rules as ProNotes' own AI voice typing, src/ai/transcribe.ts) */
+export const HEAR_PROMPT = [
+  'এই অডিওতে যা বলা হয়েছে, হুবহু লিখে দিন। শুধু লেখাটা দিন, কোনো ব্যাখ্যা, শিরোনাম বা উদ্ধৃতিচিহ্ন নয়।',
+  'ভাষা: বাংলাদেশের প্রমিত বাংলা বানান। ইংরেজি শব্দ বা বাক্য ইংরেজি অক্ষরেই লিখুন (যেমন res judicata, section 11)।',
+  'বাংলা কথা সবসময় বাংলা অক্ষরে: কখনো ইংরেজি (amar), হিন্দি (देवनागरी) বা অন্য কোনো অক্ষরে নয়, অনুবাদও নয়।',
+  'প্রশ্ন হলে শেষে প্রশ্নবোধক চিহ্ন দিন। সংখ্যা যেভাবে বলা হয়েছে সেভাবে লিখুন। কোনো কথা যোগ করবেন না। অডিওতে কথা না থাকলে কিছুই লিখবেন না।',
+].join('\n');
+
+/** a spoken question as text: Gemini hears the WAV (plain text back) */
+async function hear(env, audio, get) {
+  const order = [...new Set([env.GEMINI_MODEL, ...MODELS].filter(Boolean))];
+  let last = 'no model answered';
+  for (const model of order) {
+    const r = await get(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: HEAR_PROMPT }, { inline_data: { mime_type: 'audio/wav', data: audio } }] }], generationConfig: { temperature: 0 } }),
+    });
+    if (r.status === 404 || r.status === 403) { last = `Gemini ${r.status}`; continue; }
+    if (r.status === 429) throw new Error('busy');
+    if (!r.ok) throw new Error(`Gemini ${r.status}`);
+    const b = await r.json();
+    return (b?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('').trim();
+  }
+  throw new Error(last);
+}
 
 /** Gemini, JSON back; a model not open to the key is skipped */
 async function gemini(env, prompt, get) {
@@ -186,6 +213,14 @@ export async function handle(req, env, url, json, same, get = fetch) {
         sources: blocks.map((x, i) => ({ n: i + 1, kind: x.kind, title: x.title, label: x.label, url: x.url, used: used.has(i + 1) })),
         searches,
       });
+    }
+    if (url.pathname === '/hear' && req.method === 'POST') {
+      if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY is not set on the Worker' }, 503);
+      const b = await req.json().catch(() => ({}));
+      const audio = String(b.audio ?? '');
+      // a question, not a speech: up to about two minutes of 16 kHz WAV
+      if (!audio || audio.length > 5_500_000 || !/^[A-Za-z0-9+/=]+$/.test(audio.slice(0, 200))) return json({ error: 'audio (base64 WAV, up to two minutes) is needed' }, 400);
+      return json({ text: nfc((await hear(env, audio, get)).replace(/^```\w*\n?|\n?```$/g, '').replace(/^["“']|["”']$/g, '')).slice(0, 4000) });
     }
     if (url.pathname === '/ask/diary' && req.method === 'POST') {
       // the owner's own diary: only with the admin key (it carries case details, and uses the owner's Gemini quota)

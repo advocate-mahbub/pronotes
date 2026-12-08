@@ -6,7 +6,7 @@ const APPS = 'http://localhost:4174';
 test('law book: opens on the practice laws; search finds the family courts law with its link', async ({ page }) => {
   await page.goto(APPS + '/laws/');
   // its own bar: no inheritance tabs (decisions.md 125)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('আইনের বই');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('রিসার্চ');
   await expect(page.locator('#law-tabs a')).toHaveCount(0);
   await page.getByTestId('lb-search').fill('পারিবারিক আদালত');
   const item = page.getByTestId('lb-item').filter({ hasText: 'পারিবারিক আদালত আইন, ২০২৩' });
@@ -43,7 +43,7 @@ test('law book: year in English digits finds Bangla years; English page has Engl
   await page.goto(APPS + '/laws/?lang=en&q=পারিবারিক 2023');
   await expect(page.getByTestId('lb-item').first()).toContainText('No. 26 of 2023');
   await expect(page.getByTestId('lb-count')).toContainText('found');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Law book');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Research');
   await expect(page.getByTestId('lb-branches')).not.toContainText(/[ঀ-৿]/);
   await expect(page.getByTestId('lb-subject')).not.toContainText(/[ঀ-৿]/);
 });
@@ -213,3 +213,4 @@ test('law book: the assistant reads its answer in the Bangladeshi voice through 
   await page.waitForTimeout(300);
   expect(spoken).toHaveLength(1);
 });
+

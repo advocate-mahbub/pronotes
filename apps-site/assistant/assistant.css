@@ -5,7 +5,7 @@
 .pa-pill { position: absolute; right: 64px; bottom: 12px; white-space: nowrap; background: var(--sheet, #fff); color: var(--fg, #111); border: 1px solid var(--line, #ddd); border-radius: 999px; padding: 6px 12px; font-size: 14px; box-shadow: 0 2px 8px rgb(0 0 0 / .1); pointer-events: none; }
 .pa-open .pa-pill { display: none; }
 @media (max-width: 520px) { .pa-pill { display: none; } }
-.pa-win { position: absolute; right: 0; bottom: 68px; width: min(400px, calc(100vw - 32px)); height: min(620px, calc(100dvh - 110px)); background: var(--sheet, #fff); color: var(--fg, #111); border: 1px solid var(--line, #ddd); border-radius: 18px; box-shadow: 0 16px 48px rgb(0 0 0 / .25); display: flex; flex-direction: column; overflow: hidden; }
+.pa-win { position: absolute; right: 0; bottom: 68px; width: min(400px, calc(100vw - 32px)); height: 620px; max-height: calc(100dvh - 110px); background: var(--sheet, #fff); color: var(--fg, #111); border: 1px solid var(--line, #ddd); border-radius: 18px; box-shadow: 0 16px 48px rgb(0 0 0 / .25); display: flex; flex-direction: column; overflow: hidden; }
 .pa-win[hidden] { display: none; }
 .pa-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line, #ddd); }
 .pa-logo { width: 34px; height: 34px; border-radius: 10px; background: var(--pa-c); color: #fff; display: grid; place-items: center; flex: none; }
@@ -46,3 +46,4 @@
 @media print { .pa { display: none; } }
 .pa-toggle select { font: inherit; font-size: 12px; border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--sheet, #fff); color: inherit; padding: 2px 4px; }
 .pa-acts button.on { background: var(--pa-c); color: #fff; border-color: var(--pa-c); }
+.pa-mic.wait { animation: pa-pulse 1s ease-in-out infinite; }

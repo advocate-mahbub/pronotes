@@ -132,7 +132,8 @@ const printPage = (l: Law) => `https://bdlaws.minlaw.gov.bd/act-print-${l.id}.ht
 const isConstitution = (l: Law) => /constitution|সংবিধান/i.test(l.t) && !/amendment|সংশোধন/i.test(l.t);
 
 const root = document.getElementById('lb')!;
-drawTitleBar('আইনের বই', 'Law book');
+// named Research now (decisions.md 215): the laws, the references and the research assistant together
+drawTitleBar('রিসার্চ', 'Research');
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const KIND = { l: '', a: L('সংশোধনী', 'Amendment'), b: L('বাজেট', 'Budget') };
 const noText = (l: Law) => (en ? `No. ${toLatin(l.n)} of ${toLatin(l.y)}` : `${N(toLatin(l.y))} সনের ${N(l.n)} নং`);

@@ -316,3 +316,9 @@ Nabanita (`f`) or Pradeep (`m`), and an English voice for the English parts. Set
    Variables → `COURT_API` = the Worker's address (the same as the apps site's); then run Deploy.
 Without the secrets `/speak` answers 503 and every page uses the device's voice. A text read once is kept in
 Cloudflare's cache for a month (by its hash) so it is not paid for twice — except ProNotes drafts (`keep: false`).
+
+### The spoken question (decision 215)
+
+`POST /hear {audio, lang}` — `audio` is a base64 16 kHz WAV (up to about two minutes) recorded in the chat window;
+Gemini writes down what was said (Bangla in Bangla letters, English in English) → `{text}`. Nothing is kept. Uses the
+Worker's `GEMINI_API_KEY`; nothing new to set up.
