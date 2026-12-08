@@ -119,7 +119,7 @@ declare module '@tiptap/core' {
 }
 
 /** The page is a legal draft: paragraph styles there carry their own indents (STYLE_INDENTS). */
-function isLegalView(editor: { view?: { dom?: Element } }): boolean {
+export function isLegalView(editor: { view?: { dom?: Element } }): boolean {
   try {
     return Boolean(editor.view?.dom?.closest?.('[data-kind="legal"]'));
   } catch {

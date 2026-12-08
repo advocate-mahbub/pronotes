@@ -24,14 +24,15 @@ const tab = (e: Editor, shift = false) => {
 
 describe('the Tab key', () => {
   it('types a tab character and keeps the focus on the page; Shift+Tab takes it back', () => {
-    const e = make('<p>ক্রমিক</p>');
-    e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, 1)));
+    // inside the line (decisions.md 207: at its start Tab sets the first-line indent instead)
+    const e = make('<p>ক্রমিক নং</p>');
+    e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, 7)));
     expect(tab(e)).toBe(true);
-    expect(e.state.doc.textContent).toBe('\tক্রমিক');
+    expect(e.state.doc.textContent).toBe('ক্রমিক\t নং');
     expect(tab(e, true)).toBe(true);
-    expect(e.state.doc.textContent).toBe('ক্রমিক');
+    expect(e.state.doc.textContent).toBe('ক্রমিক নং');
     expect(tab(e, true)).toBe(true); // nothing to take: still kept on the page
-    expect(e.state.doc.textContent).toBe('ক্রমিক');
+    expect(e.state.doc.textContent).toBe('ক্রমিক নং');
   });
   it('several paragraphs selected: each moves in one step, and back out', () => {
     const e = make('<p>abc</p><p>def</p>');
@@ -54,5 +55,28 @@ describe('the Tab key', () => {
     tab(e);
     expect(e.state.doc.textContent).toBe('onetwo');
     expect(e.getHTML()).toMatch(/one<\/p><ul><li><p[^>]*>two<\/p><\/li><\/ul>/);
+  });
+  // decisions.md 207: Word's "set indents with Tab and Backspace" — the ruler's marker stands above the text
+  it('at the start of a line Tab moves the first line one stop on; Shift+Tab and Backspace take it back', () => {
+    const e = make('<p>রেবেকা সুলতানা</p>');
+    e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, 1)));
+    const first = () => e.state.doc.firstChild!.attrs.first;
+    tab(e); tab(e); tab(e);
+    expect(e.state.doc.textContent).toBe('রেবেকা সুলতানা'); // no tab character
+    expect(first()).toBe(3 * 720);
+    tab(e, true);
+    expect(first()).toBe(2 * 720);
+    const bs = new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', bubbles: true, cancelable: true });
+    e.view.dom.dispatchEvent(bs);
+    e.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', bubbles: true, cancelable: true }));
+    expect(first() ?? 0).toBe(0);
+    // an empty line too, and a centred one keeps a tab character
+    const c = make('<p></p><p style="text-align:center">x</p>');
+    c.view.dispatch(c.state.tr.setSelection(TextSelection.create(c.state.doc, 1)));
+    tab(c);
+    expect(c.state.doc.firstChild!.attrs.first).toBe(720);
+    c.view.dispatch(c.state.tr.setSelection(TextSelection.create(c.state.doc, 3)));
+    tab(c);
+    expect(c.state.doc.lastChild!.textContent).toBe('\tx');
   });
 });
