@@ -141,3 +141,46 @@ test('law book: a section search links straight to the section', async ({ page }
   await page.goto(APPS + '/laws/?q=' + encodeURIComponent('498, penal code') + '&go=1');
   await expect(page).toHaveURL(/court\.test\/law\/section\?act=11&s=498&go=1/);
 });
+
+test('law book: the research assistant answers with numbered sources; the owner saves it as a note', async ({ page, context }) => {
+  let asked: { q: string; lang: string } | null = null;
+  let saved: { answer: string; public: boolean } | null = null;
+  const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, DELETE' };
+  await context.route('http://court.test/**', async (r) => {
+    const u = new URL(r.request().url());
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
+    if (u.pathname === '/ask') {
+      asked = r.request().postDataJSON();
+      return r.fulfill({ json: { answer: 'একই বিষয় আগের মামলায় চূড়ান্ত হলে নতুন মামলা চলে না [1]। আপিল বিভাগও তাই বলেছে [2]।', sources: [
+        { n: 1, kind: 'law', title: 'The Code of Civil Procedure, 1908, 11', label: 'The Code of Civil Procedure, 1908 — section 11', url: 'https://bdlaws.minlaw.gov.bd/act-86/section-11.html', used: true },
+        { n: 2, kind: 'case', title: '19 SCOB [2024] AD 1', label: '19 SCOB [2024] AD 1 — Aziz Ara Rahman Vs. RAJUK', url: 'https://sc/x.pdf', used: true },
+        { n: 3, kind: 'law', title: 'unused', label: 'unused', used: false }] }, headers: H });
+    }
+    if (u.pathname === '/ask/notes') { saved = r.request().postDataJSON(); return r.fulfill({ json: { id: 7 }, headers: H }); }
+    return r.fulfill({ json: { refs: [], notes: [] }, headers: H });
+  });
+  await page.goto(APPS + '/laws/');
+  await page.evaluate(() => { localStorage.setItem('pn-court-api', 'http://court.test'); localStorage.setItem('pn-watch-key', 'k'); });
+  await page.reload();
+  await expect(page.getByTestId('pa-win')).toBeHidden();
+  await page.getByTestId('pa-fab').click();
+  await expect(page.getByTestId('pa-hello')).toBeVisible();
+  await page.getByTestId('pa-q').fill('res judicata কী?');
+  await page.getByTestId('pa-q').press('Enter');
+  await expect(page.getByTestId('pa-me')).toHaveText('res judicata কী?');
+  const ai = page.getByTestId('pa-ai');
+  await expect(ai.locator('.pa-cite')).toHaveText(['১', '২']);
+  await expect(ai.locator('.pa-cite').first()).toHaveAttribute('href', 'https://bdlaws.minlaw.gov.bd/act-86/section-11.html');
+  // only the sources the answer uses are listed
+  await expect(page.getByTestId('pa-src')).toHaveCount(2);
+  expect(asked).toMatchObject({ q: 'res judicata কী?', lang: 'bn' });
+  await page.getByTestId('pa-pub').click();
+  await expect(page.getByTestId('pa-saved')).toBeVisible();
+  expect(saved).toMatchObject({ public: true });
+  // the talk is kept on this device: a reload shows it again
+  await page.reload();
+  await page.getByTestId('pa-fab').click();
+  await expect(page.getByTestId('pa-ai')).toHaveCount(1);
+  await page.getByTestId('pa-new').click();
+  await expect(page.getByTestId('pa-hello')).toBeVisible();
+});

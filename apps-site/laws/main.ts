@@ -23,6 +23,7 @@ import { parseQuery, isAdvanced, textPasses, yearPasses, buildQuery, ftsMatch } 
 import { RESULT as RESULTS } from './refs';
 import { sumBox, wireSums } from './ai-sum';
 import { ownRefs, ownerKey } from './own-refs';
+import { mountAssistant } from '../assistant/assistant';
 import { scob, scobError, findRefs, refItem, indianKanoon, type Words } from './refs-view';
 
 export interface Law { id: number; t: string; n: string; y: string; r: boolean; k: 'l' | 'a' | 'b' }
@@ -203,6 +204,15 @@ const inside = root.querySelector<HTMLElement>('.lb-inside')!;
 wireSums(root, COURT_API, W);
 // the owner's own references (decisions.md 209)
 const OWN = COURT_API && ownerKey() ? ownRefs(COURT_API, W, () => draw()) : null;
+// the research assistant: answers only from the laws, the judgments and the notes, with sources (decisions.md 210)
+if (COURT_API) {
+  mountAssistant({
+    api: COURT_API, path: '/ask', lang: en ? 'en' : 'bn', store: 'pn-ask-research', ownerKey: () => ownerKey(),
+    name: { bn: 'রিসার্চ সহকারী', en: 'Research Assistant' },
+    tagline: { bn: 'আইন ও রায় থেকে উত্তর', en: 'Answers from the laws and judgments' },
+    placeholder: { bn: 'যেমন: res judicata কখন প্রযোজ্য?', en: 'e.g. When does res judicata apply?' },
+  });
+}
 input.value = state.q;
 
 /** the address keeps the view, branch, subject and search, so a list can be sent as a link */
