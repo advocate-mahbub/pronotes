@@ -1,0 +1,53 @@
+# Every night, after "Law text": AI summaries under every judgment (SCOB) and every law in the law book, in Bangla
+# and English, in our own words, kept in the owner's D1 database (tools/build-summaries.mjs, decisions.md 208).
+# Gemini's free tier, slowly: at most a few hundred a night; judgments first, then laws (practice laws first).
+# Needs the secret GEMINI_API_KEY (optionally the variable GEMINI_MODEL), and the same Cloudflare settings as
+# "Law text" (CLOUDFLARE_API_TOKEN with D1 edit, CLOUDFLARE_ACCOUNT_ID, the variable LAWS_D1_ID).
+# Public documents only: the Supreme Court's bulletin and the laws on bdlaws. No client data.
+name: AI summaries
+on:
+  schedule:
+    - cron: '23 23 * * *' # 05:23 Dhaka time, two hours after "Law text"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only judgments (scob) or only laws (act); empty for both'
+        required: false
+      ids:
+        description: 'Only these (case ids like 19-AD-125, or bdlaws numbers), comma-separated'
+        required: false
+      max:
+        description: 'At most this many in this run'
+        required: false
+        default: '250'
+      redo:
+        description: 'Write again even where a summary exists'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ai-summaries
+  cancel-in-progress: false
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - name: Write summaries
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LAWS_D1_ID: ${{ vars.LAWS_D1_ID }}
+          ONLY: ${{ inputs.only }}
+          IDS: ${{ inputs.ids }}
+          MAX: ${{ inputs.max }}
+          REDO: ${{ inputs.redo && '--redo' || '' }}
+        run: node tools/build-summaries.mjs ${ONLY:+--only "$ONLY"} ${IDS:+--ids "$IDS"} --max "${MAX:-250}" $REDO

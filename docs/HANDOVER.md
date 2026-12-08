@@ -10,7 +10,7 @@ code fits together) and [`decisions.md`](decisions.md) (every product decision, 
 > মালিক merge করেন। অন্য কেউ (বা অন্য AI) কাজ ধরতে চাইলে এই ফাইল, `AGENTS.md`, `docs/ARCHITECTURE.md` আর
 > `docs/decisions.md`-এর শেষের সারিগুলো পড়ে শুরু করবেন। নিচে "Next work" অংশে পরের কাজের তালিকা আছে।
 
-Last updated: 2026-12-08 (decisions up to **207**).
+Last updated: 2026-12-08 (decisions up to **208**).
 
 ---
 
@@ -91,7 +91,7 @@ Grouped by area; the number is the decision row in `docs/decisions.md` where the
 | Apps (▦) | Title chart, inheritance & hissa, law dictionary, law book, case diary, lawyers' directory (admin), own web apps, Craft apps | 67–69, 75, 81, 91, 92, 96, 105, 107–111, 113–148 |
 | Contacts & files | Contacts like a phone's (WhatsApp ✓/✗, my card, side panel); File → Open (Word, old Word, PDF, Illustrator, EPS, AutoCAD); header & footer; Bijoy for a whole draft; paste options | 173–179 |
 | Typing | Live voice pauses when the app is left (also while still starting) and listens anew on return; Tab key like Word (at a line's start it sets the first-line indent so the ruler's marker stands over the text; default tab stops marked on the ruler) | 192, 202, 207 |
-| Law book | 1,689 laws (bdlaws index, weekly update), branches/subjects, repeal chains, recent changes; a section search ("498, Penal Code") opens the section's own page through the Worker; PDF of a whole law; **References tab**: the Supreme Court Online Bulletin (SCOB, 2015–2025, 444 judgments); the bar's tabs: Laws, References, Laws + references, one search box; bdlaws down → archive.org's copy; PDF = bdlaws' own print page (act-print); advanced search in the box and a panel ("phrase", -not, OR, judge:, year:, div:, result:); search inside every law's text and a section's text on the page (Cloudflare D1, filled nightly by the Law text workflow) | 119, 123, 125, 130, 131, 193, 194, 196, 199, 201–206 |
+| Law book | 1,689 laws (bdlaws index, weekly update), branches/subjects, repeal chains, recent changes; a section search ("498, Penal Code") opens the section's own page through the Worker; PDF of a whole law; **References tab**: the Supreme Court Online Bulletin (SCOB, 2015–2025, 444 judgments); the bar's tabs: Laws, References, Laws + references, one search box; bdlaws down → archive.org's copy; PDF = bdlaws' own print page (act-print); advanced search in the box and a panel ("phrase", -not, OR, judge:, year:, div:, result:); search inside every law's text and a section's text on the page (Cloudflare D1, filled nightly by the Law text workflow); a folded AI summary under every law and judgment, Bangla and English (AI summaries workflow, D1) | 119, 123, 125, 130, 131, 193, 194, 196, 199, 201–206, 208 |
 | Case diary | Cases, hearings, calendar, time limits, cause-list search (benches, tender no., Main/Annex/Bijoy 71 building and court no.), advocates' watch list (admin) with strict names and "my cases" by number, locked cloud backup | 126–148, 188, 193, 194, 199 |
 | Legal news (`/legal-news/`) | Bangladesh and international sources (RSS, sitemaps, gazette, land portal, Supreme Court and judiciary notices, new laws from the law book; blocked papers through Google News, Bing News when Google refuses), 8 a.m. e-mail digest with a test button, AI stories (Gemini, model fallback), owner's own sources, SMS/WhatsApp/Facebook inbox, R2 + archive.org archive, owner-only PDF; a list's headline+lede cut back to the headline | 180–183, 185–187, 189–191, 195, 197, 198, 200, 202, 204 |
 
@@ -114,7 +114,8 @@ Open items from the legal tools (December 2026):
   the page's CSS `zoom`; check at 100% zoom on the owner's iPad before changing how the page is scaled.
 
 - Law book plan, decision 205: step 2 (done in code, decision 206: D1 `pronotes-laws`, Law text workflow) needs the
-  owner's one-time set-up in docs/COURT-WORKER.md (D1); step 3
+  owner's one-time set-up in docs/COURT-WORKER.md (D1); step 3 (done in code, decision 208: AI summaries workflow; needs
+  the GitHub secret GEMINI_API_KEY);
   SCOB full text and AI summaries (judgments and laws, folded under each title), step 4 own references (DLR/MLR
   copies the owner adds; owner-only storage), step 5 more court sources. Indian Kanoon stays a link for now.
 

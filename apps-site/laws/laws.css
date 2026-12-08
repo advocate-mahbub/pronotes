@@ -104,3 +104,11 @@
 .lb-sec-text { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--sheet); border-radius: 0 8px 8px 0; }
 .lb-sec-text > summary { cursor: pointer; font-weight: 600; }
 .lb-sec-text p { margin: 6px 0 0; line-height: 1.6; white-space: pre-wrap; }
+
+/* the AI summary under a law or a judgment (decisions.md 208) */
+.lb-ai { margin-top: 6px; }
+.lb-ai > summary { cursor: pointer; font-size: .88em; color: var(--accent); width: fit-content; }
+.lb-ai-body { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--sheet); border: 1px solid var(--line); line-height: 1.55; font-size: .95em; }
+.lb-ai-row { margin: 0 0 6px; }
+.lb-ai-row ul { margin: 2px 0 0; padding-left: 20px; }
+.lb-ai-s { font-family: ui-monospace, monospace; font-size: .9em; opacity: .85; }

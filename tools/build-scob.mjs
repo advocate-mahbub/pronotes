@@ -1,9 +1,8 @@
 // The Supreme Court Online Bulletin (SCOB) for the law book's references (decisions.md 196).
 // Every volume on the Supreme Court's bulletin page is read once: its PDF to text (pdftotext), its reported cases
 // into apps-site/laws/scob-data.json (title, bench, citation, case number, date, key words, result, the laws
-// and sections cited, a link to the case's own page in the PDF). Then, when the keys are there:
-//   GEMINI_API_KEY                          a two-line summary in Bangla, in our own words (what the dispute was,
-//                                           what the court decided), a few dozen cases a run (the free limit)
+// and sections cited, a link to the case's own page in the PDF). The AI summaries are written by
+// tools/build-summaries.mjs into the owner's D1 (decisions.md 208). Then, when the keys are there:
 //   IA_ACCESS_KEY / IA_SECRET_KEY           each volume's PDF saved on archive.org (it is a public document)
 //   CLOUDFLARE_API_TOKEN / _ACCOUNT_ID and  a copy of each volume's PDF in the owner's R2 bucket (scob/…)
 //   ARCHIVE_BUCKET
@@ -16,9 +15,6 @@ import { volumesOf, casesOf, caseRecord } from './scob-parse.mjs';
 const PAGE = 'https://www.supremecourt.gov.bd/web/?page=bulletin.php&menu=00';
 const OUT = new URL('../apps-site/laws/scob-data.json', import.meta.url);
 const env = process.env;
-const AI_MAX = +(env.SCOB_AI_MAX || 60);
-// a new key gets 404 for the 2.5 models (decisions.md 197): a newer one by default
-const MODEL = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const old = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : { volumes: [], cases: [] };
 const say = (s) => console.log(s);
 
@@ -58,36 +54,7 @@ for (const vol of vols) {
   } catch (e) { say(`${vol.v} SCOB ${vol.year}: not read (${e.message})`); }
 }
 
-// ── summaries in our own words (Gemini's free tier: a few dozen a run, slowly) ────────────────────────────────
-let wrote = 0;
-if (env.GEMINI_API_KEY) {
-  const want = cases.filter((c) => !c.sum).slice(0, AI_MAX);
-  for (const c of want) {
-    try {
-      const vol = vols.find((x) => x.v === c.v);
-      const { t } = await textOf(vol);
-      const all = casesOf(t, vol).find((x) => caseRecord(x, vol.url).id === c.id);
-      if (!all) continue;
-      const body = all.text.replace(/\s+/g, ' ');
-      const prompt = `You write short notes for Bangladeshi lawyers. Case: ${c.cite}, ${c.title}. Bench: ${c.bench.join(', ')}. Key words: ${c.kw.join('; ')}.
-From the judgment below, write in Bangla (Bangladesh), in your own words, at most two short sentences: (1) what the dispute was about, (2) what the court decided and why, in one line. Do not copy sentences from the judgment. Keep legal terms in English where Bangladeshi lawyers use them (writ, Rule, appeal, section). Answer JSON only: {"sum": "..."}.
-
-BEGINNING: ${body.slice(0, 6000)}
-
-END: ${body.slice(-3000)}`;
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }),
-      });
-      if (r.status === 429) { say('Gemini: the free limit for now is reached; the rest next run'); break; }
-      if (!r.ok) { say(`Gemini ${r.status} for ${c.id}`); continue; }
-      const j = await r.json();
-      const sum = String(JSON.parse(j.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}').sum ?? '').trim();
-      if (sum) { c.sum = sum.slice(0, 400); c.ai = MODEL; wrote++; }
-    } catch (e) { say(`summary ${c.id}: ${e.message}`); }
-    await new Promise((res) => setTimeout(res, 6500)); // under ten a minute
-  }
-}
+// summaries are written by tools/build-summaries.mjs into D1 now (decisions.md 208), not into this file
 
 // ── each new volume kept elsewhere too: archive.org (public) and the owner's R2 ───────────────────────────────
 for (const vol of fresh) {
@@ -128,7 +95,6 @@ cases.sort((a, b) => b.v - a.v || a.div.localeCompare(b.div) || (a.page ?? 0) - 
 const next = { source: PAGE, note: 'Supreme Court Online Bulletin: particulars, key words and our own short summaries; the judgments are on supremecourt.gov.bd', volumes: [...done.values()].sort((a, b) => a.v - b.v), cases };
 const changed = JSON.stringify({ v: next.volumes, c: next.cases }) !== JSON.stringify({ v: old.volumes, c: old.cases });
 if (changed) writeFileSync(OUT, JSON.stringify({ ...next, at: new Date().toISOString().slice(0, 10) }) + '\n');
-const left = cases.filter((c) => !c.sum).length;
-const summary = `SCOB: ${next.volumes.length} volumes, ${cases.length} cases; new volumes this run: ${fresh.map((v) => v.v).join(', ') || 'none'}; summaries written: ${wrote}, still to write: ${left}${env.GEMINI_API_KEY ? '' : ' (no GEMINI_API_KEY: none written)'}`;
+const summary = `SCOB: ${next.volumes.length} volumes, ${cases.length} cases; new volumes this run: ${fresh.map((v) => v.v).join(', ') || 'none'}; AI summaries: written nightly into D1 (AI summaries workflow)`;
 say(summary);
 if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `summary=${summary}\nchanged=${changed}\n`);

@@ -856,3 +856,39 @@ test('law book: search inside the laws’ text, and a section’s text', async (
   await page.getByTestId('lb-tab-refs').click();
   await expect(page.getByTestId('lb-inside')).toBeHidden();
 });
+
+// decisions.md 208: the AI summary folded under a judgment and under a law, read when opened
+test('law book: AI summaries under a judgment and a law', async ({ page, context }) => {
+  await context.route('**/scob-data*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(SCOB)};` }));
+  const cors = { 'Access-Control-Allow-Origin': '*' };
+  const asked: string[] = [];
+  await page.route('http://court.test/law/sum?**', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    asked.push(`${q.get('k')}:${q.get('id')}`);
+    if (q.get('k') === 'scob') return r.fulfill({ headers: cors, json: { found: true, data: {
+      bn: { facts: 'রিট আবেদনকারীর জমি নিয়ে বিরোধ।', issues: ['res judicata খাটে কিনা'], held: 'আগের রায় চূড়ান্ত, তাই নতুন রিট চলে না।', result: 'আপিল মঞ্জুর', laws: ['CPC s. 11'] },
+      en: { facts: 'A dispute over land.', issues: ['Does res judicata apply?'], held: 'The earlier decision was final.', result: 'Appeal allowed', laws: ['CPC s. 11'] } } } });
+    return r.fulfill({ headers: cors, json: { found: false, why: 'not written yet' } });
+  });
+  await page.goto(APPS + '/laws/?tab=refs');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  const box = page.getByTestId('lb-refs').getByTestId('lb-ai').first();
+  await expect(box.getByTestId('lb-ai-body')).toBeHidden();
+  await box.locator('summary').click();
+  await expect(box.getByTestId('lb-ai-body')).toContainText('আগের রায় চূড়ান্ত');
+  await expect(box.getByTestId('lb-ai-body')).toContainText('CPC s. 11');
+  await expect(box.getByTestId('lb-ai-body')).toContainText('মিলিয়ে নিন');
+  expect(asked).toEqual(['scob:19-AD-1']);
+  // a law not yet summarised says so
+  await page.getByTestId('lb-tab-laws').click();
+  const law = page.getByTestId('lb-list').getByTestId('lb-ai').first();
+  await law.locator('summary').click();
+  await expect(law.getByTestId('lb-ai-none')).toBeVisible();
+  // the English page: the English summary, no Bangla letters
+  await page.goto(APPS + '/laws/?tab=refs&lang=en');
+  const en = page.getByTestId('lb-refs').getByTestId('lb-ai').first();
+  await en.locator('summary').click();
+  await expect(en.getByTestId('lb-ai-body')).toContainText('The earlier decision was final.');
+  expect(await en.getByTestId('lb-ai-body').innerText()).not.toMatch(/[ঀ-৿]/);
+});

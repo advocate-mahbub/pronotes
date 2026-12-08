@@ -21,6 +21,7 @@ import { sound } from './search';
 import { sectionAsk, type SectionAsk } from './section';
 import { parseQuery, isAdvanced, textPasses, yearPasses, buildQuery, ftsMatch } from './query';
 import { RESULT as RESULTS } from './refs';
+import { sumBox, wireSums } from './ai-sum';
 import { scob, scobError, findRefs, refItem, indianKanoon, type Words } from './refs-view';
 
 export interface Law { id: number; t: string; n: string; y: string; r: boolean; k: 'l' | 'a' | 'b' }
@@ -195,6 +196,8 @@ const peek = root.querySelector<HTMLDivElement>('.lb-refs-peek')!;
 const refsBox = root.querySelector<HTMLElement>('.lb-refs')!;
 const W: Words = { en, L, N, esc };
 const inside = root.querySelector<HTMLElement>('.lb-inside')!;
+// the AI summaries under each law and judgment, read when opened (decisions.md 208)
+wireSums(root, COURT_API, W);
 input.value = state.q;
 
 /** the address keeps the view, branch, subject and search, so a list can be sent as a link */
@@ -254,6 +257,7 @@ function item(l: Law): string {
         `<li><a href="${link(a)}" target="_blank" rel="noopener">${esc(a.t)}</a></li>`).join('')}</ul></details>` : ''}
       ${am.length ? `<details class="lb-amends"><summary>${L(`সংশোধনী (${N(am.length)}টা)`, `Amendments (${am.length})`)}</summary><ul>${am.map((a) =>
         `<li><a href="${link(a)}" target="_blank" rel="noopener">${esc(a.t)}</a>${a.r ? ` <span class="lb-chip off">${L('রহিত', 'Repealed')}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
+      ${sumBox('act', l.id, W)}
     </li>`;
 }
 
