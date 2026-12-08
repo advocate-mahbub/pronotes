@@ -31,7 +31,7 @@ test('law book: branch and subject narrow the list; amendments sit under their l
   await expect(narc).toBeVisible();
   await page.goto(APPS + '/laws/?q=Code of Civil Procedure');
   const cpc = page.getByTestId('lb-item').filter({ hasText: 'The Code of Civil Procedure, 1908' });
-  await cpc.locator('summary').click();
+  await cpc.locator('.lb-amends summary').first().click();
   await expect(cpc.locator('.lb-amends')).toContainText('Code of Civil Procedure (Amendment) Act, 2026');
   await cpc.getByTestId('lb-star').click();
   await page.goto(APPS + '/laws/?view=mine');

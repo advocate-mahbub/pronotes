@@ -249,3 +249,17 @@ One-time set-up by the owner:
 Each run's summary says how many laws are in the database. Until the first laws are in, the law book simply shows no
 "found inside the laws" box. To read some laws again at once: Law text → Run workflow → "Only these laws" (bdlaws
 numbers, e.g. `11,75,86`).
+
+## AI summaries under laws and judgments (decisions.md 208)
+
+The "AI summaries" workflow (every night at 05:23 Dhaka, two hours after "Law text") writes a short summary of each
+SCOB judgment and each law, in Bangla and English, into the same D1 database (table `sums`). The Worker answers
+`GET /law/sum?k=scob&id=19-AD-125` or `?k=act&id=11`; the law book shows it folded under each title.
+
+One-time set-up by the owner: GitHub → Settings → Secrets and variables → Actions → **New repository secret**,
+name `GEMINI_API_KEY`, the key from Google AI Studio (the same kind of key as the Worker's). Optionally the variable
+`GEMINI_MODEL` (e.g. `gemini-3.5-flash-lite`). The D1 settings of "Law text" are needed too; laws are summarised only
+once their text is in D1.
+
+By hand: Actions → AI summaries → Run workflow — "Only" (`scob` or `act`), "Only these" (e.g. `19-AD-125,11`), "At
+most", and "Write again" to replace summaries already written.

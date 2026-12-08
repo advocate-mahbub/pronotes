@@ -45,3 +45,22 @@ export async function handleText(url, json, env) {
   return json(r ? { found: true, ...r } : { found: false, why: 'this section is not in the database yet' }, 200);
 }
 
+
+/**
+ * The AI summary under a judgment or a law (decisions.md 208), written nightly by tools/build-summaries.mjs:
+ *   GET /law/sum?k=scob&id=19-AD-125   or   ?k=act&id=11   → { found, data: { bn, en }, model, at }
+ */
+export async function handleSum(url, json, env) {
+  const db = env.LAWS_DB;
+  if (!db) return json({ found: false, why: 'the laws database is not set' }, 200);
+  const k = url.searchParams.get('k') ?? '';
+  const id = url.searchParams.get('id') ?? '';
+  if (!['scob', 'act'].includes(k) || !/^[\w-]{1,20}$/.test(id)) return json({ error: 'k is scob or act, and id the case or the law' }, 400);
+  try {
+    const r = await db.prepare('SELECT data, model, at FROM sums WHERE k = ?1 AND id = ?2').bind(k, id).first();
+    return json(r ? { found: true, data: JSON.parse(r.data), model: r.model, at: r.at } : { found: false, why: 'not written yet' }, 200);
+  } catch {
+    // no summary table before the first night's run
+    return json({ found: false, why: 'not written yet' }, 200);
+  }
+}
