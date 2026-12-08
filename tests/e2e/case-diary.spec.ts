@@ -945,8 +945,15 @@ test('law book: own references — add from a photo, check, save, find, delete (
   await expect(page.locator('.lb-scob')).toBeHidden();
   await page.getByTestId('lb-own-text').locator('summary').click();
   await expect(page.getByTestId('lb-own-text')).toContainText('barred by res judicata');
-  // delete: two taps
+  // the list drawn again (on GitHub the judgments' list can arrive late and redraw the page): what was open stays open
+  const redraw = async () => { await page.getByTestId('lb-search').fill('barre'); await page.getByTestId('lb-search').fill('barred'); await page.waitForTimeout(400); };
+  await redraw();
+  await expect(page.getByTestId('lb-own-text')).toHaveAttribute('open', '');
+  await expect(page.getByTestId('lb-own-text')).toContainText('barred by res judicata');
+  // delete: two taps, even with a redraw between them
   await page.getByTestId('lb-own-del').click();
+  await redraw();
+  await expect(page.getByTestId('lb-own-del')).toContainText('নিশ্চিত');
   await page.getByTestId('lb-own-del').click();
   await expect(page.getByTestId('lb-own-ref')).toHaveCount(0);
 });
