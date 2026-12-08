@@ -1,7 +1,7 @@
 // decisions.md 213: read aloud in Azure's Bangladeshi Bangla and English voices, through the court Worker
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error plain JS module of the Worker
-import { handle, runs, ssml } from '../../worker/court/src/speak.js';
+import { handle, runs, ssml, wav } from '../../worker/court/src/speak.js';
 
 const bad = (_req: Request, msg: string, status = 400) => new Response(JSON.stringify({ error: msg }), { status });
 const headers = (_req: Request, extra = {}) => ({ 'Access-Control-Allow-Origin': 'https://apps.mahbuburrahman.bd', ...extra });
@@ -36,7 +36,32 @@ describe('read aloud: the voices', () => {
     await handle(req({ text: 'মক্কেলের খসড়া', keep: false }), env, bad, headers, get, cache);
     expect(store.size).toBe(1);
   });
-  it('without the Azure key: 503, and the page falls back to the device voice', async () => {
+  it('without Azure: Gemini speech with the Worker key, its PCM made a WAV; a model without sound is passed over', async () => {
+    const asked: { model: string; body: { contents: { parts: { text: string }[] }[]; generationConfig: { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: string } } } } } }[] = [];
+    const pcm = btoa(String.fromCharCode(1, 0, 2, 0));
+    const get = async (url: string, init: RequestInit) => {
+      const model = url.match(/models\/([^:]+):/)![1];
+      asked.push({ model, body: JSON.parse(String(init.body)) });
+      if (model === 'gemini-3.1-flash-tts-preview') return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'no audio' }] } }] }));
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: pcm } }] } }] }));
+    };
+    const r = await handle(req({ text: 'আপিল মঞ্জুর', voice: 'm' }), { GEMINI_API_KEY: 'g' }, bad, headers, get, null);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('Content-Type')).toBe('audio/wav');
+    expect(r.headers.get('X-Speak')).toBe('gemini');
+    const out = new Uint8Array(await r.arrayBuffer());
+    expect(String.fromCharCode(...out.slice(0, 4))).toBe('RIFF');
+    expect([...out.slice(44)]).toEqual([1, 0, 2, 0]);
+    expect(asked.map((a) => a.model)).toEqual(['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']);
+    expect(asked[0].body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Charon');
+    expect(asked[0].body.contents[0].parts[0].text).toMatch(/Bangladeshi Bangla[\s\S]*আপিল মঞ্জুর$/);
+    expect(wav(new Uint8Array(2)).length).toBe(46);
+  });
+  it('Gemini at its free limit: 429, the page reads in the device voice', async () => {
+    const r = await handle(req({ text: 'x' }), { GEMINI_API_KEY: 'g' }, bad, headers, async () => new Response('{}', { status: 429 }), null);
+    expect(r.status).toBe(429);
+  });
+  it('no voice service at all: 503, and the page falls back to the device voice', async () => {
     expect((await handle(req({ text: 'x' }), {}, bad, headers)).status).toBe(503);
   });
 });

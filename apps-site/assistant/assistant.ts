@@ -88,7 +88,7 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
     if (o.toggle) $('[data-tlabel]').textContent = o.toggle.label[lang];
     $('[data-vlabel]').textContent = L('কণ্ঠ:', 'Voice:');
     const opts = root.querySelectorAll<HTMLOptionElement>('[data-voice] option');
-    [L('নবনীতা (বাংলাদেশ)', 'Nabanita (Bangladesh)'), L('প্রদীপ (বাংলাদেশ)', 'Pradeep (Bangladesh)'), L('ডিভাইসের কণ্ঠ', 'Device voice')].forEach((x, i) => (opts[i].textContent = x));
+    [L('অনলাইন কণ্ঠ — নারী', 'Online voice — woman'), L('অনলাইন কণ্ঠ — পুরুষ', 'Online voice — man'), L('ডিভাইসের কণ্ঠ', 'Device voice')].forEach((x, i) => (opts[i].textContent = x));
     root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   };
 
@@ -183,7 +183,7 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
       const done = () => { b.classList.remove('on'); if (playing === b.dataset.say) playing = ''; };
       const v = voiceChoice(VOICE, 'f');
       if (v === 'device') { device(); return; }
-      // Azure's Bangladeshi voice through the Worker (decisions.md 213); the device's own when it is not there
+      // the online voice through the Worker (Gemini, or Azure when set; decisions.md 213, 214); the device's own when it is not there
       voice.unlock();
       void voice.speak(t, { voice: v, onend: done }).then((ok) => { if (!ok && playing === b.dataset.say) { done(); device(); } });
     }

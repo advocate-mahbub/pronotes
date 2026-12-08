@@ -297,7 +297,13 @@ and clients as P1/K1 unless the owner turns names on; never phones or notes). Ge
 short ProNotes guide (`pronotes-help.js`, keep it in step with HANDOVER.md), naming cases as `[C3]`; the reply is
 `{answer, cases}`. Nothing is stored or logged. One Gemini call per question.
 
-### Read aloud in Bangladeshi voices (decision 213)
+### Read aloud in Bangladeshi voices (decisions 213, 214)
+
+**Now (214): nothing to set up.** Without the Azure secrets `/speak` uses Gemini's speech models with the Worker's
+`GEMINI_API_KEY` (voices Kore / Charon, asked for standard Bangladeshi Bangla; audio comes back as WAV). Optional
+variable `GEMINI_TTS_MODEL` picks the model. Preview models: small free limits (429 → the page reads in the device's
+voice), and Bangla may sometimes come back without sound (502 → the next model, then the device's voice).
+**Later, optionally: Azure** (better Bangladeshi voices, when an Azure account can be opened):
 
 `POST /speak {text, voice: 'f'|'m', keep}` → mp3, from Microsoft Azure's neural voices: Bangla (Bangladesh)
 Nabanita (`f`) or Pradeep (`m`), and an English voice for the English parts. Set up once:

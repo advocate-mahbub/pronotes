@@ -233,17 +233,22 @@ function ReadAloud({ ed, btn, t, say }: { ed: Editor; btn: Btn; t: T; say: (m: s
     stop.current = false;
     setOn(true);
     if (useCloud) {
-      const texts = parts.map(([a, b]) => ed.state.doc.textBetween(a, b));
+      // a few sentences at a time (up to ~500 letters): fewer requests (the free limits are small), fewer pauses
+      const chunks: { a: number; b: number; first: number }[] = [];
+      parts.forEach(([a, b], i) => {
+        const last = chunks[chunks.length - 1];
+        if (last && b - last.a <= 500) last.b = b; else chunks.push({ a, b, first: i });
+      });
+      const texts = chunks.map((c) => ed.state.doc.textBetween(c.a, c.b, ' '));
       const v = vc as 'f' | 'm';
       const step = (i: number) => {
-        if (stop.current || i >= parts.length) { setOn(false); return; }
-        const [a, b] = parts[i];
-        ed.chain().setTextSelection({ from: a, to: b }).scrollIntoView().run();
+        if (stop.current || i >= chunks.length) { setOn(false); return; }
+        ed.chain().setTextSelection({ from: chunks[i].a, to: chunks[i].b }).scrollIntoView().run();
         if (texts[i + 1]) cloud.current.prefetch(texts[i + 1], v, false);
         void cloud.current.speak(texts[i], { voice: v, rate, keep: false, onend: () => step(i + 1) }).then((ok) => {
           if (ok || stop.current) return;
           say('অনলাইন কণ্ঠ পাওয়া গেল না; ডিভাইসের কণ্ঠে পড়ছি');
-          deviceFrom(i);
+          deviceFrom(chunks[i].first);
         });
       };
       step(0);
@@ -286,9 +291,9 @@ function ReadAloud({ ed, btn, t, say }: { ed: Editor; btn: Btn; t: T; say: (m: s
             {[0.75, 1, 1.25, 1.5].map((r) => <button key={r} type="button" className={r === rate ? 'on' : ''} onClick={() => { setRate(r); close(); }}>{r}×</button>)}
             {COURT_API && <>
               <hr />
-              {([['device', 'ডিভাইসের কণ্ঠ'], ['f', 'নবনীতা (বাংলাদেশ, অনলাইন)'], ['m', 'প্রদীপ (বাংলাদেশ, অনলাইন)']] as [VoiceChoice, string][]).map(([v, l]) => (
+              {([['device', 'ডিভাইসের কণ্ঠ'], ['f', 'অনলাইন কণ্ঠ — নারী'], ['m', 'অনলাইন কণ্ঠ — পুরুষ']] as [VoiceChoice, string][]).map(([v, l]) => (
                 <button key={v} type="button" className={v === vc ? 'on' : ''} data-testid={`read-voice-${v}`} onClick={() => { setVc(v); close(); }}>{t(l)}</button>))}
-              <p className="menu-note">{t('অনলাইন কণ্ঠে পড়তে লেখাটা Worker হয়ে Microsoft Azure-এ যায়।')}</p>
+              <p className="menu-note">{t('অনলাইন কণ্ঠে পড়তে লেখাটা Worker হয়ে Google Gemini-তে যায়।')}</p>
             </>}
           </div>
         )}
