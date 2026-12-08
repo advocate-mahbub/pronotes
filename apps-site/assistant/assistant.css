@@ -44,3 +44,5 @@
 .pa-foot { margin: 0; padding: 0 12px 8px; font-size: 11px; color: var(--muted, #666); text-align: center; }
 @media (prefers-color-scheme: dark) { .pa-lang button[aria-pressed="true"], .pa-me, .pa-send, .pa-cite, .pa-logo, .pa-fab { color: #10192c; } }
 @media print { .pa { display: none; } }
+.pa-toggle select { font: inherit; font-size: 12px; border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--sheet, #fff); color: inherit; padding: 2px 4px; }
+.pa-acts button.on { background: var(--pa-c); color: #fff; border-color: var(--pa-c); }

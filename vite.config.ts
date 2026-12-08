@@ -10,10 +10,12 @@ import type { Plugin } from 'vite';
  * frame-src: the user's own apps run on apps.mahbuburrahman.bd (decisions.md 81); localhost:4174 is its
  * local test copy (npm run preview:apps) and can only be reached from the same computer.
  * connect-src: the AI assistant's other services (decisions.md 103): Anthropic and DeepSeek with the owner's
- * key, and Ollama on this same computer (its usual port only).
+ * key, and Ollama on this same computer (its usual port only); and the court Worker (VITE_COURT_API, set at build), for
+ * Read Aloud's Bangladeshi voices (decisions.md 213), whose mp3 plays from a blob: (media-src).
  */
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; " +
-  "connect-src 'self' data: blob: https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com https://api.anthropic.com https://api.deepseek.com http://localhost:11434 http://127.0.0.1:11434; worker-src 'self'; manifest-src 'self'; frame-src 'self' https://apps.mahbuburrahman.bd http://localhost:4174; base-uri 'self'; form-action 'none'; object-src 'none'";
+const COURT_ORIGIN = (() => { try { return process.env.VITE_COURT_API ? ' ' + new URL(process.env.VITE_COURT_API).origin : ''; } catch { return ''; } })();
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; " +
+  `connect-src 'self' data: blob: https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com https://api.anthropic.com https://api.deepseek.com http://localhost:11434 http://127.0.0.1:11434${COURT_ORIGIN}; worker-src 'self'; manifest-src 'self'; frame-src 'self' https://apps.mahbuburrahman.bd http://localhost:4174; base-uri 'self'; form-action 'none'; object-src 'none'`;
 const cspMeta = (): Plugin => ({
   name: 'pronotes-csp-meta',
   apply: 'build',

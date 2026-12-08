@@ -10,7 +10,7 @@ code fits together) and [`decisions.md`](decisions.md) (every product decision, 
 > মালিক merge করেন। অন্য কেউ (বা অন্য AI) কাজ ধরতে চাইলে এই ফাইল, `AGENTS.md`, `docs/ARCHITECTURE.md` আর
 > `docs/decisions.md`-এর শেষের সারিগুলো পড়ে শুরু করবেন। নিচে "Next work" অংশে পরের কাজের তালিকা আছে।
 
-Last updated: 2026-12-08 (decisions up to **212**).
+Last updated: 2026-12-08 (decisions up to **213**).
 
 ---
 
@@ -85,7 +85,7 @@ Grouped by area; the number is the decision row in `docs/decisions.md` where the
 | Ribbon (Word order) | File, Home, Insert, Draw, Design, Layout, References, Mailings (send, envelope, mail merge), Review, View (navigation pane, focus, read mode), Help; contextual Table/Picture tabs | 151–159, 162–172, `ribbon-plan.md` |
 | Page | Page setup (Legal/Folio/A4/custom), Print Layout with live page breaks, ruler, gridlines, zoom/pinch, line numbers, watermark, page colour/border | 24–26, 28, 66, 155, 156, 160 |
 | Export | `.docx` (court format, Word comments/bookmarks), `.doc` (RTF), Bijoy `.docx`, `.txt`, `.md`, `.html`, `.png`, PDF via print | 17, 30–35, 49 |
-| Voice & AI | Web Speech + Gemini voice, Live voice, AI assistant (Claude copy-paste, Gemini/Claude/DeepSeek/Ollama keys) with name hiding | 8, 13, 39–41, 52, 57, 65, 77, 82, 86, 87 |
+| Voice & AI | Read Aloud and the chat windows in Azure's Bangladeshi voices (Nabanita, Pradeep) through the court Worker, device voice as fallback (213); Web Speech + Gemini voice, Live voice, AI assistant (Claude copy-paste, Gemini/Claude/DeepSeek/Ollama keys) with name hiding | 8, 13, 39–41, 52, 57, 65, 77, 82, 86, 87 |
 | Storage | IndexedDB drafts, trash (30 days), versions, folders, word bank, own fonts/layouts; backup file; Google Drive backups | 10–12, 43, 44, 71, 78, 93 |
 | Mailings | Send to WhatsApp/SMS/e-mail/other apps/AI chats; contacts (lists, groups, many recipients) | 149, 150, 158, 161 |
 | Apps (▦) | Title chart, inheritance & hissa, law dictionary, law book, case diary, lawyers' directory (admin), own web apps, Craft apps | 67–69, 75, 81, 91, 92, 96, 105, 107–111, 113–148 |

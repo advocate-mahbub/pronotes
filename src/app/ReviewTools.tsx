@@ -9,6 +9,14 @@ import { allDictionaryWords } from '../suggest';
 import { num, useT } from '../i18n';
 import { load, save } from './prefs';
 import { Popover } from './ui';
+import { cloudVoice, setVoiceChoice, voiceChoice, type VoiceChoice } from '../voice/cloud-voice';
+
+/** the court Worker (set at build; on this computer also from localStorage), for the Bangladeshi voices (decisions.md 213) */
+const COURT_API = (() => {
+  const built = (import.meta.env.VITE_COURT_API ?? '').trim();
+  try { return ((location.hostname === 'localhost' ? localStorage.getItem('pn-court-api') : null) || built).replace(/\/$/, ''); } catch { return built.replace(/\/$/, ''); }
+})();
+const VOICE_KEY = 'pn-read-voice';
 
 type T = (s: string, v?: Record<string, string | number>) => string;
 type Btn = (label: React.ReactNode, title: string, on: boolean, run: () => void, id: string) => React.ReactNode;
@@ -188,16 +196,24 @@ export function SpellCard({ ed, on, addWord, ignore }: { ed: Editor; on: boolean
   );
 }
 
-/** Read Aloud: the device's own voice reads from the caret (or the selection), sentence by sentence, selecting each. */
+/** Read Aloud: reads from the caret (or the selection), sentence by sentence, selecting each — in the device's own
+ *  voice, or (when chosen) Azure's Bangladeshi voices through the court Worker (decisions.md 213; the sentences then go
+ *  to Microsoft to be read, so the device's voice stays the default). */
 function ReadAloud({ ed, btn, t, say }: { ed: Editor; btn: Btn; t: T; say: (m: string, v?: Record<string, string>) => void }) {
   const { lang } = useT();
   const [on, setOn] = useState(false);
   const [rate, setRate0] = useState<number>(() => load('device.readRate', 1));
   const stop = useRef(false);
+  const partsRef = useRef<[number, number][]>([]);
+  const cloud = useRef(cloudVoice(COURT_API));
+  const [vc, setVc0] = useState<VoiceChoice>(() => (COURT_API ? voiceChoice(VOICE_KEY, 'device') : 'device'));
+  const setVc = (v: VoiceChoice) => { setVc0(v); setVoiceChoice(VOICE_KEY, v); };
   const setRate = (r: number) => { setRate0(r); save('device.readRate', r); };
-  useEffect(() => () => { stop.current = true; if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); }, []);
+  useEffect(() => () => { stop.current = true; cloud.current.stop(); if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); }, []);
   const start = () => {
-    if (typeof speechSynthesis === 'undefined') return say('এই ব্রাউজারে পড়ে শোনানোর সুবিধা নেই');
+    const useCloud = !!COURT_API && vc !== 'device';
+    if (useCloud) cloud.current.unlock();
+    if (!useCloud && typeof speechSynthesis === 'undefined') return say('এই ব্রাউজারে পড়ে শোনানোর সুবিধা নেই');
     const { from, to, empty } = ed.state.selection;
     const end = empty ? ed.state.doc.content.size : to;
     // the sentences from here: [from, to] each
@@ -213,10 +229,33 @@ function ReadAloud({ ed, btn, t, say }: { ed: Editor; btn: Btn; t: T; say: (m: s
       }
     });
     if (!parts.length) return say('পড়ার মতো লেখা নেই');
-    const voices = speechSynthesis.getVoices();
-    const bnVoice = voices.find((v) => v.lang.toLowerCase().startsWith('bn'));
+    partsRef.current = parts;
     stop.current = false;
     setOn(true);
+    if (useCloud) {
+      const texts = parts.map(([a, b]) => ed.state.doc.textBetween(a, b));
+      const v = vc as 'f' | 'm';
+      const step = (i: number) => {
+        if (stop.current || i >= parts.length) { setOn(false); return; }
+        const [a, b] = parts[i];
+        ed.chain().setTextSelection({ from: a, to: b }).scrollIntoView().run();
+        if (texts[i + 1]) cloud.current.prefetch(texts[i + 1], v, false);
+        void cloud.current.speak(texts[i], { voice: v, rate, keep: false, onend: () => step(i + 1) }).then((ok) => {
+          if (ok || stop.current) return;
+          say('অনলাইন কণ্ঠ পাওয়া গেল না; ডিভাইসের কণ্ঠে পড়ছি');
+          deviceFrom(i);
+        });
+      };
+      step(0);
+      return;
+    }
+    deviceFrom(0);
+  };
+  const deviceFrom = (first: number) => {
+    if (typeof speechSynthesis === 'undefined') { setOn(false); return; }
+    const parts = partsRef.current;
+    const voices = speechSynthesis.getVoices();
+    const bnVoice = voices.find((v) => v.lang.toLowerCase().startsWith('bn'));
     let warned = false;
     const next = (i: number) => {
       if (stop.current || i >= parts.length) { setOn(false); return; }
@@ -234,17 +273,23 @@ function ReadAloud({ ed, btn, t, say }: { ed: Editor; btn: Btn; t: T; say: (m: s
       speechSynthesis.speak(u);
     };
     speechSynthesis.cancel();
-    next(0);
+    next(first);
   };
   return (
     <>
       {on
-        ? btn(<span className="dz-lbl">■ {t('থামান')}</span>, t('পড়া থামান'), true, () => { stop.current = true; speechSynthesis.cancel(); setOn(false); }, 'read-stop')
-        : btn(<span className="dz-lbl">🔊 {t('পড়ে শোনান')}</span>, t('পড়ে শোনান: ক্যারেট থেকে (বা সিলেক্ট করা লেখা), ডিভাইসের কণ্ঠে'), false, start, 'read-aloud')}
-      <Popover label={<span>{num(rate, lang)}×</span>} title={t('পড়ার গতি')} testid="read-rate" className="tb">
+        ? btn(<span className="dz-lbl">■ {t('থামান')}</span>, t('পড়া থামান'), true, () => { stop.current = true; cloud.current.stop(); if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); setOn(false); }, 'read-stop')
+        : btn(<span className="dz-lbl">🔊 {t('পড়ে শোনান')}</span>, vc === 'device' ? t('পড়ে শোনান: ক্যারেট থেকে (বা সিলেক্ট করা লেখা), ডিভাইসের কণ্ঠে') : t('পড়ে শোনান: ক্যারেট থেকে (বা সিলেক্ট করা লেখা), অনলাইন বাংলাদেশি কণ্ঠে'), false, start, 'read-aloud')}
+      <Popover label={<span>{num(rate, lang)}×</span>} title={COURT_API ? t('পড়ার গতি ও কণ্ঠ') : t('পড়ার গতি')} testid="read-rate" className="tb">
         {(close) => (
           <div className="menu">
             {[0.75, 1, 1.25, 1.5].map((r) => <button key={r} type="button" className={r === rate ? 'on' : ''} onClick={() => { setRate(r); close(); }}>{r}×</button>)}
+            {COURT_API && <>
+              <hr />
+              {([['device', 'ডিভাইসের কণ্ঠ'], ['f', 'নবনীতা (বাংলাদেশ, অনলাইন)'], ['m', 'প্রদীপ (বাংলাদেশ, অনলাইন)']] as [VoiceChoice, string][]).map(([v, l]) => (
+                <button key={v} type="button" className={v === vc ? 'on' : ''} data-testid={`read-voice-${v}`} onClick={() => { setVc(v); close(); }}>{t(l)}</button>))}
+              <p className="menu-note">{t('অনলাইন কণ্ঠে পড়তে লেখাটা Worker হয়ে Microsoft Azure-এ যায়।')}</p>
+            </>}
           </div>
         )}
       </Popover>

@@ -21,6 +21,9 @@ jobs:
     # build the site again (playwright.config.ts webServer) and that build is the one that gets published.
     env:
       VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      # the court Worker's address (repository variable COURT_API): Read Aloud's Bangladeshi voices (decisions.md 213);
+      # empty = only the device's voice
+      VITE_COURT_API: ${{ vars.COURT_API }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

@@ -12,6 +12,7 @@
  *   GET /law/sum?k=scob|act&id=…                   → the AI summary under a judgment or a law (decisions.md 208)
  *   /refs/own…                                     → the owner's own references, admin only (own-refs.js, decisions.md 209)
  *   POST /ask, /ask/notes                          → the research assistant and its saved / published notes (ask.js, 210)
+ *   POST /speak                                    → read aloud: Azure's bn-BD / English neural voices, mp3 (speak.js, 213)
  *   POST /ask/diary                                → ProNotesAI on the owner's case diary, admin only, nothing kept (ask.js, 211)
  * And, for the owner only (admin key), the advocates' watch list and its evening check (watch.js, decisions.md 135).
  */
@@ -21,6 +22,7 @@ import { handle as news, run as newsRun, storiesRun, archiveRun } from './news/i
 import { handle as diaryBackup } from './diary-backup.js';
 import { handle as ownRefs } from './own-refs.js';
 import { handle as ask } from './ask.js';
+import { handle as speak } from './speak.js';
 import { handle as lawSection, handleFull as lawFull } from './law-section.js';
 import { handleSearch as lawSearch, handleText as lawText, handleSum as lawSum } from './law-text.js';
 
@@ -31,7 +33,8 @@ const NEWS_CRON = '7-59/15 * * * *';
 const STORY_CRON = '40 * * * *';
 /** the news archive and the proposed sources (decisions.md 187): every half hour */
 const ARCHIVE_CRON = '20-59/30 * * * *';
-const ORIGINS = ['https://apps.mahbuburrahman.bd', 'http://localhost:4174', 'http://localhost:5173'];
+// ProNotes itself too, for read aloud (decisions.md 213)
+const ORIGINS = ['https://apps.mahbuburrahman.bd', 'https://notes.mahbuburrahman.bd', 'http://localhost:4174', 'http://localhost:5173', 'http://localhost:4173'];
 
 function headers(req, extra = {}) {
   const o = req.headers.get('Origin');
@@ -57,6 +60,8 @@ export default {
         same);
     }
     // the case diary's locked cloud backup (decisions.md 188)
+    // read aloud in Azure's Bangladeshi Bangla and English voices (decisions.md 213)
+    if (url.pathname === '/speak') return speak(req, env, bad, headers);
     // the research assistant and its notes (decisions.md 210)
     if (url.pathname === '/ask' || url.pathname === '/ask/notes' || url.pathname === '/ask/diary') {
       return ask(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }), same);

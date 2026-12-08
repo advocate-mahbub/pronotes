@@ -296,3 +296,17 @@ on first use. Nothing new to set up.
 and clients as P1/K1 unless the owner turns names on; never phones or notes). Gemini answers from that table and a
 short ProNotes guide (`pronotes-help.js`, keep it in step with HANDOVER.md), naming cases as `[C3]`; the reply is
 `{answer, cases}`. Nothing is stored or logged. One Gemini call per question.
+
+### Read aloud in Bangladeshi voices (decision 213)
+
+`POST /speak {text, voice: 'f'|'m', keep}` → mp3, from Microsoft Azure's neural voices: Bangla (Bangladesh)
+Nabanita (`f`) or Pradeep (`m`), and an English voice for the English parts. Set up once:
+1. portal.azure.com → Create a resource → **Speech** (Azure AI services). Pricing tier **Free F0**; region e.g.
+   **Southeast Asia**. (Opening an Azure account asks for a card; the F0 tier itself is free and stops at its limit.)
+2. The resource → **Keys and Endpoint**: copy **KEY 1** and the **Location/Region** (e.g. `southeastasia`).
+3. Cloudflare → pronotes-court → Settings → Variables and Secrets → add two **Secrets**: `AZURE_SPEECH_KEY` (the key)
+   and `AZURE_SPEECH_REGION` (the region, as written there).
+4. For ProNotes' own Read Aloud: GitHub → advocate-mahbub/pronotes → Settings → Secrets and variables → Actions →
+   Variables → `COURT_API` = the Worker's address (the same as the apps site's); then run Deploy.
+Without the secrets `/speak` answers 503 and every page uses the device's voice. A text read once is kept in
+Cloudflare's cache for a month (by its hash) so it is not paid for twice — except ProNotes drafts (`keep: false`).

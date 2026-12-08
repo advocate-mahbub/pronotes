@@ -5,6 +5,7 @@
  * Built without a framework so the law book (now) and ProNotes itself (next) can use the same window.
  */
 import './assistant.css';
+import { cloudVoice, setVoiceChoice, voiceChoice, type VoiceChoice } from '../../src/voice/cloud-voice';
 
 export interface Source { n: number; kind: string; title: string; label?: string; url?: string; used?: boolean; /** opened in the page (onSource), when there is no address */ id?: string }
 export interface Turn { role: 'user' | 'ai'; text: string; sources?: Source[]; error?: boolean; saved?: number; /** what is sent back as the talk so far, when it differs from what is shown (hidden names) */ raw?: string }
@@ -42,6 +43,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 
 export function mountAssistant(o: AssistantOptions): { open: (q?: string) => void } {
+  const VOICE = 'pn-ask-voice';
+  const voice = cloudVoice(o.api);
+  let playing = '';
   let lang = o.lang;
   const L = (bn: string, en: string) => (lang === 'en' ? en : bn);
   let talk: Turn[] = [];
@@ -65,6 +69,7 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
         <button type="button" class="pa-icon pa-mic" data-mic data-testid="pa-mic" hidden aria-label="mic">🎙</button>
         <button type="submit" class="pa-send" data-testid="pa-send" aria-label="send">↑</button>
       </form>
+      <label class="pa-toggle"><span data-vlabel></span> <select data-voice data-testid="pa-voice"><option value="f"></option><option value="m"></option><option value="device"></option></select></label>
       <p class="pa-foot" data-foot></p>
       ${o.toggle ? '<label class="pa-toggle"><input type="checkbox" data-toggle data-testid="pa-toggle"> <span data-tlabel></span></label>' : ''}
     </section>`;
@@ -81,6 +86,9 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
     q.placeholder = o.placeholder[lang];
     $('[data-foot]').textContent = o.foot ? o.foot[lang] : L('AI-এর উত্তর তথ্যের জন্য; মামলায় ব্যবহারের আগে মূল আইন বা রায় মিলিয়ে নিন।', 'AI answers are for information; check the law or judgment itself before relying on it.');
     if (o.toggle) $('[data-tlabel]').textContent = o.toggle.label[lang];
+    $('[data-vlabel]').textContent = L('কণ্ঠ:', 'Voice:');
+    const opts = root.querySelectorAll<HTMLOptionElement>('[data-voice] option');
+    [L('নবনীতা (বাংলাদেশ)', 'Nabanita (Bangladesh)'), L('প্রদীপ (বাংলাদেশ)', 'Pradeep (Bangladesh)'), L('ডিভাইসের কণ্ঠ', 'Device voice')].forEach((x, i) => (opts[i].textContent = x));
     root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   };
 
@@ -157,11 +165,27 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
     if (b.dataset.say) {
-      const t = talk[+b.dataset.say].text.replace(/\[\d+\]/g, '');
+      const t = talk[+b.dataset.say].text.replace(/\s*\[\d+\]/g, '');
+      const device = () => {
+        const u = new SpeechSynthesisUtterance(t);
+        u.lang = /[\u0980-\u09ff]/.test(t) ? 'bn-BD' : 'en-US';
+        speechSynthesis.speak(u);
+      };
+      // a second tap on the playing answer stops it
+      const was = playing;
+      voice.stop();
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(t);
-      u.lang = /[\u0980-\u09ff]/.test(t) ? 'bn-BD' : 'en-US';
-      speechSynthesis.speak(u);
+      body.querySelectorAll('[data-say]').forEach((x) => x.classList.remove('on'));
+      playing = '';
+      if (was === b.dataset.say) return;
+      playing = b.dataset.say;
+      b.classList.add('on');
+      const done = () => { b.classList.remove('on'); if (playing === b.dataset.say) playing = ''; };
+      const v = voiceChoice(VOICE, 'f');
+      if (v === 'device') { device(); return; }
+      // Azure's Bangladeshi voice through the Worker (decisions.md 213); the device's own when it is not there
+      voice.unlock();
+      void voice.speak(t, { voice: v, onend: done }).then((ok) => { if (!ok && playing === b.dataset.say) { done(); device(); } });
     }
     if (b.dataset.copy) void navigator.clipboard?.writeText(talk[+b.dataset.copy].text);
     if (b.dataset.save) void note(+b.dataset.save, false);
@@ -193,6 +217,11 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
   $<HTMLButtonElement>('[data-close]').onclick = () => { win.hidden = true; root.classList.remove('pa-open'); };
   $<HTMLButtonElement>('[data-new]').onclick = () => { talk = []; keep(); draw(); };
   root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => (b.onclick = () => { lang = b.dataset.lang as 'bn' | 'en'; label(); draw(); }));
+  {
+    const sel = $<HTMLSelectElement>('[data-voice]');
+    sel.value = voiceChoice(VOICE, 'f');
+    sel.onchange = () => setVoiceChoice(VOICE, sel.value as VoiceChoice);
+  }
   if (o.toggle) {
     const t = $<HTMLInputElement>('[data-toggle]');
     t.checked = o.toggle.get();
