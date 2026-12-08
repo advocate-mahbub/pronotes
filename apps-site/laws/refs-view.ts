@@ -4,6 +4,7 @@
  * (scob-data.json, made by tools/build-scob.mjs) is a file of its own, read only when a search or the tab needs it.
  */
 import { RESULT, searchRefs, type Ref, type RefData, type RefAsk } from './refs';
+import { parseQuery, isAdvanced, textPasses, yearPasses } from './query';
 
 export interface Words { en: boolean; L: (bn: string, e: string) => string; N: (x: number | string) => string; esc: (s: string) => string }
 
@@ -22,7 +23,16 @@ export function scob(then: () => void): RefData | null {
   return null;
 }
 export const scobError = () => error;
-export const findRefs = (d: RefData, ask: RefAsk): Ref[] => searchRefs(d.cases, ask);
+/** the cases for a search, with the advanced words (query.ts; decisions.md 205) */
+export function findRefs(d: RefData, ask: RefAsk): Ref[] {
+  const x = parseQuery(ask.q);
+  const base = searchRefs(d.cases, { ...ask, q: x.rest, div: ask.div || x.div });
+  if (!isAdvanced(x)) return base;
+  return base.filter((r) => yearPasses(x, r.year)
+    && (!x.res || r.res === x.res)
+    && (!x.judge || [r.judge, ...r.bench].join(' ').toLowerCase().includes(x.judge))
+    && textPasses(x, [r.title, r.cite, r.no, r.date, r.kw.join(' '), r.secs.join(' '), r.bench.join(' '), r.judge, r.sum ?? ''].join(' ')));
+}
 
 /** a judge's name, not a sentence: short, and none of the small words a sentence has */
 export const isName = (s: string) => !!s && s.length <= 45 && !/\b(?:the|of|is|was|that|to|in|by|for|along|said|which|has|have|not|be|court|division|bench|plaintiffs?|petitioners?|respondents?|appellants?|learned|counsel|advocates?|state)\b|[:;]/i.test(s);

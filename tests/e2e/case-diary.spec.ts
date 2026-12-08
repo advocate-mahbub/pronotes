@@ -797,27 +797,34 @@ test('law book: references — before SCOB is read, the tab says how', async ({ 
   await expect(page.getByTestId('lb-ref-empty')).toContainText('SCOB update');
 });
 
-// decisions.md 199: the law book's PDF button — the whole law, laid out for paper, in a new tab
-test('law book: the PDF button lays the whole law out for printing', async ({ page, context }) => {
-  await page.route('http://court.test/law/full?**', (r) => r.fulfill({ json: { act: 11, title: 'The Penal Code, 1860', source: 'https://bdlaws.minlaw.gov.bd/act-details-11.html', blocks: [{ h: true, t: 'CHAPTER I INTRODUCTION' }, { t: '1. This Act shall be called the Penal Code.' }] }, headers: { 'Access-Control-Allow-Origin': '*' } }));
+// decisions.md 205: the PDF button opens bdlaws' own print page of the whole law
+test('law book: the PDF button opens bdlaws’ print page', async ({ page }) => {
   await page.goto(APPS + '/laws/?view=all&q=penal%20code');
-  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
-  await page.reload();
-  await context.exposeFunction('noop', () => {});
-  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('lb-pdf').first().click()]);
-  await tab.evaluate(() => { window.print = () => {}; });
-  await expect(tab.locator('h2')).toHaveText('CHAPTER I INTRODUCTION');
-  await expect(tab.locator('body')).toContainText('1. This Act shall be called the Penal Code.');
-  await expect(tab.locator('h1')).toContainText('Penal Code');
+  await expect(page.getByTestId('lb-pdf').first()).toHaveAttribute('href', /^https:\/\/bdlaws\.minlaw\.gov\.bd\/act-print-\d+\.html$/);
+  await expect(page.getByTestId('lb-pdf').first()).toHaveAttribute('target', '_blank');
 });
 
-// decisions.md 204: bdlaws down — the PDF tab says so and gives archive.org's copy, never a blank page
-test('law book: when bdlaws does not answer, the PDF tab says so with archive.org’s copy', async ({ page }) => {
-  await page.route('http://court.test/law/full?**', (r) => r.fulfill({ json: { error: 'bdlaws did not answer (timed out)', law: 'https://web.archive.org/web/2026/https://bdlaws.minlaw.gov.bd/act-details-11.html' }, headers: { 'Access-Control-Allow-Origin': '*' } }));
-  await page.goto(APPS + '/laws/?view=all&q=penal%20code');
-  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
-  await page.reload();
-  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('lb-pdf').first().click()]);
-  await expect(tab.locator('body')).toContainText('bdlaws did not answer');
-  await expect(tab.getByRole('link', { name: /archive\.org/ })).toHaveAttribute('href', /^https:\/\/web\.archive\.org\/web\/2026\//);
+// decisions.md 205: advanced search — the panel writes Google-like words into the one box
+test('law book: advanced search over laws and references', async ({ page, context }) => {
+  await context.route('**/scob-data*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(SCOB)};` }));
+  await page.goto(APPS + '/laws/');
+  await page.getByTestId('lb-adv-open').click();
+  await page.getByTestId('lb-adv-where').selectOption('refs');
+  await page.getByTestId('lb-adv-phrase').fill('res judicata');
+  await page.getByTestId('lb-adv-from').fill('2024');
+  await page.getByTestId('lb-adv-go').click();
+  await expect(page.getByTestId('lb-search')).toHaveValue('"res judicata" year:2024');
+  await expect(page).toHaveURL(/tab=refs/);
+  await expect(page.getByTestId('lb-refs').getByTestId('lb-ref')).toHaveCount(1);
+  // typed straight into the box
+  await page.getByTestId('lb-search').fill('judge:Farah');
+  await expect(page.getByTestId('lb-refs').getByTestId('lb-ref')).toHaveCount(1);
+  await expect(page.getByTestId('lb-ref-title')).toContainText('Kamrul');
+  await page.getByTestId('lb-search').fill('year:2024 -patent');
+  await expect(page.getByTestId('lb-refs').getByTestId('lb-ref')).toHaveCount(1);
+  await expect(page.getByTestId('lb-ref-title')).toContainText('RAJUK');
+  // the laws: a phrase and years
+  await page.getByTestId('lb-tab-laws').click();
+  await page.getByTestId('lb-search').fill('"penal code" year:1860');
+  await expect(page.getByTestId('lb-item')).toHaveCount(1);
 });

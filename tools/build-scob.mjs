@@ -109,6 +109,21 @@ for (const vol of fresh) {
 
 // a piece of a key-word page read as a case (no title, no page; decisions.md 203) is not a case
 for (let i = cases.length - 1; i >= 0; i--) if (!cases[i].title && cases[i].page == null) cases.splice(i, 1);
+// one judgment read as several cases (its title repeats on its later pages; decisions.md 205): pieces that follow one
+// another with the same title in a volume's division are kept once, at the first page, with the key words, laws and
+// bench of all (two judgments of the same title with another case between them stay two)
+{
+  const order = cases.filter((c) => c.title && c.page != null).sort((a, b) => a.v - b.v || a.div.localeCompare(b.div) || a.page - b.page);
+  let keep = null;
+  for (const c of order) {
+    if (keep && keep.v === c.v && keep.div === c.div && keep.title.toLowerCase() === c.title.toLowerCase()) {
+      for (const f of ['kw', 'secs', 'bench']) keep[f] = [...new Set([...(keep[f] ?? []), ...(c[f] ?? [])])];
+      for (const f of ['no', 'date', 'judge', 'res', 'sum']) if (!keep[f] && c[f]) keep[f] = c[f];
+      c.title = ''; c.page = null; // left out below
+    } else keep = c;
+  }
+  for (let i = cases.length - 1; i >= 0; i--) if (!cases[i].title && cases[i].page == null) cases.splice(i, 1);
+}
 cases.sort((a, b) => b.v - a.v || a.div.localeCompare(b.div) || (a.page ?? 0) - (b.page ?? 0));
 const next = { source: PAGE, note: 'Supreme Court Online Bulletin: particulars, key words and our own short summaries; the judgments are on supremecourt.gov.bd', volumes: [...done.values()].sort((a, b) => a.v - b.v), cases };
 const changed = JSON.stringify({ v: next.volumes, c: next.cases }) !== JSON.stringify({ v: old.volumes, c: old.cases });
