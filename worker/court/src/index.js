@@ -8,6 +8,7 @@
  *   GET /sc/benches?div=2&date=2026-11-24          → the benches (High Court Division) or courts (div=1, Appellate)
  *   GET /sc/list?div=2&court=42&bench=10478&date=… → the cases on that list
  *   GET /law/section?act=11&s=498                  → the page of a section of a law on bdlaws (law-section.js)
+ *   GET /law/search?m=…, /law/text?act=11&s=498   → inside the laws' own text, in D1 (law-text.js, decisions.md 206)
  * And, for the owner only (admin key), the advocates' watch list and its evening check (watch.js, decisions.md 135).
  */
 import { parseBenches, parseList } from './parse.js';
@@ -15,6 +16,7 @@ import { handle as watch, scheduled as watchRun, same } from './watch.js';
 import { handle as news, run as newsRun, storiesRun, archiveRun } from './news/index.js';
 import { handle as diaryBackup } from './diary-backup.js';
 import { handle as lawSection, handleFull as lawFull } from './law-section.js';
+import { handleSearch as lawSearch, handleText as lawText } from './law-text.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** the news portal's trigger in wrangler.toml */
@@ -56,6 +58,11 @@ export default {
     // a whole law as text, for the law book's PDF button (decisions.md 199)
     if (url.pathname === '/law/full') {
       return lawFull(url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': body?.blocks ? 'public, max-age=86400' : 'no-store' }) }));
+    }
+    // inside the laws' own text, kept in D1 (decisions.md 206); an hour's cache: the text changes at night
+    if (url.pathname === '/law/search' || url.pathname === '/law/text') {
+      const out = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 && !body?.error ? 'public, max-age=3600' : 'no-store' }) });
+      return url.pathname === '/law/search' ? lawSearch(url, out, env) : lawText(url, out, env);
     }
     if (url.pathname === '/law/section') {
       return lawSection(req, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': body?.found ? 'public, max-age=86400' : 'no-store' }) }));

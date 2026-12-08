@@ -227,3 +227,25 @@ The cause lists carry no phone numbers or e-mails, so a name alone finds other a
 diary's "আমার মামলা (নম্বর ধরে)" box keeps the owner's case numbers (no party names) in the Worker's KV
 (`/watch/mycases`, admin key). After each day's lists are read the Worker finds those numbers and mails the owner.
 Name matching in the watch list is strict (initials as their own word), and "✕ এটা ওনার না" excludes a case.
+
+## Searching inside the laws: Cloudflare D1 (decisions.md 206)
+
+The laws' own text, section by section, lives in a D1 database in the owner's Cloudflare account (free plan: up to
+500 MB a database, 100,000 rows written a day). The "Law text" workflow fills it every night, slowly; the Worker
+answers `GET /law/search?m=…` (inside every law, with the found words marked) and `GET /law/text?act=11&s=498`
+(one section's words). Laws are public; nothing of a reader is kept.
+
+One-time set-up by the owner:
+
+1. Cloudflare dashboard → **Storage & Databases → D1 SQL Database → Create**. Name: `pronotes-laws`, location
+   automatic. Copy its **Database ID**.
+2. GitHub → the repository → **Settings → Secrets and variables → Actions → Variables → New repository variable**:
+   name `LAWS_D1_ID`, value the Database ID. (An id, not a secret.)
+3. Cloudflare → **My Profile → API Tokens** → the token used for `CLOUDFLARE_API_TOKEN` → **Edit** → add the
+   permission **Account · D1 · Edit** → save. (The same token; the GitHub secret does not change.)
+4. GitHub → **Actions → Court worker → Run workflow** (adds the database to the Worker), then **Actions → Law text
+   → Run workflow** (the first night's share at once; it goes on by itself every night at 03:23).
+
+Each run's summary says how many laws are in the database. Until the first laws are in, the law book simply shows no
+"found inside the laws" box. To read some laws again at once: Law text → Run workflow → "Only these laws" (bdlaws
+numbers, e.g. `11,75,86`).

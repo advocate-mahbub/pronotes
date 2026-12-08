@@ -96,3 +96,11 @@
 .lb-adv-grid label { display: flex; flex-direction: column; gap: 3px; font-size: .88em; color: var(--muted); }
 .lb-adv-grid input, .lb-adv-grid select { font: inherit; font-size: 15px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--sheet); color: var(--fg); }
 .lb-adv-go { display: flex; gap: 8px; }
+
+/* inside the laws' text (decisions.md 206) */
+.lb-inside { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); }
+.lb-inside mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.lb-inside .lb-chip-btn { margin-top: 10px; }
+.lb-sec-text { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--sheet); border-radius: 0 8px 8px 0; }
+.lb-sec-text > summary { cursor: pointer; font-weight: 600; }
+.lb-sec-text p { margin: 6px 0 0; line-height: 1.6; white-space: pre-wrap; }
