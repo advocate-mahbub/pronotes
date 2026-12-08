@@ -11,6 +11,7 @@
  *   GET /law/search?m=…, /law/text?act=11&s=498   → inside the laws' own text, in D1 (law-text.js, decisions.md 206)
  *   GET /law/sum?k=scob|act&id=…                   → the AI summary under a judgment or a law (decisions.md 208)
  *   /refs/own…                                     → the owner's own references, admin only (own-refs.js, decisions.md 209)
+ *   POST /ask, /ask/notes                          → the research assistant and its saved / published notes (ask.js, 210)
  * And, for the owner only (admin key), the advocates' watch list and its evening check (watch.js, decisions.md 135).
  */
 import { parseBenches, parseList } from './parse.js';
@@ -18,6 +19,7 @@ import { handle as watch, scheduled as watchRun, same } from './watch.js';
 import { handle as news, run as newsRun, storiesRun, archiveRun } from './news/index.js';
 import { handle as diaryBackup } from './diary-backup.js';
 import { handle as ownRefs } from './own-refs.js';
+import { handle as ask } from './ask.js';
 import { handle as lawSection, handleFull as lawFull } from './law-section.js';
 import { handleSearch as lawSearch, handleText as lawText, handleSum as lawSum } from './law-text.js';
 
@@ -54,6 +56,10 @@ export default {
         same);
     }
     // the case diary's locked cloud backup (decisions.md 188)
+    // the research assistant and its notes (decisions.md 210)
+    if (url.pathname === '/ask' || url.pathname === '/ask/notes') {
+      return ask(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }), same);
+    }
     // the owner's own references: admin only, in D1 (decisions.md 209)
     if (url.pathname === '/refs/own' || url.pathname.startsWith('/refs/own/')) {
       return ownRefs(req, env, url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) }), same);

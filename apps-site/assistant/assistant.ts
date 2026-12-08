@@ -1,0 +1,177 @@
+/**
+ * The assistant's chat window (decisions.md 210): a round button in the corner; a tap opens the chat. Questions in
+ * Bangla or English (typed or spoken), answers with numbered sources, read aloud on request; the owner (admin key)
+ * can save an answer as a research note and publish it. The talk is kept on this device only.
+ * Built without a framework so the law book (now) and ProNotes itself (next) can use the same window.
+ */
+import './assistant.css';
+
+export interface Source { n: number; kind: string; title: string; label?: string; url?: string; used?: boolean }
+export interface Turn { role: 'user' | 'ai'; text: string; sources?: Source[]; error?: boolean; saved?: number }
+export interface AssistantOptions {
+  /** the Worker */
+  api: string;
+  /** POST here with { q, history, lang } → { answer, sources } */
+  path: string;
+  name: { bn: string; en: string };
+  tagline: { bn: string; en: string };
+  placeholder: { bn: string; en: string };
+  /** the page's language; the user can switch the answers' language in the window */
+  lang: 'bn' | 'en';
+  /** the admin key, when on the owner's device: saving and publishing notes */
+  ownerKey?: () => string;
+  /** localStorage key of the talk */
+  store: string;
+  /** after a note is saved or published */
+  onNote?: () => void;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+
+export function mountAssistant(o: AssistantOptions): { open: (q?: string) => void } {
+  let lang = o.lang;
+  const L = (bn: string, en: string) => (lang === 'en' ? en : bn);
+  let talk: Turn[] = [];
+  try { talk = JSON.parse(localStorage.getItem(o.store) ?? '[]'); } catch { talk = []; }
+  const keep = () => { try { localStorage.setItem(o.store, JSON.stringify(talk.slice(-40))); } catch { /* storage off */ } };
+
+  const root = document.createElement('div');
+  root.className = 'pa';
+  root.innerHTML = `
+    <button type="button" class="pa-fab" data-testid="pa-fab" aria-label="${esc(o.name[o.lang])}"><span class="pa-star" aria-hidden="true">✦</span></button>
+    <div class="pa-pill" data-testid="pa-pill" aria-hidden="true"></div>
+    <section class="pa-win" role="dialog" aria-modal="false" hidden data-testid="pa-win">
+      <header class="pa-head"><span class="pa-logo" aria-hidden="true">✦</span>
+        <div class="pa-who"><b data-name></b><small><span class="pa-dot"></span> <span data-tag></span></small></div>
+        <div class="pa-lang" role="group"><button type="button" data-lang="en">EN</button><button type="button" data-lang="bn">বাং</button></div>
+        <button type="button" class="pa-icon" data-new data-testid="pa-new" aria-label="new">↺</button>
+        <button type="button" class="pa-icon" data-close data-testid="pa-close" aria-label="close">✕</button></header>
+      <div class="pa-body" data-body data-testid="pa-body"></div>
+      <form class="pa-ask" data-form>
+        <textarea rows="1" data-q data-testid="pa-q"></textarea>
+        <button type="button" class="pa-icon pa-mic" data-mic data-testid="pa-mic" hidden aria-label="mic">🎙</button>
+        <button type="submit" class="pa-send" data-testid="pa-send" aria-label="send">↑</button>
+      </form>
+      <p class="pa-foot" data-foot></p>
+    </section>`;
+  document.body.append(root);
+  const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+  const win = $<HTMLElement>('.pa-win');
+  const body = $<HTMLElement>('[data-body]');
+  const q = $<HTMLTextAreaElement>('[data-q]');
+
+  const label = () => {
+    $('[data-name]').textContent = o.name[lang];
+    $('[data-tag]').textContent = L('অনলাইন', 'Online') + ' · ' + o.tagline[lang];
+    $('.pa-pill').textContent = L(`${o.name.bn}-কে জিজ্ঞেস করুন`, `Ask ${o.name.en}`);
+    q.placeholder = o.placeholder[lang];
+    $('[data-foot]').textContent = L('AI-এর উত্তর তথ্যের জন্য; মামলায় ব্যবহারের আগে মূল আইন বা রায় মিলিয়ে নিন।', 'AI answers are for information; check the law or judgment itself before relying on it.');
+    root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+  };
+
+  /** an answer: [n] marks become small numbered chips that open the source */
+  const answerHtml = (t: Turn) => {
+    const src = new Map((t.sources ?? []).map((s) => [s.n, s]));
+    const num = (n: number) => (lang === 'en' ? String(n) : String(n).replace(/\d/g, (d) => BN_DIGITS[+d]));
+    const text = esc(t.text).replace(/\[(\d{1,2})\]/g, (_m, n) => {
+      const s = src.get(+n);
+      return s ? `<a class="pa-cite" ${s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener"` : ''} title="${esc(s.label ?? s.title)}">${num(+n)}</a>` : '';
+    }).replace(/\n/g, '<br>');
+    const used = (t.sources ?? []).filter((s) => s.used || t.text.includes(`[${s.n}]`));
+    return `<div class="pa-text">${text}</div>
+      ${used.length ? `<div class="pa-srcs"><div class="pa-srch">${L('উৎস', 'Sources')}</div>${used.map((s) => `<a class="pa-src" data-testid="pa-src" ${s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener"` : ''}><b>${num(s.n)}</b> ${esc(s.label ?? s.title)}</a>`).join('')}</div>` : ''}`;
+  };
+
+  const draw = () => {
+    body.innerHTML = talk.length ? talk.map((t, i) => t.role === 'user'
+      ? `<div class="pa-me" data-testid="pa-me">${esc(t.text)}</div>`
+      : `<div class="pa-ai ${t.error ? 'err' : ''}" data-testid="pa-ai"><span class="pa-logo sm" aria-hidden="true">✦</span><div class="pa-card">${t.error ? esc(t.text) : answerHtml(t)}
+          ${t.error ? '' : `<div class="pa-acts"><button type="button" data-say="${i}" data-testid="pa-say">🔊 ${L('শুনুন', 'Listen')}</button><button type="button" data-copy="${i}">${L('কপি', 'Copy')}</button>
+          ${o.ownerKey?.() ? (t.saved ? `<span class="pa-ok" data-testid="pa-saved">✓ ${L('নোটে রাখা', 'Saved as a note')}</span>` : `<button type="button" data-save="${i}" data-testid="pa-save">${L('নোটে রাখুন', 'Save as note')}</button><button type="button" data-pub="${i}" data-testid="pa-pub">${L('প্রকাশ করুন', 'Publish')}</button>`) : ''}</div>`}</div></div>`).join('')
+      : `<div class="pa-hello" data-testid="pa-hello">${L('আইন, ধারা বা রায় নিয়ে প্রশ্ন করুন — বাংলায় বা ইংরেজিতে। উত্তর আসবে শুধু আইনের বই আর রেফারেন্স থেকে, প্রতিটা কথার পাশে উৎসসহ।', 'Ask about a law, a section or a judgment — in Bangla or English. Answers come only from the law book and the references, each point with its source.')}</div>`;
+    body.scrollTop = body.scrollHeight;
+  };
+
+  const busy = (on: boolean) => {
+    root.classList.toggle('pa-busy', on);
+    if (on) body.insertAdjacentHTML('beforeend', `<div class="pa-ai pa-wait" data-testid="pa-wait"><span class="pa-logo sm">✦</span><div class="pa-card">${L('খুঁজছি…', 'Searching…')}</div></div>`);
+    body.scrollTop = body.scrollHeight;
+  };
+
+  async function send(text: string): Promise<void> {
+    text = text.trim();
+    if (!text || root.classList.contains('pa-busy')) return;
+    const history = talk.slice(-6).map((t) => ({ role: t.role, text: t.text }));
+    talk.push({ role: 'user', text });
+    draw();
+    busy(true);
+    try {
+      const key = o.ownerKey?.();
+      const r = await fetch(o.api + o.path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify({ q: text, history, lang }), signal: AbortSignal.timeout(90000) });
+      const j = await r.json().catch(() => ({})) as { answer?: string; sources?: Source[]; error?: string };
+      if (!r.ok || !j.answer) throw new Error(j.error || `${r.status}`);
+      talk.push({ role: 'ai', text: j.answer, sources: j.sources ?? [] });
+    } catch (e) {
+      talk.push({ role: 'ai', error: true, text: L('উত্তর আনা গেল না', 'No answer came') + ` (${(e as Error).message})` });
+    }
+    keep();
+    busy(false);
+    draw();
+  }
+
+  async function note(i: number, pub: boolean): Promise<void> {
+    const a = talk[i];
+    const asked = talk.slice(0, i).reverse().find((t) => t.role === 'user')?.text ?? '';
+    try {
+      const r = await fetch(o.api + '/ask/notes', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + o.ownerKey!() }, body: JSON.stringify({ q: asked, answer: a.text, sources: (a.sources ?? []).filter((s) => a.text.includes(`[${s.n}]`)), public: pub }) });
+      const j = await r.json() as { id?: number };
+      if (j.id) { a.saved = j.id; keep(); draw(); o.onNote?.(); }
+    } catch { /* the buttons stay */ }
+  }
+
+  body.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    if (b.dataset.say) {
+      const t = talk[+b.dataset.say].text.replace(/\[\d+\]/g, '');
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = /[\u0980-\u09ff]/.test(t) ? 'bn-BD' : 'en-US';
+      speechSynthesis.speak(u);
+    }
+    if (b.dataset.copy) void navigator.clipboard?.writeText(talk[+b.dataset.copy].text);
+    if (b.dataset.save) void note(+b.dataset.save, false);
+    if (b.dataset.pub) void note(+b.dataset.pub, true);
+  });
+
+  // speaking the question, where the browser can (Safari, Chrome)
+  const SR = (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition
+    ?? (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition;
+  if (SR) {
+    const mic = $<HTMLButtonElement>('[data-mic]');
+    mic.hidden = false;
+    mic.onclick = () => {
+      const r = new SR();
+      r.lang = lang === 'en' ? 'en-US' : 'bn-BD';
+      r.interimResults = false;
+      r.onresult = (ev) => { q.value = (q.value ? q.value + ' ' : '') + ev.results[0][0].transcript; };
+      mic.classList.add('on');
+      r.onend = () => mic.classList.remove('on');
+      r.start();
+    };
+  }
+
+  $<HTMLFormElement>('[data-form]').addEventListener('submit', (e) => { e.preventDefault(); const t = q.value; q.value = ''; void send(t); });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $<HTMLFormElement>('[data-form]').requestSubmit(); } });
+  q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Math.min(140, q.scrollHeight) + 'px'; });
+  const open = (ask?: string) => { win.hidden = false; root.classList.add('pa-open'); draw(); if (ask) void send(ask); else q.focus(); };
+  $<HTMLButtonElement>('.pa-fab').onclick = () => (win.hidden ? open() : (win.hidden = true, root.classList.remove('pa-open')));
+  $<HTMLButtonElement>('[data-close]').onclick = () => { win.hidden = true; root.classList.remove('pa-open'); };
+  $<HTMLButtonElement>('[data-new]').onclick = () => { talk = []; keep(); draw(); };
+  root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => (b.onclick = () => { lang = b.dataset.lang as 'bn' | 'en'; label(); draw(); }));
+  label();
+  return { open };
+}
+
+interface SpeechRecognitionLike { lang: string; interimResults: boolean; start(): void; onresult: (e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void; onend: () => void }

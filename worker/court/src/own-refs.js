@@ -21,11 +21,11 @@ const SCHEMA = [
   `CREATE TRIGGER IF NOT EXISTS own_ad AFTER DELETE ON own_refs BEGIN INSERT INTO own_fts(own_fts, rowid, title, cite, kw, secs, text) VALUES ('delete', old.id, old.title, old.cite, old.kw, old.secs, old.text); END`,
   `CREATE TRIGGER IF NOT EXISTS own_au AFTER UPDATE ON own_refs BEGIN INSERT INTO own_fts(own_fts, rowid, title, cite, kw, secs, text) VALUES ('delete', old.id, old.title, old.cite, old.kw, old.secs, old.text); INSERT INTO own_fts(rowid, title, cite, kw, secs, text) VALUES (new.id, new.title, new.cite, new.kw, new.secs, new.text); END`,
 ];
-let ready = false;
+const ready = new WeakSet();
 async function ensure(db) {
-  if (ready) return;
+  if (ready.has(db)) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
-  ready = true;
+  ready.add(db);
 }
 
 /** what Gemini is asked: the page's words as they are (for the owner's own copy), its details, and a summary */

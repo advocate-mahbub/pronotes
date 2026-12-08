@@ -275,3 +275,16 @@ searches; `GET /refs/own/one?id=` gives one with its text; `DELETE /refs/own?id=
 Nothing to set up beyond what is already there: the Worker's `GEMINI_API_KEY` secret and the D1 binding
 (`LAWS_D1_ID`). On the law book the "Your references" part appears only on a device with the admin key
 (the case diary's key, `pn-watch-key`).
+
+### The research assistant (decision 210)
+
+`POST /ask {q, history, lang}` answers a question only from the law book's own sources: Gemini first turns the
+question into a few Bangla and English searches; they run on the laws' text (`sec_fts`), the SCOB judgments
+(`/laws/scob-data.json` on the apps site, with their D1 summaries), published research notes and — with the admin
+key — the owner's own references; Gemini then answers from those numbered extracts alone, citing `[n]`, and says so
+when nothing answers it. The reply is `{answer, sources[{n, kind, title, label, url, used}], searches}`. Two Gemini
+calls per question, on the free tier.
+`/ask/notes`: `GET` lists published notes (all, with the admin key); `POST` (admin) saves an answer as a note or
+`{id, public}` publishes / unpublishes it; `DELETE ?id=` (admin). A published note becomes a source for later
+answers — this is how the owner "teaches" the assistant; no model is trained. Table `notes` + `notes_fts` are made
+on first use. Nothing new to set up.
