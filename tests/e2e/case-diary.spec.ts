@@ -892,3 +892,61 @@ test('law book: AI summaries under a judgment and a law', async ({ page, context
   await expect(en.getByTestId('lb-ai-body')).toContainText('The earlier decision was final.');
   expect(await en.getByTestId('lb-ai-body').innerText()).not.toMatch(/[ঀ-৿]/);
 });
+
+// decisions.md 209: the owner's own references — photo or PDF read by AI, checked, saved, searched, deleted
+test('law book: own references — add from a photo, check, save, find, delete (owner only)', async ({ page, context }) => {
+  await context.route('**/scob-data*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(SCOB)};` }));
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, DELETE' };
+  const kept: Record<string, unknown>[] = [];
+  const seen: string[] = [];
+  await page.route('http://court.test/refs/own**', async (r) => {
+    const req = r.request();
+    if (req.method() === 'OPTIONS') return r.fulfill({ headers: cors, body: '' });
+    seen.push(`${req.method()} ${new URL(req.url()).pathname} ${req.headers()['authorization']}`);
+    const u = new URL(req.url());
+    if (u.pathname === '/refs/own/read') {
+      const b = req.postDataJSON();
+      expect(b.files[0].mime).toMatch(/^image\//);
+      return r.fulfill({ headers: cors, json: { draft: { cite: '45 DLR (AD) 123', src: 'DLR', title: 'Abdul Karim Vs. Rahima Khatun', div: 'AD', year: 1993, date: '12.3.1993', bench: ['Shahabuddin Ahmed'], secs: ['CPC s. 11'], kw: ['res judicata'], text: 'The suit is barred by res judicata.', sum: { bn: { held: 'আগের মামলার রায়ই চূড়ান্ত।', result: 'আপিল খারিজ' }, en: { held: 'The earlier decree is final.', result: 'Appeal dismissed' } } } } });
+    }
+    if (req.method() === 'POST') { kept.push({ ...req.postDataJSON(), id: kept.length + 1 }); return r.fulfill({ headers: cors, json: { id: kept.length } }); }
+    if (req.method() === 'DELETE') { kept.splice(0, 1); return r.fulfill({ headers: cors, json: { ok: true } }); }
+    if (u.pathname === '/refs/own/one') return r.fulfill({ headers: cors, json: { ref: kept[0] } });
+    const m = u.searchParams.get('m') ?? '';
+    const refs = kept.filter((x) => !m || JSON.stringify(x).toLowerCase().includes(m.replace(/"/g, '').toLowerCase()));
+    return r.fulfill({ headers: cors, json: { refs, total: kept.length } });
+  });
+  // without the admin key there is no own section
+  await page.goto(APPS + '/laws/?tab=refs');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  await expect(page.getByTestId('lb-ref').first()).toBeVisible();
+  await expect(page.getByTestId('lb-own')).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'owner-key'));
+  await page.reload();
+  await expect(page.getByTestId('lb-own-count')).toContainText('০');
+  await page.getByTestId('lb-own-add').click();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.getByTestId('lb-own-files').setInputFiles({ name: 'page.png', mimeType: 'image/png', buffer: png });
+  await page.getByTestId('lb-own-read').click();
+  await expect(page.getByTestId('lb-own-cite')).toHaveValue('45 DLR (AD) 123');
+  await expect(page.getByTestId('lb-own-sum')).toContainText('আগের মামলার রায়ই চূড়ান্ত');
+  // the owner corrects a field before saving
+  await page.getByTestId('lb-own-title').fill('Abdul Karim Vs. Rahima Khatun and others');
+  await page.getByTestId('lb-own-save').click();
+  await expect(page.getByTestId('lb-own-form')).toHaveCount(0);
+  expect(kept[0]).toMatchObject({ title: 'Abdul Karim Vs. Rahima Khatun and others', secs: ['CPC s. 11'], year: 1993 });
+  await expect(page.getByTestId('lb-own-ref')).toHaveCount(1);
+  expect(seen.every((s) => s.endsWith('Bearer owner-key'))).toBe(true);
+  // found by the search box, and shown alone with the source "your references"
+  await page.getByTestId('lb-search').fill('barred');
+  await expect(page.getByTestId('lb-own-ref')).toHaveCount(1);
+  await page.getByTestId('lb-ref-src').selectOption('own');
+  await expect(page.locator('.lb-scob')).toBeHidden();
+  await page.getByTestId('lb-own-text').locator('summary').click();
+  await expect(page.getByTestId('lb-own-text')).toContainText('barred by res judicata');
+  // delete: two taps
+  await page.getByTestId('lb-own-del').click();
+  await page.getByTestId('lb-own-del').click();
+  await expect(page.getByTestId('lb-own-ref')).toHaveCount(0);
+});

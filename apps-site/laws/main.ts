@@ -22,6 +22,7 @@ import { sectionAsk, type SectionAsk } from './section';
 import { parseQuery, isAdvanced, textPasses, yearPasses, buildQuery, ftsMatch } from './query';
 import { RESULT as RESULTS } from './refs';
 import { sumBox, wireSums } from './ai-sum';
+import { ownRefs, ownerKey } from './own-refs';
 import { scob, scobError, findRefs, refItem, indianKanoon, type Words } from './refs-view';
 
 export interface Law { id: number; t: string; n: string; y: string; r: boolean; k: 'l' | 'a' | 'b' }
@@ -83,6 +84,8 @@ const state = {
   tab: (['refs', 'all'].includes(P.get('tab') ?? '') ? P.get('tab') : 'laws') as Tab,
   div: (['AD', 'HCD'].includes(P.get('div') ?? '') ? P.get('div') : '') as '' | 'AD' | 'HCD',
   ry: P.get('ry') ?? '', rShown: 40,
+  /** which references: all, SCOB, or the owner's own (decisions.md 209; the owner's only with the admin key) */
+  rsrc: (['scob', 'own'].includes(P.get('src') ?? '') ? P.get('src') : '') as '' | 'scob' | 'own',
 };
 
 export function search(q: string, o: { view: View; b: string; s: string; kind: Kind; sort?: Sort }): Law[] {
@@ -198,13 +201,15 @@ const W: Words = { en, L, N, esc };
 const inside = root.querySelector<HTMLElement>('.lb-inside')!;
 // the AI summaries under each law and judgment, read when opened (decisions.md 208)
 wireSums(root, COURT_API, W);
+// the owner's own references (decisions.md 209)
+const OWN = COURT_API && ownerKey() ? ownRefs(COURT_API, W, () => draw()) : null;
 input.value = state.q;
 
 /** the address keeps the view, branch, subject and search, so a list can be sent as a link */
 function keepUrl(): void {
   const u = new URL(location.href);
   for (const [k, v] of [['view', state.view === 'practice' ? '' : state.view], ['b', state.b], ['cat', state.s], ['q', state.q], ['sort', state.sort === 'new' ? '' : state.sort],
-    ['tab', state.tab === 'laws' ? '' : state.tab], ['div', state.tab === 'refs' ? state.div : ''], ['ry', state.tab === 'refs' ? state.ry : '']] as const) {
+    ['tab', state.tab === 'laws' ? '' : state.tab], ['src', state.tab === 'refs' ? state.rsrc : ''], ['div', state.tab === 'refs' ? state.div : ''], ['ry', state.tab === 'refs' ? state.ry : '']] as const) {
     if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
   }
   u.searchParams.delete('go');
@@ -362,16 +367,23 @@ function drawRefs(): void {
       <select class="lb-select" data-ref-div data-testid="lb-ref-div" aria-label="${L('বিভাগ', 'Division')}">
         <option value="">${L('দুই বিভাগ', 'Both divisions')}</option><option value="AD" ${state.div === 'AD' ? 'selected' : ''}>${L('আপিল বিভাগ', 'Appellate Division')}</option><option value="HCD" ${state.div === 'HCD' ? 'selected' : ''}>${L('হাইকোর্ট বিভাগ', 'High Court Division')}</option></select>
       <select class="lb-select" data-ref-year data-testid="lb-ref-year" aria-label="${L('সাল', 'Year')}"><option value="">${L('সব সাল', 'All years')}</option>${years.map((y) => `<option value="${y}" ${state.ry === String(y) ? 'selected' : ''}>${N(y)}</option>`).join('')}</select>
+      ${OWN ? `<select class="lb-select" data-ref-src data-testid="lb-ref-src" aria-label="${L('উৎস', 'Source')}"><option value="">${L('সব উৎস', 'All sources')}</option><option value="scob" ${state.rsrc === 'scob' ? 'selected' : ''}>SCOB</option><option value="own" ${state.rsrc === 'own' ? 'selected' : ''}>${L('নিজের রেফারেন্স', 'Your references')}</option></select>` : ''}
     </div>
+    ${OWN && state.rsrc !== 'scob' ? '<section class="lb-own" data-testid="lb-own"></section>' : ''}
+    <div class="lb-scob" ${OWN && state.rsrc === 'own' ? 'hidden' : ''}>
     ${!d ? `<p class="lb-count" data-testid="lb-ref-wait">${scobError() ? L(`রেফারেন্সের তালিকা খোলা যায়নি (${esc(scobError())}); পাতাটা আবার খুলুন।`, `The list of references did not open (${esc(scobError())}); open the page again.`) : L('খুলছে…', 'Opening…')}</p>`
       : !d.cases.length ? `<p class="lb-count" data-testid="lb-ref-empty">${L('SCOB এখনো আনা হয়নি। GitHub-এ “SCOB update” workflow চালালে প্রথমবার ২০১৫ থেকে সব খণ্ড আসবে।', 'SCOB has not been read yet. Running the “SCOB update” workflow on GitHub brings every volume from 2015.')}</p>`
       : `<p class="lb-count" data-testid="lb-ref-count">${L(`${N(found.length)}টি মামলা${state.q.trim() ? '' : ` · ${N(d.volumes.length)}টি খণ্ড`}`, `${found.length} cases${state.q.trim() ? '' : ` · ${d.volumes.length} volumes`}`)} ${indianKanoon(state.q, W)}</p>
         <ul class="lb-ref-list">${found.slice(0, state.rShown).map((r) => refItem(r, W)).join('')}</ul>
         ${found.length > state.rShown ? `<button type="button" class="lb-more" data-ref-more data-testid="lb-ref-more">${L('আরও দেখুন', 'Show more')}</button>` : ''}`}
+    </div>
     <p class="lb-src">${L('তথ্য: supremecourt.gov.bd (SCOB)। শিরোনামে চাপলে রায়ের নিজের পাতা খোলে। খোঁজা যায় আইন ও ধারা (যেমন ৪২, সুনির্দিষ্ট প্রতিকার), বিষয়, পক্ষ, বিচারপতি, সাইটেশন বা সাল দিয়ে।', 'Source: supremecourt.gov.bd (SCOB). The title opens the judgment’s own page. Search by law and section (e.g. 42, Specific Relief Act), subject, party, judge, citation or year.')}</p>`;
   refsBox.querySelector<HTMLSelectElement>('[data-ref-div]')!.onchange = (e) => { state.div = (e.target as HTMLSelectElement).value as '' | 'AD' | 'HCD'; state.rShown = 40; draw(); };
   refsBox.querySelector<HTMLSelectElement>('[data-ref-year]')!.onchange = (e) => { state.ry = (e.target as HTMLSelectElement).value; state.rShown = 40; draw(); };
   refsBox.querySelector<HTMLButtonElement>('[data-ref-more]')?.addEventListener('click', () => { state.rShown += 40; draw(); });
+  refsBox.querySelector<HTMLSelectElement>('[data-ref-src]')?.addEventListener('change', (e) => { state.rsrc = (e.target as HTMLSelectElement).value as '' | 'scob' | 'own'; draw(); });
+  const own = refsBox.querySelector<HTMLElement>('.lb-own');
+  if (OWN && own) { const pq = parseQuery(state.q); void OWN.draw(own, ftsMatch(pq, pq.rest)); }
 }
 
 // ── inside the laws' own text (decisions.md 206): the Worker searches D1 ─────────────────────────────────────
