@@ -218,7 +218,8 @@ with no copy either, `law` is the law's archive.org address and `why` the reason
 
 `GET /law/full?act=11` reads bdlaws' one-page copy of the law (`act-details-11.html`, same http and archive.org
 fallbacks) and answers with its title and text blocks; the law book's PDF button lays them out for the browser's
-print. Without an answer (30 seconds at most) the PDF tab says why and links archive.org's copy and bdlaws.
+print. Since decision 205 the law book's PDF button opens bdlaws' own print page (`act-print-<id>.html`) instead;
+`/law/full` stays for later use.
 
 ## The owner's own cases in the cause lists (decisions.md 199)
 

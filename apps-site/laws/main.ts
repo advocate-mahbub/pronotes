@@ -19,6 +19,8 @@ import changesData from './laws-changes.json';
 import { daysBefore, since, touching, type Change } from './changes.js';
 import { sound } from './search';
 import { sectionAsk, type SectionAsk } from './section';
+import { parseQuery, isAdvanced, textPasses, yearPasses, buildQuery } from './query';
+import { RESULT as RESULTS } from './refs';
 import { scob, scobError, findRefs, refItem, indianKanoon, type Words } from './refs-view';
 
 export interface Law { id: number; t: string; n: string; y: string; r: boolean; k: 'l' | 'a' | 'b' }
@@ -120,50 +122,8 @@ function sectionLaws(ask: SectionAsk): Law[] {
     .sort((a, b) => b.w - a.w || b.p - a.p || a.i - b.i).map((x) => x.l).slice(0, 3);
 }
 /** the Constitution (English, and its Bangla text) is in articles, not sections */
-/**
- * The PDF button (decisions.md 199): the whole law, from bdlaws through the Worker, laid out for paper in a new tab
- * and the print sheet opened, where "Save as PDF" (on iPhone/iPad: Print → share → Save to Files) makes the file.
- * The tab opens at once, on the tap (a phone allows a new tab only then), and fills when the text has come.
- * Without the Worker, or when bdlaws does not answer, the tab goes to bdlaws' own one-page copy of the law.
- */
-async function lawPdf(l: Law): Promise<void> {
-  const page = `https://bdlaws.minlaw.gov.bd/act-details-${l.id}.html`;
-  const w = window.open('', '_blank');
-  if (!w) { location.href = page; return; }
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(l.t)}</title><p style="font-family:sans-serif;padding:24px">${L('আইনটা আনা হচ্ছে…', 'Fetching the law…')}</p>`);
-  if (!COURT_API) { w.location.href = page; return; }
-  // bdlaws down or slow (decisions.md 204): the tab says so and gives both addresses, never a blank page
-  const failed = (why: string, law?: string) => {
-    const arch = law && law !== page ? law : `https://web.archive.org/web/2026/${page}`;
-    w.document.open();
-    w.document.write(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(l.t)}</title>
-<div style="font-family:sans-serif;padding:24px;line-height:1.6"><h2 style="margin:0 0 8px">${esc(l.t)}</h2>
-<p>${L('bdlaws থেকে আইনটা আনা গেল না', 'The law could not be fetched from bdlaws')} (${esc(why)}).</p>
-<p><a href="${esc(arch)}">${L('archive.org-এর কপি খুলুন', 'Open archive.org’s copy')}</a> · <a href="${esc(page)}">${L('bdlaws-এ খুলুন', 'Open on bdlaws')}</a></p></div>`);
-    w.document.close();
-  };
-  try {
-    const r = await fetch(`${COURT_API}/law/full?act=${l.id}`, { signal: AbortSignal.timeout(30000) });
-    const j = await r.json() as { title?: string; blocks?: { h?: boolean; t: string }[]; source?: string; error?: string; law?: string };
-    if (!j.blocks?.length) { failed(j.error || `Worker ${r.status}`, j.law); return; }
-    const body = j.blocks.map((b) => (b.h ? `<h2>${esc(b.t)}</h2>` : `<p>${esc(b.t)}</p>`)).join('\n');
-    w.document.open();
-    w.document.write(`<!doctype html><html lang="${en ? 'en' : 'bn'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(l.t)}</title><style>
-@page { size: A4; margin: 18mm 16mm; }
-body { font-family: Kalpurush, "Noto Sans Bengali", "Noto Serif Bengali", serif; font-size: 12.5pt; line-height: 1.55; color: #000; max-width: 820px; margin: 0 auto; padding: 16px; }
-h1 { font-size: 18pt; text-align: center; margin: 0 0 4px; } h2 { font-size: 13.5pt; margin: 16px 0 4px; break-after: avoid; }
-p { margin: 0 0 6px; text-align: justify; } .src { font-size: 9pt; color: #555; text-align: center; margin-bottom: 14px; }
-@media print { .noprint { display: none; } }
-</style></head><body>
-<p class="noprint" style="font-family:sans-serif;font-size:14px;background:#eef;padding:8px 10px;border-radius:8px">${L('PDF সেভ করতে: প্রিন্ট → "Save as PDF" (iPhone/iPad-এ প্রিন্ট → শেয়ার → Save to Files)।', 'To save a PDF: Print → “Save as PDF” (on iPhone/iPad: Print → share → Save to Files).')} <button onclick="print()">${L('প্রিন্ট', 'Print')}</button></p>
-<h1>${esc(l.t)}</h1><div class="src">${esc(j.source ?? page)} · ${new Date().toISOString().slice(0, 10)}</div>
-${body}
-</body></html>`);
-    w.document.close();
-    setTimeout(() => { try { w.focus(); w.print(); } catch { /* the button is there */ } }, 400);
-  } catch (e) { failed((e as Error).name === 'TimeoutError' ? L('৩০ সেকেন্ডে উত্তর আসেনি', 'no answer in 30 seconds') : (e as Error).message || 'network'); }
-}
+/** bdlaws' own print page of the whole law (decisions.md 205): one page, laid out for paper, with its print button */
+const printPage = (l: Law) => `https://bdlaws.minlaw.gov.bd/act-print-${l.id}.html`;
 const isConstitution = (l: Law) => /constitution|সংবিধান/i.test(l.t) && !/amendment|সংশোধন/i.test(l.t);
 
 const root = document.getElementById('lb')!;
@@ -183,6 +143,23 @@ root.innerHTML = `
   <div data-testid="lb-alert-box"></div>
   <details class="lb-recent" data-testid="lb-recent" ${RECENT.length ? '' : 'hidden'}></details>
   <input class="lb-search" type="search" enterkeyhint="go" data-testid="lb-search" placeholder="${L('যেমন: পারিবারিক আদালত, ২০২৩, বা ধারা: ৪৯৮, দণ্ডবিধি', 'e.g. Family Courts, 2023, or a section: 498, Penal Code')}" aria-label="${L('আইন খুঁজুন', 'Search laws')}" />
+  <details class="lb-adv" data-testid="lb-adv"><summary data-testid="lb-adv-open">${L('অ্যাডভান্সড সার্চ', 'Advanced search')}</summary>
+    <div class="lb-adv-grid">
+      <label>${L('কোথায় খুঁজবেন', 'Search in')}<select data-adv="where" data-testid="lb-adv-where"><option value="laws">${L('আইন', 'Laws')}</option><option value="refs">${L('রেফারেন্স (SCOB)', 'References (SCOB)')}</option><option value="all">${L('আইন + রেফারেন্স', 'Laws + references')}</option></select></label>
+      <label>${L('এই সব শব্দ', 'All these words')}<input data-adv="all" data-testid="lb-adv-all" placeholder="${L('যেমন: ৪২ সুনির্দিষ্ট প্রতিকার', 'e.g. 42 Specific Relief Act')}"></label>
+      <label>${L('হুবহু এই কথা', 'This exact phrase')}<input data-adv="phrase" data-testid="lb-adv-phrase" placeholder="res judicata"></label>
+      <label>${L('এর যেকোনো একটা', 'Any of these')}<input data-adv="any" data-testid="lb-adv-any" placeholder="${L('যেমন: eviction উচ্ছেদ', 'e.g. eviction tenancy')}"></label>
+      <label>${L('এই শব্দগুলো বাদ', 'None of these')}<input data-adv="not" data-testid="lb-adv-not" placeholder="criminal"></label>
+      <label>${L('সাল থেকে', 'Year from')}<input data-adv="from" data-testid="lb-adv-from" inputmode="numeric" placeholder="1990"></label>
+      <label>${L('সাল পর্যন্ত', 'Year to')}<input data-adv="to" data-testid="lb-adv-to" inputmode="numeric" placeholder="2025"></label>
+      <label class="lb-adv-ref">${L('বিচারপতি (রেফারেন্স)', 'Judge (references)')}<input data-adv="judge" data-testid="lb-adv-judge" placeholder="Obaidul Hassan"></label>
+      <label class="lb-adv-ref">${L('বিভাগ (রেফারেন্স)', 'Division (references)')}<select data-adv="div" data-testid="lb-adv-div"><option value="">${L('দুই বিভাগ', 'Both')}</option><option value="AD">${L('আপিল বিভাগ', 'Appellate Division')}</option><option value="HCD">${L('হাইকোর্ট বিভাগ', 'High Court Division')}</option></select></label>
+      <label class="lb-adv-ref">${L('ফলাফল (রেফারেন্স)', 'Result (references)')}<select data-adv="res" data-testid="lb-adv-res"><option value="">${L('যেকোনো', 'Any')}</option>${Object.entries(RESULTS).map(([k, [b, e]]) => `<option value="${k}">${L(b, e)}</option>`).join('')}</select></label>
+    </div>
+    <div class="lb-adv-go"><button type="button" class="lb-chip-btn" data-testid="lb-adv-go">${L('খুঁজুন', 'Search')}</button>
+      <button type="button" class="lb-chip-btn" data-testid="lb-adv-clear">${L('মুছুন', 'Clear')}</button></div>
+    <p class="lb-src">${L('সার্চ বক্সেও সরাসরি লেখা যায়: "হুবহু কথা" · -বাদ · a OR b · বিচারপতি:নাম · সাল:২০১৫..২০২৫ · বিভাগ:আপিল · ফলাফল:খারিজ', 'You can also type these in the box: "exact phrase" · -not · a OR b · judge:name · year:2015..2025 · div:AD · result:dismissed')}</p>
+  </details>
   <div class="lb-section" data-testid="lb-section" hidden></div>
   <div class="lb-refs-peek lb-laws-only" data-testid="lb-refs-peek" hidden></div>
   <section class="lb-refs" data-testid="lb-refs" hidden></section>
@@ -259,7 +236,7 @@ function item(l: Law): string {
     <li class="lb-item ${l.r ? 'off' : ''}" data-testid="lb-item">
       <a class="lb-title" href="${link(l)}" target="_blank" rel="noopener" data-testid="lb-link">${esc(l.t)} <span class="lb-out" aria-hidden="true">↗</span></a>
       <div class="lb-acts">
-        <button type="button" class="lb-pdf" data-pdf="${l.id}" data-testid="lb-pdf" aria-label="${L('এই আইনের PDF', 'This law as PDF')}">PDF</button>
+        <a class="lb-pdf" href="${printPage(l)}" target="_blank" rel="noopener" data-testid="lb-pdf" title="${L('bdlaws-এর প্রিন্ট পাতা: প্রিন্ট → Save as PDF', 'bdlaws’ print page: Print → Save as PDF')}" aria-label="${L('এই আইনের PDF (প্রিন্ট পাতা)', 'This law as PDF (print page)')}">PDF</a>
         <button type="button" class="lb-star" data-star="${l.id}" aria-pressed="${stars.has(l.id)}" aria-label="${L('আমার আইনে রাখুন', 'Keep in my laws')}" data-testid="lb-star">${stars.has(l.id) ? '★' : '☆'}</button>
       </div>
       <div class="lb-meta"><span>${esc(noText(l))}</span>
@@ -338,6 +315,9 @@ function drawSection(ask: SectionAsk | null): void {
 // ── the reported cases (decisions.md 196, 203): the same search, in the Supreme Court Online Bulletin ──────────
 const refAsk = () => ({ q: state.q, div: state.tab === 'refs' ? state.div : '' as const, year: state.tab === 'refs' ? state.ry : '' });
 function drawModes(): void {
+  // the advanced panel's "search in" follows the tab
+  const where = root.querySelector<HTMLSelectElement>('[data-adv="where"]');
+  if (where) where.value = state.tab;
   const d = state.q.trim() || state.tab !== 'laws' ? scob(draw) : null;
   const n = d && state.q.trim() ? findRefs(d, { q: state.q, div: '', year: '' }).length : -1;
   const tab = (id: Tab, t: string, extra = '') => `<button type="button" role="tab" class="lb-bar-tab" data-tab="${id}" data-testid="lb-tab-${id}" aria-selected="${state.tab === id}" ${state.tab === id ? 'aria-current="page"' : ''}>${t}${extra}</button>`;
@@ -385,14 +365,18 @@ function draw(): void {
     : L('যেমন: পারিবারিক আদালত, ২০২৩, বা ধারা: ৪৯৮, দণ্ডবিধি', 'e.g. Family Courts, 2023, or a section: 498, Penal Code');
   drawModes();
   keepUrl();
+  // the advanced words (query.ts; decisions.md 205) are taken out; what is left is the usual search
+  const pq = parseQuery(state.q);
   // a section search lists the law by its name (the number is the section's, not part of a name)
-  const ask = sectionAsk(state.q);
+  const ask = sectionAsk(pq.rest);
   drawSection(ask);
   if (state.tab === 'refs') { drawRefs(); return; }
   drawPeek();
   drawFilters();
-  const q = ask ? ask.law : state.q;
-  const found = search(q, { view: state.view, b: state.b, s: state.s, kind: state.kind, sort: state.sort });
+  const q = ask ? ask.law : pq.rest;
+  let found = search(q, { view: state.view, b: state.b, s: state.s, kind: state.kind, sort: state.sort });
+  // a law's name and year: the phrases, the not-words, either-or and the years (judge, division and result are the cases')
+  if (isAdvanced(pq)) found = found.filter((l) => yearPasses(pq, +toLatin(l.y)) && textPasses(pq, `${l.t} ${(ALIASES[String(l.id)] ?? []).join(' ')}`));
   count.textContent = L(`${N(found.length)}টা পাওয়া গেছে`, `${found.length} found`);
   list.innerHTML = found.slice(0, state.shown).map(item).join('')
     + (found.length > state.shown ? `<li><button class="lb-more" data-testid="lb-more">${L('আরও দেখুন', 'Show more')}</button></li>` : '')
@@ -404,7 +388,6 @@ function draw(): void {
     draw();
   }));
   list.querySelector<HTMLButtonElement>('.lb-more')?.addEventListener('click', () => { state.shown += 100; draw(); });
-  list.querySelectorAll<HTMLButtonElement>('[data-pdf]').forEach((b) => (b.onclick = () => void lawPdf(BYID.get(+b.dataset.pdf!)!)));
   list.querySelectorAll<HTMLButtonElement>('[data-star]').forEach((b) => (b.onclick = () => {
     const id = +b.dataset.star!;
     if (stars.has(id)) stars.delete(id); else stars.add(id);
@@ -421,6 +404,22 @@ input.addEventListener('keydown', (e) => {
   draw();
   if (firstSection && state.tab !== 'refs') { e.preventDefault(); window.open(firstSection, '_blank', 'noopener'); }
 });
+// the advanced panel writes the same words into the box (decisions.md 205)
+{
+  const adv = root.querySelector<HTMLDetailsElement>('.lb-adv')!;
+  const v = (k: string) => adv.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-adv="${k}"]`)!;
+  adv.querySelector('[data-testid="lb-adv-go"]')!.addEventListener('click', () => {
+    const q = buildQuery({ all: v('all').value, phrase: v('phrase').value, any: v('any').value, not: v('not').value, judge: v('judge').value, from: v('from').value, to: v('to').value, div: v('div').value, res: v('res').value });
+    state.tab = v('where').value as Tab;
+    state.q = input.value = q;
+    state.shown = 60; state.rShown = 40;
+    draw();
+  });
+  adv.querySelector('[data-testid="lb-adv-clear"]')!.addEventListener('click', () => {
+    adv.querySelectorAll<HTMLInputElement>('input').forEach((x) => (x.value = ''));
+    adv.querySelectorAll<HTMLSelectElement>('select:not([data-adv="where"])').forEach((x) => (x.value = ''));
+  });
+}
 input.addEventListener('input', () => { clearTimeout(t); t = window.setTimeout(() => { state.q = input.value; state.shown = 60; draw(); }, 120); });
 subjectSel.onchange = () => { state.s = subjectSel.value; state.shown = 60; draw(); };
 sortSel.onchange = () => { state.sort = sortSel.value as Sort; state.shown = 60; draw(); };

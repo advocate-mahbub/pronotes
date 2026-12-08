@@ -10,7 +10,7 @@ code fits together) and [`decisions.md`](decisions.md) (every product decision, 
 > মালিক merge করেন। অন্য কেউ (বা অন্য AI) কাজ ধরতে চাইলে এই ফাইল, `AGENTS.md`, `docs/ARCHITECTURE.md` আর
 > `docs/decisions.md`-এর শেষের সারিগুলো পড়ে শুরু করবেন। নিচে "Next work" অংশে পরের কাজের তালিকা আছে।
 
-Last updated: 2026-12-08 (decisions up to **204**).
+Last updated: 2026-12-08 (decisions up to **205**).
 
 ---
 
@@ -91,7 +91,7 @@ Grouped by area; the number is the decision row in `docs/decisions.md` where the
 | Apps (▦) | Title chart, inheritance & hissa, law dictionary, law book, case diary, lawyers' directory (admin), own web apps, Craft apps | 67–69, 75, 81, 91, 92, 96, 105, 107–111, 113–148 |
 | Contacts & files | Contacts like a phone's (WhatsApp ✓/✗, my card, side panel); File → Open (Word, old Word, PDF, Illustrator, EPS, AutoCAD); header & footer; Bijoy for a whole draft; paste options | 173–179 |
 | Typing | Live voice pauses when the app is left (also while still starting) and listens anew on return; Tab key like Word | 192, 202 |
-| Law book | 1,689 laws (bdlaws index, weekly update), branches/subjects, repeal chains, recent changes; a section search ("498, Penal Code") opens the section's own page through the Worker; PDF of a whole law; **References tab**: the Supreme Court Online Bulletin (SCOB, 2015–2025, 729 cases); the bar's tabs: Laws, References, Laws + references, one search box; bdlaws down → archive.org's copy | 119, 123, 125, 130, 131, 193, 194, 196, 199, 201–204 |
+| Law book | 1,689 laws (bdlaws index, weekly update), branches/subjects, repeal chains, recent changes; a section search ("498, Penal Code") opens the section's own page through the Worker; PDF of a whole law; **References tab**: the Supreme Court Online Bulletin (SCOB, 2015–2025, 444 judgments); the bar's tabs: Laws, References, Laws + references, one search box; bdlaws down → archive.org's copy; PDF = bdlaws' own print page (act-print); advanced search in the box and a panel ("phrase", -not, OR, judge:, year:, div:, result:) | 119, 123, 125, 130, 131, 193, 194, 196, 199, 201–205 |
 | Case diary | Cases, hearings, calendar, time limits, cause-list search (benches, tender no., Main/Annex/Bijoy 71 building and court no.), advocates' watch list (admin) with strict names and "my cases" by number, locked cloud backup | 126–148, 188, 193, 194, 199 |
 | Legal news (`/legal-news/`) | Bangladesh and international sources (RSS, sitemaps, gazette, land portal, Supreme Court and judiciary notices, new laws from the law book; blocked papers through Google News, Bing News when Google refuses), 8 a.m. e-mail digest with a test button, AI stories (Gemini, model fallback), owner's own sources, SMS/WhatsApp/Facebook inbox, R2 + archive.org archive, owner-only PDF; a list's headline+lede cut back to the headline | 180–183, 185–187, 189–191, 195, 197, 198, 200, 202, 204 |
 
@@ -110,7 +110,11 @@ Ribbon plan (see [`ribbon-plan.md`](ribbon-plan.md)):
 
 Open items from the legal tools (December 2026):
 
-- SCOB data quality: key words and bench are weak (first run: 729 cases, key words on few). Add the GitHub secret
+- Law book plan, decision 205: step 2 the laws' own text in Cloudflare D1 (search inside laws, by section), step 3
+  SCOB full text and AI summaries (judgments and laws, folded under each title), step 4 own references (DLR/MLR
+  copies the owner adds; owner-only storage), step 5 more court sources. Indian Kanoon stays a link for now.
+
+- SCOB data quality: key words and bench are weak (444 judgments after joining pieces of one judgment, key words on few). Add the GitHub secret
   `GEMINI_API_KEY` (optional `GEMINI_MODEL`) and run **SCOB update** with "Read every volume again" for summaries.
 - Check on the live Worker after each deploy: `/news/health` (Bing for the papers Google refuses, the "new laws"
   source), `/law/section?act=11&s=498` (bdlaws over http after the https 525), `/law/full?act=11`, the admin box's AI
