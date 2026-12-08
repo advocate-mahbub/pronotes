@@ -40,6 +40,10 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
   };
 
   /** one of the owner's references, as the SCOB ones are shown, marked as the owner's */
+  /** full texts already read, by id: a list drawn again (a new search, a save) keeps them */
+  const texts = new Map<number, string>();
+  /** the newest list asked for; an older answer arriving late is dropped */
+  let drawn = 0;
   const item = (r: Own) => `<li class="lb-ref lb-own-ref" data-testid="lb-own-ref" data-own="${r.id}">
     <div class="lb-ref-t">${esc(r.title || r.cite)} <span class="lb-chip on">${L('নিজের', 'Mine')}${r.src ? ' · ' + esc(r.src) : ''}</span></div>
     <div class="lb-ref-meta"><b>${esc(r.cite)}</b>${r.div ? ' · ' + (r.div === 'AD' ? L('আপিল বিভাগ', 'Appellate Division') : L('হাইকোর্ট বিভাগ', 'High Court Division')) : ''}${r.date ? ' · ' + esc(r.date) : r.year ? ' · ' + N(r.year) : ''}</div>
@@ -47,16 +51,18 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
     <div class="lb-ref-tags">${r.secs.slice(0, 4).map((x) => `<span class="lb-ref-sec">${esc(x)}</span>`).join('')}${r.kw.slice(0, 5).map((k) => `<span class="lb-ref-kw">${esc(k)}</span>`).join('')}</div>
     ${r.snip ? `<p class="lb-ref-sum">${esc(r.snip).replace(/«/g, '<mark>').replace(/»/g, '</mark>')}</p>` : ''}
     <details class="lb-ai"><summary>${L('AI সারাংশ', 'AI summary')}</summary><div class="lb-ai-body">${sumHtml('scob', { found: !!r.sum, data: r.sum as never }, w)}</div></details>
-    <details class="lb-ai" data-own-text="${r.id}" data-testid="lb-own-text"><summary>${L('পুরো লেখা', 'Full text')}</summary><div class="lb-ai-body lb-own-body">${L('খুলছে…', 'Opening…')}</div></details>
+    <details class="lb-ai" data-own-text="${r.id}" data-testid="lb-own-text" ${texts.has(r.id!) ? 'data-done="1"' : ''}><summary>${L('পুরো লেখা', 'Full text')}</summary><div class="lb-ai-body lb-own-body">${texts.has(r.id!) ? esc(texts.get(r.id!)!) : L('খুলছে…', 'Opening…')}</div></details>
     <div class="lb-own-acts"><button type="button" class="lb-chip-btn" data-own-edit="${r.id}" data-testid="lb-own-edit">${L('এডিট', 'Edit')}</button>
       <button type="button" class="lb-chip-btn" data-own-del="${r.id}" data-testid="lb-own-del">${L('মুছুন', 'Delete')}</button></div>
   </li>`;
 
   /** the owner's references for a search (an FTS match; empty: the newest) into `box` */
   async function draw(box: HTMLElement, m: string): Promise<void> {
+    const mine = ++drawn;
     box.innerHTML = `<p class="lb-count">${L('নিজের রেফারেন্স খুলছে…', 'Opening your references…')}</p>`;
     try {
       const j = await call(`/refs/own?limit=50${m ? '&m=' + encodeURIComponent(m) : ''}`) as { refs: Own[]; total: number };
+      if (mine !== drawn) return;
       box.innerHTML = `<div class="lb-peek-head"><span data-testid="lb-own-count">${m ? L(`নিজের রেফারেন্সে ${N(j.refs.length)}টি`, `${j.refs.length} in your references`) : L(`নিজের রেফারেন্স (${N(j.total)}টি)`, `Your references (${j.total})`)}</span>
           <button type="button" class="lb-chip-btn" data-own-add data-testid="lb-own-add">+ ${L('রেফারেন্স যোগ করুন', 'Add a reference')}</button></div>
         <ul class="lb-ref-list">${j.refs.map(item).join('')}</ul>`;
@@ -74,8 +80,9 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
       box.querySelectorAll<HTMLDetailsElement>('[data-own-text]').forEach((d) => d.addEventListener('toggle', async () => {
         if (!d.open || d.dataset.done) return;
         const one = await call(`/refs/own/one?id=${d.dataset.ownText}`) as { ref: Own };
-        d.querySelector('.lb-own-body')!.textContent = one.ref.text || L('লেখা রাখা হয়নি', 'No text was kept');
-        d.dataset.done = '1';
+        texts.set(+d.dataset.ownText!, one.ref.text || L('লেখা রাখা হয়নি', 'No text was kept'));
+        // the list may have been drawn again meanwhile: write into the one on the page now
+        document.querySelectorAll<HTMLDetailsElement>(`[data-own-text="${d.dataset.ownText}"]`).forEach((x) => { x.querySelector('.lb-own-body')!.textContent = texts.get(+d.dataset.ownText!)!; x.dataset.done = '1'; });
       }));
     } catch (e) {
       box.innerHTML = `<p class="lb-count" data-testid="lb-own-error">${L('নিজের রেফারেন্স খোলা গেল না', 'Your references did not open')} (${esc((e as Error).message)})</p>`;

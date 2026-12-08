@@ -1,6 +1,7 @@
 /**
  * The case diary's data (decisions.md 121): kept on this device only (IndexedDB), and in the owner's own backups —
- * never on GitHub or any server. A case, and its dates: each date says what it was fixed for (পদক্ষেপ) and, once
+ * never on GitHub or any server (one exception, by the owner's choice: ProNotesAI sends a question's table to the
+ * Worker and Gemini, not kept — ai-data.ts, decisions.md 211). A case, and its dates: each date says what it was fixed for (পদক্ষেপ) and, once
  * the day has passed, what happened. The paper diary's five columns come from this:
  *   পূর্ববর্তী তারিখ | আদালতের নাম | মামলা নং/পক্ষগণের নাম | পদক্ষেপ | পরবর্তী তারিখ
  * The functions here are pure (lists in, lists out), so they are tested without a browser.

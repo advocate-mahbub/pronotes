@@ -207,7 +207,7 @@ const OWN = COURT_API && ownerKey() ? ownRefs(COURT_API, W, () => draw()) : null
 // the research assistant: answers only from the laws, the judgments and the notes, with sources (decisions.md 210)
 if (COURT_API) {
   mountAssistant({
-    api: COURT_API, path: '/ask', lang: en ? 'en' : 'bn', store: 'pn-ask-research', ownerKey: () => ownerKey(),
+    api: COURT_API, path: '/ask', lang: en ? 'en' : 'bn', store: 'pn-ask-research', ownerKey: () => ownerKey(), notes: true,
     name: { bn: 'রিসার্চ সহকারী', en: 'Research Assistant' },
     tagline: { bn: 'আইন ও রায় থেকে উত্তর', en: 'Answers from the laws and judgments' },
     placeholder: { bn: 'যেমন: res judicata কখন প্রযোজ্য?', en: 'e.g. When does res judicata apply?' },

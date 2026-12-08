@@ -19,6 +19,8 @@ import * as db from './db';
 import * as vault from './vault';
 import { DISTRICTS, GROUPS as BC_GROUPS, districtOf } from './districts';
 import { FORMATS, FORMAT_NAMES, READS, diffEdits, fileName, fileOf, readRows, records, type Format } from './dir-files';
+import { diaryContext, unmask } from './ai-data';
+import { mountAssistant, type Source } from '../assistant/assistant';
 import { PHONE_TAGS, allPhones, membersOf, api as wapi, benchOf, clearDir, dirApi, dirCount, dropDir, matchMembers, memberById, namesFrom, phonesOf, setWatchKey, subscribe, takeKeyFromAddress, syncDir, toCsv, watchKey, type Advocate, type Bar, type DayRec, type Edit, type Member, type PhoneTag } from './watch';
 
 applySize();
@@ -1689,6 +1691,39 @@ async function drawCloud(box: HTMLDivElement): Promise<void> {
 // the admin key handed over by ProNotes, before the tabs are drawn (decisions.md 148)
 takeKeyFromAddress();
 draw();
+// ProNotesAI (decisions.md 211): questions on this diary and on ProNotes, for the owner (admin key) — the diary's table
+// goes with each question to the Worker and Gemini and is not kept; names go hidden unless the owner turns them on
+if (COURT_API && watchKey()) {
+  const NAMES = 'pn-ai-names';
+  const namesOn = () => { try { return localStorage.getItem(NAMES) === '1'; } catch { return false; } };
+  let last: ReturnType<typeof diaryContext> | null = null;
+  mountAssistant({
+    api: COURT_API, path: '/ask/diary', lang: en ? 'en' : 'bn', store: 'pn-ask-diary', ownerKey: () => watchKey(),
+    name: { bn: 'ProNotesAI', en: 'ProNotesAI' },
+    tagline: { bn: 'ডায়েরি ও ProNotes নিয়ে প্রশ্ন', en: 'Your diary and ProNotes' },
+    placeholder: { bn: 'যেমন: আগামী সপ্তাহে কোন কোন মামলা?', en: 'e.g. Which cases are next week?' },
+    hello: { bn: 'আপনার ডায়েরি নিয়ে জিজ্ঞেস করুন — “কাল কোন মামলা?”, “অমুক আইনজীবীর সাথে কটা মামলা, গত ১ মাসে?”, “কোন নিষেধাজ্ঞার মেয়াদ শেষ হচ্ছে?” — বা ProNotes কীভাবে চালাবেন।', en: 'Ask about your diary — "Which cases tomorrow?", "How many cases against this advocate in the last month?", "Which injunctions are running out?" — or how to use ProNotes.' },
+    foot: { bn: 'প্রতিটা প্রশ্নে ডায়েরির মামলা ও তারিখ Gemini-তে যায় (রাখা হয় না); ফোন নম্বর ও নোট যায় না। উত্তর মিলিয়ে নিন।', en: 'Each question sends the diary\'s cases and dates to Gemini (not kept); phone numbers and notes never go. Check the answer.' },
+    toggle: { label: { bn: 'পক্ষ ও মক্কেলের নামও পাঠান', en: 'Send parties\' and clients\' names too' }, get: namesOn, set: (v) => { try { localStorage.setItem(NAMES, v ? '1' : '0'); } catch { /* storage off */ } } },
+    request: (q) => {
+      last = diaryContext(q, today(), st.cases, st.hearings, st.orders, st.todos, { names: namesOn() });
+      return { diary: last.text };
+    },
+    answer: (j) => {
+      const raw = String(j.answer ?? '');
+      const ctx = last!;
+      const order: string[] = [];
+      for (const m of raw.matchAll(/\[(C\d+)\]/g)) if (!order.includes(m[1]) && ctx.tags.has(m[1])) order.push(m[1]);
+      const sources: Source[] = order.map((t, i) => {
+        const c = st.cases.find((x) => x.id === ctx.tags.get(t));
+        return { n: i + 1, kind: 'case', id: c?.id, title: c?.caseNo ?? t, label: c ? [c.court, c.caseNo, c.parties].filter(Boolean).join(' · ') : t, used: true };
+      });
+      const text = unmask(raw, ctx.names).replace(/\[(C\d+)\]/g, (_m, t) => (order.includes(t) ? `[${order.indexOf(t) + 1}]` : ''));
+      return { text, sources, raw };
+    },
+    onSource: (s) => { if (s.id) { st.caseId = s.id; st.view = 'case'; draw(); } },
+  });
+}
 void db.loadAll().then((d) => {
   Object.assign(st, d);
   draw();

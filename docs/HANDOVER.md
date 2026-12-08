@@ -10,7 +10,7 @@ code fits together) and [`decisions.md`](decisions.md) (every product decision, 
 > মালিক merge করেন। অন্য কেউ (বা অন্য AI) কাজ ধরতে চাইলে এই ফাইল, `AGENTS.md`, `docs/ARCHITECTURE.md` আর
 > `docs/decisions.md`-এর শেষের সারিগুলো পড়ে শুরু করবেন। নিচে "Next work" অংশে পরের কাজের তালিকা আছে।
 
-Last updated: 2026-12-08 (decisions up to **210**).
+Last updated: 2026-12-08 (decisions up to **211**).
 
 ---
 
@@ -92,7 +92,7 @@ Grouped by area; the number is the decision row in `docs/decisions.md` where the
 | Contacts & files | Contacts like a phone's (WhatsApp ✓/✗, my card, side panel); File → Open (Word, old Word, PDF, Illustrator, EPS, AutoCAD); header & footer; Bijoy for a whole draft; paste options | 173–179 |
 | Typing | Live voice pauses when the app is left (also while still starting) and listens anew on return; Tab key like Word (at a line's start it sets the first-line indent so the ruler's marker stands over the text; default tab stops marked on the ruler) | 192, 202, 207 |
 | Law book | 1,689 laws (bdlaws index, weekly update), branches/subjects, repeal chains, recent changes; a section search ("498, Penal Code") opens the section's own page through the Worker; PDF of a whole law; **References tab**: the Supreme Court Online Bulletin (SCOB, 2015–2025, 444 judgments); the bar's tabs: Laws, References, Laws + references, one search box; bdlaws down → archive.org's copy; PDF = bdlaws' own print page (act-print); advanced search in the box and a panel ("phrase", -not, OR, judge:, year:, div:, result:); search inside every law's text and a section's text on the page (Cloudflare D1, filled nightly by the Law text workflow); a folded AI summary under every law and judgment, Bangla and English (AI summaries workflow, D1); the owner's own references (DLR, MLR … from photos, scans or PDFs read by Gemini, checked by the owner, admin only, D1); the **Research Assistant** chat (round button, answers only from the laws' text, the judgments and published notes, with numbered sources; the owner saves/publishes answers as notes) | 119, 123, 125, 130, 131, 193, 194, 196, 199, 201–206, 208–210 |
-| Case diary | Cases, hearings, calendar, time limits, cause-list search (benches, tender no., Main/Annex/Bijoy 71 building and court no.), advocates' watch list (admin) with strict names and "my cases" by number, locked cloud backup | 126–148, 188, 193, 194, 199 |
+| Case diary | Cases, hearings, calendar, time limits, cause-list search (benches, tender no., Main/Annex/Bijoy 71 building and court no.), advocates' watch list (admin) with strict names and "my cases" by number, locked cloud backup; **ProNotesAI** chat on the diary and on ProNotes (owner only; the diary's table goes with each question, names hidden by default) | 126–148, 188, 193, 194, 199, 211 |
 | Legal news (`/legal-news/`) | Bangladesh and international sources (RSS, sitemaps, gazette, land portal, Supreme Court and judiciary notices, new laws from the law book; blocked papers through Google News, Bing News when Google refuses), 8 a.m. e-mail digest with a test button, AI stories (Gemini, model fallback), owner's own sources, SMS/WhatsApp/Facebook inbox, R2 + archive.org archive, owner-only PDF; a list's headline+lede cut back to the headline | 180–183, 185–187, 189–191, 195, 197, 198, 200, 202, 204 |
 
 ## 5. Next work (in the owner's order)

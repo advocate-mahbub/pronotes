@@ -288,3 +288,11 @@ calls per question, on the free tier.
 `{id, public}` publishes / unpublishes it; `DELETE ?id=` (admin). A published note becomes a source for later
 answers — this is how the owner "teaches" the assistant; no model is trained. Table `notes` + `notes_fts` are made
 on first use. Nothing new to set up.
+
+### ProNotesAI (decision 211)
+
+`POST /ask/diary {q, history, lang, diary}` — admin key only. The case diary sends its own table with each question
+(cases with tags C1…, status, our side, the other side's advocate, dates near today, running orders, to-dos; parties
+and clients as P1/K1 unless the owner turns names on; never phones or notes). Gemini answers from that table and a
+short ProNotes guide (`pronotes-help.js`, keep it in step with HANDOVER.md), naming cases as `[C3]`; the reply is
+`{answer, cases}`. Nothing is stored or logged. One Gemini call per question.
