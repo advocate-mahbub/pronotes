@@ -19,7 +19,7 @@ function d1() {
   };
   return { prepare, batch: async (sts: { sql: string }[]) => { for (const s of sts) db.exec(s.sql); } };
 }
-const CASES = { cases: [{ id: '19-AD-1', cite: '19 SCOB [2024] AD 1', title: 'Aziz Ara Rahman Vs. RAJUK', div: 'AD', kw: ['Principle of res judicata'], secs: ['CPC 11'], res: 'allowed', url: 'https://sc/x.pdf#page=12' }] };
+const CASES = { cases: [{ id: '19-AD-1', cite: '19 SCOB [2024] AD 1', title: 'Aziz Ara Rahman Vs. RAJUK', div: 'AD', kw: ['Principle of res judicata'], secs: ['CPC 11'], res: 'allowed', url: 'https://sc/x.pdf#page=12', ed: 1 }] };
 const json = (b: unknown, status = 200) => ({ b, status });
 const same = async (a: string, b: string) => a === b;
 
@@ -34,6 +34,7 @@ describe('the research assistant', () => {
     const prompts: string[] = [];
     const get = async (u: string, init?: { body?: string }) => {
       if (u.endsWith('/laws/scob-data.json')) return new Response(JSON.stringify(CASES));
+      if (u.endsWith('/laws/scob-notes.json')) return new Response(JSON.stringify({ notes: { '19-AD-1': { s: 'A title suit after a writ.', r: 'Fresh consideration of title is barred by res judicata.' } } }));
       if (u.endsWith('/laws/laws-data.json')) return new Response(JSON.stringify({ laws: [{ id: 86, t: 'The Code of Civil Procedure, 1908' }] }));
       const p = JSON.parse(init!.body!).contents[0].parts[0].text as string;
       prompts.push(p);
@@ -50,6 +51,8 @@ describe('the research assistant', () => {
     expect(prompts[1]).toMatch(/ONLY from the numbered extracts/);
     expect(prompts[1]).toContain('directly and substantially');
     expect(prompts[1]).toContain('The earlier decision was final.');
+    // the law report's own key ratio goes with it (decisions.md 212)
+    expect(prompts[1]).toContain('Key ratio (law report): Fresh consideration of title is barred by res judicata.');
   });
   it('notes: the owner saves and publishes; others see the published only', async () => {
     const env = { ADMIN_KEY: 'k', LAWS_DB: d1() };

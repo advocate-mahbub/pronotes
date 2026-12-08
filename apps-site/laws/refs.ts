@@ -7,6 +7,8 @@ import { sectionAsk } from './section';
 export interface Ref {
   id: string; v: number; year: number; div: 'AD' | 'HCD'; page: number | null; cite: string; title: string; judge: string;
   bench: string[]; no: string; date: string; kw: string[]; res: string; secs: string[]; url: string; sum?: string; ai?: string;
+  /** the volume's editors wrote a summary and key ratio for it (scob-notes.json, decisions.md 212) */
+  ed?: 1;
 }
 export interface RefData { at?: string; note?: string; volumes: { v: number; year: number; url: string; cases?: number; wb?: string }[]; cases: Ref[] }
 

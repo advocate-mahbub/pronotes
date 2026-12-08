@@ -54,3 +54,4 @@ jobs:
             within about half an hour.
           add-paths: |
             apps-site/laws/scob-data.json
+            apps-site/laws/scob-notes.json

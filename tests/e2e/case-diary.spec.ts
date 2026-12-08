@@ -1006,3 +1006,22 @@ test('case diary: ProNotesAI answers from the diary, names hidden on the way and
   await expect(page.getByTestId('pa-ai')).toHaveCount(3);
   expect(sent!.diary).toContain('রহিম বনাম করিম');
 });
+
+// decisions.md 212: the law report's own summary and key ratio, folded under the judgment
+test('law book: the SCOB editors\' summary and key ratio under a judgment', async ({ page, context }) => {
+  const withEd = { ...SCOB, cases: SCOB.cases.map((c) => (c.id === '19-AD-1' ? { ...c, ed: 1 } : c)) };
+  await context.route('**/scob-data*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(withEd)};` }));
+  let asked = 0;
+  await context.route('**/laws/scob-notes.json', (r) => { asked++; return r.fulfill({ json: { notes: { '19-AD-1': { s: 'The appellant filed a writ for possession of the plot.', r: 'Fresh consideration of title is barred by res judicata. ...(Para 18)' } } } }); });
+  await page.goto(APPS + '/laws/?tab=refs');
+  await expect(page.getByTestId('lb-ref')).toHaveCount(2);
+  // only the judgment the editors summarised has the box
+  await expect(page.getByTestId('lb-ed')).toHaveCount(1);
+  const box = page.getByTestId('lb-ed');
+  await expect(box.getByTestId('lb-ed-body')).toBeHidden();
+  expect(asked).toBe(0);
+  await box.locator('summary').click();
+  await expect(box.getByTestId('lb-ed-body')).toContainText('মামলার সারাংশ: The appellant filed a writ');
+  await expect(box.getByTestId('lb-ed-body')).toContainText('Key Ratio: Fresh consideration of title is barred by res judicata. ...(Para 18)');
+  await expect(page.getByTestId('lb-ref').first()).toContainText('SCOB-এর সারাংশ ও Key Ratio');
+});

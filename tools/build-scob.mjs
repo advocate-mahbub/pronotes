@@ -11,9 +11,12 @@
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { volumesOf, casesOf, caseRecord } from './scob-parse.mjs';
+import { notesOf } from './scob-notes.mjs';
 
 const PAGE = 'https://www.supremecourt.gov.bd/web/?page=bulletin.php&menu=00';
 const OUT = new URL('../apps-site/laws/scob-data.json', import.meta.url);
+// the editors' summary and key ratio of each case, from the table at the front of its volume (decisions.md 212)
+const NOTES = new URL('../apps-site/laws/scob-notes.json', import.meta.url);
 const env = process.env;
 const old = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : { volumes: [], cases: [] };
 const say = (s) => console.log(s);
@@ -56,6 +59,24 @@ for (const vol of vols) {
 
 // summaries are written by tools/build-summaries.mjs into D1 now (decisions.md 208), not into this file
 
+// ── the editors' summaries (decisions.md 212): each volume's front table read once, every volume (older ones too) ──
+const notesOld = existsSync(NOTES) ? JSON.parse(readFileSync(NOTES, 'utf8')) : { notes: {} };
+const notes = { ...notesOld.notes };
+for (const vol of vols) {
+  const d = done.get(vol.v);
+  if (!d || (d.ed != null && !env.SCOB_REDO)) continue;
+  try {
+    const { file } = await textOf(vol);
+    const bbox = execFileSync('pdftotext', ['-bbox', '-l', '200', file, '-'], { maxBuffer: 1 << 28 }).toString('utf8');
+    const rows = notesOf(bbox).filter((r) => r.id.startsWith(`${vol.v}-`));
+    for (const r of rows) notes[r.id] = { s: r.s, r: r.r };
+    d.ed = rows.length;
+    say(`${vol.v} SCOB ${vol.year}: ${rows.length} editors' summaries`);
+  } catch (e) { say(`${vol.v} SCOB ${vol.year}: editors' summaries not read (${e.message})`); }
+}
+for (const c of cases) { if (notes[c.id]) c.ed = 1; else delete c.ed; }
+if (JSON.stringify(notes) !== JSON.stringify(notesOld.notes)) writeFileSync(NOTES, JSON.stringify({ source: PAGE, note: "SCOB editors' own 'Summary of the case' and 'Key Ratio', from the table at the front of each volume", at: new Date().toISOString().slice(0, 10), notes }) + '\n');
+
 // ── each new volume kept elsewhere too: archive.org (public) and the owner's R2 ───────────────────────────────
 for (const vol of fresh) {
   const d = done.get(vol.v);
@@ -95,6 +116,6 @@ cases.sort((a, b) => b.v - a.v || a.div.localeCompare(b.div) || (a.page ?? 0) - 
 const next = { source: PAGE, note: 'Supreme Court Online Bulletin: particulars, key words and our own short summaries; the judgments are on supremecourt.gov.bd', volumes: [...done.values()].sort((a, b) => a.v - b.v), cases };
 const changed = JSON.stringify({ v: next.volumes, c: next.cases }) !== JSON.stringify({ v: old.volumes, c: old.cases });
 if (changed) writeFileSync(OUT, JSON.stringify({ ...next, at: new Date().toISOString().slice(0, 10) }) + '\n');
-const summary = `SCOB: ${next.volumes.length} volumes, ${cases.length} cases; new volumes this run: ${fresh.map((v) => v.v).join(', ') || 'none'}; AI summaries: written nightly into D1 (AI summaries workflow)`;
+const summary = `SCOB: ${next.volumes.length} volumes, ${cases.length} cases (${cases.filter((c) => c.ed).length} with the editors' summary); new volumes this run: ${fresh.map((v) => v.v).join(', ') || 'none'}; AI summaries: written nightly into D1 (AI summaries workflow)`;
 say(summary);
 if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `summary=${summary}\nchanged=${changed}\n`);

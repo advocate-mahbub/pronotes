@@ -7,7 +7,7 @@
 import { build } from 'vite';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { copyFileSync, writeFileSync } from 'node:fs';
+import { existsSync, copyFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { fetchApps } from './fetch-craft-apps.mjs';
 import { themeCss } from './theme-css.mjs';
@@ -38,7 +38,8 @@ for (const f of ['kalpurush.woff2', 'Kalpurush-OFL.txt']) copyFileSync(path.join
 // the law book's weekly changes and its list of laws as files of their own (decisions.md 202): the legal news Worker
 // reads them for its "new laws" source (decisions.md 198); inside the page's bundle they had no address
 // scob-data.json too: the research assistant in the Worker reads it (decisions.md 210)
-for (const f of ['laws-changes.json', 'laws-data.json', 'scob-data.json']) copyFileSync(path.join(site, 'laws', f), path.join(out, 'laws', f));
+// scob-notes.json: the SCOB editors' summaries, read by the page when one is opened, and by the Worker (decisions.md 212)
+for (const f of ['laws-changes.json', 'laws-data.json', 'scob-data.json', 'scob-notes.json'].filter((f) => existsSync(path.join(site, 'laws', f)))) copyFileSync(path.join(site, 'laws', f), path.join(out, 'laws', f));
 // the Craft apps (decisions.md 105): official web builds, checked against their SHA-256, into dist-apps/apps/.
 // `--no-craft` leaves them out (the browser tests use stand-ins, so nothing is downloaded)
 if (!process.argv.includes('--no-craft')) await fetchApps(out);

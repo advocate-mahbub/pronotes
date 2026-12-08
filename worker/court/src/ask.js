@@ -76,6 +76,17 @@ export function scobHits(cases, searches, n = 5) {
   }).filter((x) => x.score >= Math.min(2, terms.length)).sort((a, b) => b.score - a.score).slice(0, n).map((x) => x.c);
 }
 
+let edCache = null;
+/** the SCOB editors' own summary and key ratio of each case (decisions.md 212) */
+async function edNotes(get) {
+  if (edCache && Date.now() - edCache.at < 6 * 3600e3) return edCache.d;
+  try {
+    const r = await get(`${APPS}/laws/scob-notes.json`, { cf: { cacheTtl: 3600 } });
+    if (r.ok) edCache = { at: Date.now(), d: (await r.json()).notes ?? {} };
+  } catch { /* left out this time */ }
+  return edCache?.d ?? {};
+}
+
 async function lawsTitles(get) {
   try { const r = await get(`${APPS}/laws/laws-data.json`, { cf: { cacheTtl: 86400 } }); if (r.ok) return new Map((await r.json()).laws.map((l) => [l.id, l.t])); } catch { /* titles left out */ }
   return new Map();
@@ -127,10 +138,11 @@ async function gather(env, searches, owner, get) {
     }
   }
   const sc = scobHits((await scob(get)).cases ?? [], searches);
+  const eds = sc.some((c) => c.ed) ? await edNotes(get) : {};
   for (const c of sc) {
     let sum = '';
     if (db) try { const r = await db.prepare("SELECT data FROM sums WHERE k = 'scob' AND id = ?1").bind(c.id).first(); if (r) { const d = JSON.parse(r.data).en ?? {}; sum = [d.facts, d.held, d.result].filter(Boolean).join(' '); } } catch { /* no summary yet */ }
-    push(`c${c.id}`, { kind: 'case', label: `${c.cite} — ${c.title} (${c.div === 'AD' ? 'Appellate Division' : 'High Court Division'})`, text: [sum, c.kw.length ? `Key words: ${c.kw.join('; ')}` : '', c.secs.length ? `Laws: ${c.secs.join('; ')}` : '', c.res ? `Result: ${c.res}` : ''].filter(Boolean).join('\n').slice(0, 1500), title: c.cite, url: c.url });
+    push(`c${c.id}`, { kind: 'case', label: `${c.cite} — ${c.title} (${c.div === 'AD' ? 'Appellate Division' : 'High Court Division'})`, text: [eds[c.id]?.r ? `Key ratio (law report): ${eds[c.id].r}` : '', eds[c.id]?.s ? `Summary (law report): ${String(eds[c.id].s).slice(0, 900)}` : '', sum, c.kw.length ? `Key words: ${c.kw.join('; ')}` : '', c.secs.length ? `Laws: ${c.secs.join('; ')}` : '', c.res ? `Result: ${c.res}` : ''].filter(Boolean).join('\n').slice(0, 2400), title: c.cite, url: c.url });
   }
   if (db) {
     for (const s of searches.slice(0, 2)) {
