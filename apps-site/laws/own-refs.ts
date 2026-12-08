@@ -42,6 +42,10 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
   /** one of the owner's references, as the SCOB ones are shown, marked as the owner's */
   /** full texts already read, by id: a list drawn again (a new search, a save) keeps them */
   const texts = new Map<number, string>();
+  /** what the owner opened or tapped once to delete, by id: kept when the list is drawn again (a search, a source
+   *  change or the page's own redraw can come between two taps) */
+  const opened = new Set<number>();
+  const sure = new Set<number>();
   /** the newest list asked for; an older answer arriving late is dropped */
   let drawn = 0;
   const item = (r: Own) => `<li class="lb-ref lb-own-ref" data-testid="lb-own-ref" data-own="${r.id}">
@@ -51,9 +55,9 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
     <div class="lb-ref-tags">${r.secs.slice(0, 4).map((x) => `<span class="lb-ref-sec">${esc(x)}</span>`).join('')}${r.kw.slice(0, 5).map((k) => `<span class="lb-ref-kw">${esc(k)}</span>`).join('')}</div>
     ${r.snip ? `<p class="lb-ref-sum">${esc(r.snip).replace(/«/g, '<mark>').replace(/»/g, '</mark>')}</p>` : ''}
     <details class="lb-ai"><summary>${L('AI সারাংশ', 'AI summary')}</summary><div class="lb-ai-body">${sumHtml('scob', { found: !!r.sum, data: r.sum as never }, w)}</div></details>
-    <details class="lb-ai" data-own-text="${r.id}" data-testid="lb-own-text" ${texts.has(r.id!) ? 'data-done="1"' : ''}><summary>${L('পুরো লেখা', 'Full text')}</summary><div class="lb-ai-body lb-own-body">${texts.has(r.id!) ? esc(texts.get(r.id!)!) : L('খুলছে…', 'Opening…')}</div></details>
+    <details class="lb-ai" data-own-text="${r.id}" data-testid="lb-own-text" ${texts.has(r.id!) ? 'data-done="1"' : ''} ${opened.has(r.id!) ? 'open' : ''}><summary>${L('পুরো লেখা', 'Full text')}</summary><div class="lb-ai-body lb-own-body">${texts.has(r.id!) ? esc(texts.get(r.id!)!) : L('খুলছে…', 'Opening…')}</div></details>
     <div class="lb-own-acts"><button type="button" class="lb-chip-btn" data-own-edit="${r.id}" data-testid="lb-own-edit">${L('এডিট', 'Edit')}</button>
-      <button type="button" class="lb-chip-btn" data-own-del="${r.id}" data-testid="lb-own-del">${L('মুছুন', 'Delete')}</button></div>
+      <button type="button" class="lb-chip-btn" data-own-del="${r.id}" data-testid="lb-own-del" ${sure.has(r.id!) ? 'data-sure="1"' : ''}>${sure.has(r.id!) ? L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again') : L('মুছুন', 'Delete')}</button></div>
   </li>`;
 
   /** the owner's references for a search (an FTS match; empty: the newest) into `box` */
@@ -73,13 +77,18 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
       }));
       box.querySelectorAll<HTMLButtonElement>('[data-own-del]').forEach((b) => (b.onclick = async () => {
         // two taps: the first asks
-        if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again'); return; }
-        await call(`/refs/own?id=${b.dataset.ownDel}`, { method: 'DELETE' });
+        const id = +b.dataset.ownDel!;
+        if (!sure.has(id)) { sure.add(id); b.dataset.sure = '1'; b.textContent = L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again'); return; }
+        sure.delete(id);
+        await call(`/refs/own?id=${id}`, { method: 'DELETE' });
         onChange();
       }));
       box.querySelectorAll<HTMLDetailsElement>('[data-own-text]').forEach((d) => d.addEventListener('toggle', async () => {
+        const id = +d.dataset.ownText!;
+        if (d.open) opened.add(id); else opened.delete(id);
         if (!d.open || d.dataset.done) return;
-        const one = await call(`/refs/own/one?id=${d.dataset.ownText}`) as { ref: Own };
+        let one: { ref: Own };
+        try { one = await call(`/refs/own/one?id=${d.dataset.ownText}`) as { ref: Own }; } catch (e) { d.querySelector('.lb-own-body')!.textContent = L('খোলা গেল না', 'Did not open') + ` (${(e as Error).message})`; return; }
         texts.set(+d.dataset.ownText!, one.ref.text || L('লেখা রাখা হয়নি', 'No text was kept'));
         // the list may have been drawn again meanwhile: write into the one on the page now
         document.querySelectorAll<HTMLDetailsElement>(`[data-own-text="${d.dataset.ownText}"]`).forEach((x) => { x.querySelector('.lb-own-body')!.textContent = texts.get(+d.dataset.ownText!)!; x.dataset.done = '1'; });
