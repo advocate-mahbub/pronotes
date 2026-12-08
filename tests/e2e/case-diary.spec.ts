@@ -950,3 +950,52 @@ test('law book: own references — add from a photo, check, save, find, delete (
   await page.getByTestId('lb-own-del').click();
   await expect(page.getByTestId('lb-own-ref')).toHaveCount(0);
 });
+
+test('case diary: ProNotesAI answers from the diary, names hidden on the way and put back here', async ({ page, context }) => {
+  const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, DELETE' };
+  let sent: { q: string; diary: string; history: { text: string }[] } | null = null;
+  await context.route('http://court.test/**', async (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
+    if (new URL(r.request().url()).pathname === '/ask/diary') {
+      sent = r.request().postDataJSON();
+      return r.fulfill({ headers: H, json: { answer: 'কাল ১টা মামলা: [C1] দেওয়ানি ১২৩/২০২৫ (P1) — জবাব দাখিল।', cases: ['C1'] } });
+    }
+    return r.fulfill({ headers: H, json: {} });
+  });
+  await page.goto(APPS + '/diary/?day=2026-12-10');
+  await page.evaluate(() => { localStorage.setItem('pn-court-api', 'http://court.test'); localStorage.setItem('pn-watch-key', 'k'); });
+  await page.reload();
+  await page.getByTestId('dy-new-case').click();
+  await page.getByTestId('dy-f-court').fill('যুগ্ম জেলা জজ, ১ম আদালত, ঢাকা');
+  await page.getByTestId('dy-f-no').fill('দেওয়ানি ১২৩/২০২৫');
+  await page.getByTestId('dy-f-parties').fill('রহিম বনাম করিম');
+  await page.getByTestId('dy-f-date').fill('2026-12-10');
+  await page.getByTestId('dy-f-purpose').fill('জবাব দাখিল');
+  await page.getByTestId('dy-save').click();
+  await expect(page.getByTestId('dy-row')).toHaveCount(1);
+
+  await page.getByTestId('pa-fab').click();
+  await expect(page.getByTestId('pa-toggle')).not.toBeChecked();
+  await page.getByTestId('pa-q').fill('কাল কোন মামলা?');
+  await page.getByTestId('pa-q').press('Enter');
+  const ai = page.getByTestId('pa-ai');
+  await expect(ai).toContainText('(রহিম বনাম করিম)');
+  await expect(ai.locator('.pa-cite')).toHaveText('১');
+  // the diary went with the question, without the names
+  expect(sent!.diary).toContain('দেওয়ানি ১২৩/২০২৫');
+  expect(sent!.diary).not.toContain('রহিম');
+  // a source opens the case in the diary
+  await page.getByTestId('pa-src').click();
+  await expect(page.getByTestId('dy-tab-cases')).toHaveAttribute('aria-current', 'page');
+  // the next question sends the talk so far with the names still hidden
+  await page.getByTestId('pa-q').fill('তার আগের তারিখ?');
+  await page.getByTestId('pa-q').press('Enter');
+  await expect(page.getByTestId('pa-ai')).toHaveCount(2);
+  expect(JSON.stringify(sent!.history)).not.toContain('রহিম');
+  // names on: they go
+  await page.getByTestId('pa-toggle').check();
+  await page.getByTestId('pa-q').fill('আবার?');
+  await page.getByTestId('pa-q').press('Enter');
+  await expect(page.getByTestId('pa-ai')).toHaveCount(3);
+  expect(sent!.diary).toContain('রহিম বনাম করিম');
+});

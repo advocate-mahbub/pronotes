@@ -12,8 +12,11 @@
  *   POST /ask                 { q, history: [{ role: 'user'|'ai', text }], lang: 'bn'|'en' } → { answer, sources }
  *   GET  /ask/notes           published notes (with the admin key: all)          POST /ask/notes (admin) save / publish
  *   DELETE /ask/notes?id=     (admin)
+ *   POST /ask/diary (admin)   ProNotesAI (decisions.md 211): { q, history, lang, diary } — the case diary's table, sent by the
+ *                             owner's device for this one question, answered from and never kept → { answer, cases }
  */
 import { MODELS } from './news/stories.js';
+import { PRONOTES_HELP } from './pronotes-help.js';
 
 const APPS = 'https://apps.mahbuburrahman.bd';
 const NOTES = [
@@ -44,7 +47,8 @@ async function gemini(env, prompt, get) {
   throw new Error(last || 'Gemini: no model answered');
 }
 
-const nfc = (s) => String(s ?? '').normalize('NFC').replace(/\u09af\u09bc/g, '\u09df');
+/** the precomposed ড় ঢ় য় (U+09DC/09DD/09DF) as the laws' index keeps them; no Unicode normalising (README: it would split them) */
+const nfc = (s) => String(s ?? '').replace(/\u09a1\u09bc/g, '\u09dc').replace(/\u09a2\u09bc/g, '\u09dd').replace(/\u09af\u09bc/g, '\u09df');
 /** one search as an FTS5 match: every word of three letters or more; '' when none */
 export function matchOf(s) {
   const words = nfc(s).split(/[\s,;\u0964"'()]+/).filter((w) => [...w].length >= 3).slice(0, 6);
@@ -87,6 +91,19 @@ TALK SO FAR: ${history.slice(-4).map((h) => `${h.role}: ${String(h.text).slice(0
 QUESTION: ${q}
 EXTRACTS:
 ${blocks.map((b, i) => `[${i + 1}] ${b.label}\n${b.text}`).join('\n\n') || '(none found)'}`;
+
+export const DIARY_PROMPT = (q, history, diary, lang) => `You are ProNotesAI, the assistant inside ProNotes, for a Bangladeshi lawyer. You answer two kinds of question:
+1. About the lawyer's own case diary — answer ONLY from the DIARY below (the lawyer's own data, sent for this question). Count, list and compare carefully; use TODAY for "tomorrow", "next week", "last month" (a month = the 30 days before today unless the question says a calendar month). Name every case you mention by its tag in brackets, like [C3], with its court and case number; parties may appear as P3 / K3 — write them exactly so (the device puts the names back). If the diary does not hold the answer, say so; never invent a case, date or count.
+2. How to use ProNotes and its apps — answer from the GUIDE below; if it is not there, say you are not sure.
+Legal questions (what the law says) belong to the law book's Research Assistant: say so briefly.
+Be short: one line for a count, a short list for several cases (date — court — case no. — what for). Write in ${lang === 'en' ? 'clear, simple English' : 'standard Bangladeshi Bangla (case numbers and court names as written)'}; dates as ${lang === 'en' ? '9 Dec 2026' : '৯ ডিসেম্বর ২০২৬'}.
+Answer JSON only: {"answer": "", "cases": ["C3"]}.
+GUIDE:
+${PRONOTES_HELP}
+TALK SO FAR: ${history.slice(-4).map((h) => `${h.role}: ${String(h.text).slice(0, 400)}`).join(' | ') || '—'}
+QUESTION: ${q}
+DIARY:
+${diary || '(the diary is empty)'}`;
 
 async function gather(env, searches, owner, get) {
   const db = env.LAWS_DB;
@@ -157,6 +174,17 @@ export async function handle(req, env, url, json, same, get = fetch) {
         sources: blocks.map((x, i) => ({ n: i + 1, kind: x.kind, title: x.title, label: x.label, url: x.url, used: used.has(i + 1) })),
         searches,
       });
+    }
+    if (url.pathname === '/ask/diary' && req.method === 'POST') {
+      // the owner's own diary: only with the admin key (it carries case details, and uses the owner's Gemini quota)
+      if (!owner) return json({ error: 'admin key needed' }, 401);
+      if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY is not set on the Worker' }, 503);
+      const b = await req.json().catch(() => ({}));
+      const q = nfc(b.q).trim().slice(0, 1000);
+      if (!q) return json({ error: 'a question is needed' }, 400);
+      const history = Array.isArray(b.history) ? b.history.slice(-6).map((h) => ({ role: h.role === 'ai' ? 'assistant' : 'user', text: nfc(h.text).slice(0, 800) })) : [];
+      const out = await gemini(env, DIARY_PROMPT(q, history, nfc(b.diary).slice(0, 200_000), b.lang === 'en' ? 'en' : 'bn'), get);
+      return json({ answer: String(out.answer ?? '').slice(0, 6000), cases: (Array.isArray(out.cases) ? out.cases : []).map(String).filter((t) => /^C\d+$/.test(t)).slice(0, 50) });
     }
     if (url.pathname === '/ask/notes') {
       if (!db) return json({ notes: [], error: 'the laws database is not set' }, 200);

@@ -6,8 +6,8 @@
  */
 import './assistant.css';
 
-export interface Source { n: number; kind: string; title: string; label?: string; url?: string; used?: boolean }
-export interface Turn { role: 'user' | 'ai'; text: string; sources?: Source[]; error?: boolean; saved?: number }
+export interface Source { n: number; kind: string; title: string; label?: string; url?: string; used?: boolean; /** opened in the page (onSource), when there is no address */ id?: string }
+export interface Turn { role: 'user' | 'ai'; text: string; sources?: Source[]; error?: boolean; saved?: number; /** what is sent back as the talk so far, when it differs from what is shown (hidden names) */ raw?: string }
 export interface AssistantOptions {
   /** the Worker */
   api: string;
@@ -24,6 +24,18 @@ export interface AssistantOptions {
   store: string;
   /** after a note is saved or published */
   onNote?: () => void;
+  /** the save / publish buttons (the law book's notes); off for other uses */
+  notes?: boolean;
+  /** more of the question's body, e.g. the case diary's table (ProNotesAI, decisions.md 211) */
+  request?: (q: string) => Promise<Record<string, unknown>> | Record<string, unknown>;
+  /** the Worker's reply as shown: text with [n] marks, its sources, and what is sent back as the talk */
+  answer?: (j: Record<string, unknown>) => { text: string; sources: Source[]; raw?: string };
+  /** a source with no address, opened in the page */
+  onSource?: (s: Source) => void;
+  hello?: { bn: string; en: string };
+  foot?: { bn: string; en: string };
+  /** a setting in the window's foot, e.g. sending names */
+  toggle?: { label: { bn: string; en: string }; get(): boolean; set(v: boolean): void };
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -54,6 +66,7 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
         <button type="submit" class="pa-send" data-testid="pa-send" aria-label="send">↑</button>
       </form>
       <p class="pa-foot" data-foot></p>
+      ${o.toggle ? '<label class="pa-toggle"><input type="checkbox" data-toggle data-testid="pa-toggle"> <span data-tlabel></span></label>' : ''}
     </section>`;
   document.body.append(root);
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
@@ -66,7 +79,8 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
     $('[data-tag]').textContent = L('অনলাইন', 'Online') + ' · ' + o.tagline[lang];
     $('.pa-pill').textContent = L(`${o.name.bn}-কে জিজ্ঞেস করুন`, `Ask ${o.name.en}`);
     q.placeholder = o.placeholder[lang];
-    $('[data-foot]').textContent = L('AI-এর উত্তর তথ্যের জন্য; মামলায় ব্যবহারের আগে মূল আইন বা রায় মিলিয়ে নিন।', 'AI answers are for information; check the law or judgment itself before relying on it.');
+    $('[data-foot]').textContent = o.foot ? o.foot[lang] : L('AI-এর উত্তর তথ্যের জন্য; মামলায় ব্যবহারের আগে মূল আইন বা রায় মিলিয়ে নিন।', 'AI answers are for information; check the law or judgment itself before relying on it.');
+    if (o.toggle) $('[data-tlabel]').textContent = o.toggle.label[lang];
     root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   };
 
@@ -76,20 +90,20 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
     const num = (n: number) => (lang === 'en' ? String(n) : String(n).replace(/\d/g, (d) => BN_DIGITS[+d]));
     const text = esc(t.text).replace(/\[(\d{1,2})\]/g, (_m, n) => {
       const s = src.get(+n);
-      return s ? `<a class="pa-cite" ${s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener"` : ''} title="${esc(s.label ?? s.title)}">${num(+n)}</a>` : '';
+      return s ? `<a class="pa-cite" ${s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener"` : `href="#" data-src="${s.n}"`} title="${esc(s.label ?? s.title)}">${num(+n)}</a>` : '';
     }).replace(/\n/g, '<br>');
     const used = (t.sources ?? []).filter((s) => s.used || t.text.includes(`[${s.n}]`));
     return `<div class="pa-text">${text}</div>
-      ${used.length ? `<div class="pa-srcs"><div class="pa-srch">${L('উৎস', 'Sources')}</div>${used.map((s) => `<a class="pa-src" data-testid="pa-src" ${s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener"` : ''}><b>${num(s.n)}</b> ${esc(s.label ?? s.title)}</a>`).join('')}</div>` : ''}`;
+      ${used.length ? `<div class="pa-srcs"><div class="pa-srch">${L('উৎস', 'Sources')}</div>${used.map((s) => `<a class="pa-src" data-testid="pa-src" ${s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener"` : `href="#" data-src="${s.n}"`}><b>${num(s.n)}</b> ${esc(s.label ?? s.title)}</a>`).join('')}</div>` : ''}`;
   };
 
   const draw = () => {
     body.innerHTML = talk.length ? talk.map((t, i) => t.role === 'user'
       ? `<div class="pa-me" data-testid="pa-me">${esc(t.text)}</div>`
-      : `<div class="pa-ai ${t.error ? 'err' : ''}" data-testid="pa-ai"><span class="pa-logo sm" aria-hidden="true">✦</span><div class="pa-card">${t.error ? esc(t.text) : answerHtml(t)}
+      : `<div class="pa-ai ${t.error ? 'err' : ''}" data-testid="pa-ai" data-turn="${i}"><span class="pa-logo sm" aria-hidden="true">✦</span><div class="pa-card">${t.error ? esc(t.text) : answerHtml(t)}
           ${t.error ? '' : `<div class="pa-acts"><button type="button" data-say="${i}" data-testid="pa-say">🔊 ${L('শুনুন', 'Listen')}</button><button type="button" data-copy="${i}">${L('কপি', 'Copy')}</button>
-          ${o.ownerKey?.() ? (t.saved ? `<span class="pa-ok" data-testid="pa-saved">✓ ${L('নোটে রাখা', 'Saved as a note')}</span>` : `<button type="button" data-save="${i}" data-testid="pa-save">${L('নোটে রাখুন', 'Save as note')}</button><button type="button" data-pub="${i}" data-testid="pa-pub">${L('প্রকাশ করুন', 'Publish')}</button>`) : ''}</div>`}</div></div>`).join('')
-      : `<div class="pa-hello" data-testid="pa-hello">${L('আইন, ধারা বা রায় নিয়ে প্রশ্ন করুন — বাংলায় বা ইংরেজিতে। উত্তর আসবে শুধু আইনের বই আর রেফারেন্স থেকে, প্রতিটা কথার পাশে উৎসসহ।', 'Ask about a law, a section or a judgment — in Bangla or English. Answers come only from the law book and the references, each point with its source.')}</div>`;
+          ${o.notes && o.ownerKey?.() ? (t.saved ? `<span class="pa-ok" data-testid="pa-saved">✓ ${L('নোটে রাখা', 'Saved as a note')}</span>` : `<button type="button" data-save="${i}" data-testid="pa-save">${L('নোটে রাখুন', 'Save as note')}</button><button type="button" data-pub="${i}" data-testid="pa-pub">${L('প্রকাশ করুন', 'Publish')}</button>`) : ''}</div>`}</div></div>`).join('')
+      : `<div class="pa-hello" data-testid="pa-hello">${o.hello ? esc(o.hello[lang]) : L('আইন, ধারা বা রায় নিয়ে প্রশ্ন করুন — বাংলায় বা ইংরেজিতে। উত্তর আসবে শুধু আইনের বই আর রেফারেন্স থেকে, প্রতিটা কথার পাশে উৎসসহ।', 'Ask about a law, a section or a judgment — in Bangla or English. Answers come only from the law book and the references, each point with its source.')}</div>`;
     body.scrollTop = body.scrollHeight;
   };
 
@@ -102,16 +116,17 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
   async function send(text: string): Promise<void> {
     text = text.trim();
     if (!text || root.classList.contains('pa-busy')) return;
-    const history = talk.slice(-6).map((t) => ({ role: t.role, text: t.text }));
+    const history = talk.slice(-6).filter((t) => !t.error).map((t) => ({ role: t.role, text: t.raw ?? t.text }));
     talk.push({ role: 'user', text });
     draw();
     busy(true);
     try {
       const key = o.ownerKey?.();
-      const r = await fetch(o.api + o.path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify({ q: text, history, lang }), signal: AbortSignal.timeout(90000) });
+      const r = await fetch(o.api + o.path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify({ ...(await o.request?.(text)), q: text, history, lang }), signal: AbortSignal.timeout(90000) });
       const j = await r.json().catch(() => ({})) as { answer?: string; sources?: Source[]; error?: string };
       if (!r.ok || !j.answer) throw new Error(j.error || `${r.status}`);
-      talk.push({ role: 'ai', text: j.answer, sources: j.sources ?? [] });
+      const a = o.answer ? o.answer(j as Record<string, unknown>) : { text: j.answer, sources: j.sources ?? [] };
+      talk.push({ role: 'ai', text: a.text, sources: a.sources, ...('raw' in a && a.raw !== a.text ? { raw: a.raw } : {}) });
     } catch (e) {
       talk.push({ role: 'ai', error: true, text: L('উত্তর আনা গেল না', 'No answer came') + ` (${(e as Error).message})` });
     }
@@ -131,6 +146,14 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
   }
 
   body.addEventListener('click', (e) => {
+    const src = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-src]');
+    if (src) {
+      e.preventDefault();
+      const t = talk[+(src.closest<HTMLElement>('[data-turn]')?.dataset.turn ?? -1)];
+      const s = t?.sources?.find((x) => x.n === +src.dataset.src!);
+      if (s) o.onSource?.(s);
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
     if (b.dataset.say) {
@@ -170,6 +193,11 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
   $<HTMLButtonElement>('[data-close]').onclick = () => { win.hidden = true; root.classList.remove('pa-open'); };
   $<HTMLButtonElement>('[data-new]').onclick = () => { talk = []; keep(); draw(); };
   root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => (b.onclick = () => { lang = b.dataset.lang as 'bn' | 'en'; label(); draw(); }));
+  if (o.toggle) {
+    const t = $<HTMLInputElement>('[data-toggle]');
+    t.checked = o.toggle.get();
+    t.onchange = () => o.toggle!.set(t.checked);
+  }
   label();
   return { open };
 }
