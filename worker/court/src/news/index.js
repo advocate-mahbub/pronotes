@@ -321,6 +321,10 @@ ${item.u ? `<a class="btn p" href="${esc(item.u)}" rel="noopener">মূল খ�
 ${item.g === 'story' ? '' : `<small>শিরোনাম ও লিংক ${esc(src || 'মূল উৎস')}-এর; খবরের স্বত্ব তাদের। ProNotes লিগাল নিউজ শুধু শিরোনাম দেখায় ও মূল খবরে নিয়ে যায়।</small>`}</div></div></main></body></html>`;
 }
 
+/** the owner's own lines on the running line: at most MAX_TICKER, each until its day (decisions.md 217) */
+export const MAX_TICKER = 12;
+export const tickerNow = (st, now = Date.now()) => (st.ticker ?? []).filter((x) => !x.until || x.until > new Date(now).toISOString()).map(({ id, t, u, at }) => ({ id, t, ...(u ? { u } : {}), at }));
+
 /** /news/* */
 export async function handle(req, env, url, json, html, same, opts = {}) {
   const kv = env.WATCH;
@@ -338,7 +342,7 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
     const items = (await getJSON(kv, 'news:items', [])).filter((x) => (x.d >= from || x.keep) && !hidden.has(x.id) && !(st.blocked ?? []).includes(x.s));
     // the names of the countries the international items are about (decisions.md 185)
     const countries = Object.fromEntries([...new Set(items.map((x) => x.cc).filter(Boolean))].map((c) => [c, { bn: COUNTRIES[c]?.bn ?? c, en: COUNTRIES[c]?.en ?? c }]));
-    return json({ items, sources: publicSources(), countries, ran: st.ran ?? null }, 200, { 'Cache-Control': 'public, max-age=120' });
+    return json({ items, sources: publicSources(), countries, ran: st.ran ?? null, ticker: tickerNow(st) }, 200, { 'Cache-Control': 'public, max-age=120' });
   }
   if (p === '/news/health' && req.method === 'GET') {
     const st = await getJSON(kv, 'news:state', {});
@@ -395,7 +399,7 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       try { return json({ item: { t: x.t, u: x.u, d: x.d, s: x.s }, text: articleText(await page(x.u), 60000) }); } catch (e) { return json({ error: String(e?.message ?? e).slice(0, 120) }, 502); }
     }
     if (req.method === 'GET' && url.searchParams.get('month')) return json({ items: await monthIndex(env, url.searchParams.get('month')) });
-    if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), ai: aiReady(env), aiRun: st.ai ?? null, custom: st.custom ?? [], maxCustom: MAX_CUSTOM, archive: { r2: r2Ready(env), ia: iaReady(env), last: st.arch ?? null }, suggest: st.disc?.suggest ?? [], digest: st.digest ?? { to: [] } });
+    if (req.method === 'GET') return json({ blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, inbox: Boolean(env.NEWS_INBOX_KEY), mail: mailReady(env), ai: aiReady(env), aiRun: st.ai ?? null, custom: st.custom ?? [], maxCustom: MAX_CUSTOM, ticker: st.ticker ?? [], maxTicker: MAX_TICKER, archive: { r2: r2Ready(env), ia: iaReady(env), last: st.arch ?? null }, suggest: st.disc?.suggest ?? [], digest: st.digest ?? { to: [] } });
     if (req.method !== 'POST') return json({ error: 'GET or POST' }, 405);
     const b = await req.json().catch(() => ({}));
     let items = null;
@@ -465,10 +469,22 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       items = [item, ...(await getJSON(kv, 'news:items', []))];
       if (pend) st.pending = st.pending.filter((x) => x.id !== pend.id);
     } else if (b.op === 'reject') st.pending = st.pending.filter((x) => x.id !== b.id);
-    else return json({ error: 'op: hide show block unblock words digest digestTest edit add approve reject test addSource removeSource addSuggested dismiss' }, 400);
+    else if (b.op === 'tickerAdd') {
+      // the owner's own lines on the running line (decisions.md 217): a headline, a link if any, for some days or until removed
+      const now = Date.now();
+      const t = String(b.t ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (!t) return json({ error: 'a headline is needed' }, 400);
+      const u = String(b.u ?? '').trim();
+      if (u && !/^https?:\/\/[^\s]+$/i.test(u)) return json({ error: 'the link must start with http:// or https://' }, 400);
+      const list = (st.ticker ?? []).filter((x) => !x.until || x.until > new Date(now).toISOString());
+      if (list.length >= MAX_TICKER) return json({ error: `at most ${MAX_TICKER} lines` }, 400);
+      const days = Math.max(0, Math.min(365, Number(b.days) || 0));
+      st.ticker = [{ id: 'tk' + now.toString(36), t, ...(u ? { u: u.slice(0, 500) } : {}), at: new Date(now).toISOString(), ...(days ? { until: new Date(now + days * 86400e3).toISOString() } : {}) }, ...list];
+    } else if (b.op === 'tickerRemove') st.ticker = (st.ticker ?? []).filter((x) => x.id !== b.id);
+    else return json({ error: 'op: hide show block unblock words digest digestTest edit add approve reject test addSource removeSource addSuggested dismiss tickerAdd tickerRemove' }, 400);
     if (items) await putJSON(kv, 'news:items', items);
     await putJSON(kv, 'news:state', st);
-    return json({ ok: true, blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, digest: st.digest ?? { to: [] }, custom: st.custom ?? [], suggest: st.disc?.suggest ?? [] });
+    return json({ ok: true, blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, digest: st.digest ?? { to: [] }, custom: st.custom ?? [], suggest: st.disc?.suggest ?? [], ticker: st.ticker ?? [] });
   }
   return json({ error: 'not found' }, 404);
 }
