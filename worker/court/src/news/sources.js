@@ -28,8 +28,8 @@
  * links through Google to the paper's own article. The words keep it to courts and law; the portal's own legal
  * filter still runs on every headline. `when:3d` keeps it to the last three days.
  */
-const BN_WORDS = '(আদালত OR হাইকোর্ট OR "আপিল বিভাগ" OR মামলা OR রায় OR জামিন OR আইনজীবী OR "সুপ্রিম কোর্ট" OR ট্রাইব্যুনাল)';
-const EN_WORDS = '(court OR "High Court" OR "Supreme Court" OR verdict OR bail OR lawyer OR tribunal OR case)';
+import { BN_WORDS, EN_WORDS } from './sources-words.js';
+import { GROUPS, MEMBERS } from './outlets.js';
 export function gnews(site, lang, country = 'BD', words = lang === 'bn' ? BN_WORDS : EN_WORDS) {
   const q = `site:${site} ${words} when:3d`;
   const hl = lang === 'bn' ? 'bn' : `en-${country}`;
@@ -93,6 +93,9 @@ export const SOURCES = [
   { id: 'livelaw', bn: 'লাইভল', en: 'LiveLaw', kind: 'rss', via: 'gnews', url: gnews('livelaw.in', 'en', 'IN', ''), alt: bing('livelaw.in', 'en', ''), lang: 'en', group: 'news', legal: 'all', region: 'intl', country: 'IN' },
   { id: 'gdelt', bn: 'বিশ্বের পত্রিকা (GDELT)', en: 'World press (GDELT)', kind: 'gdelt', lang: 'en', group: 'news', legal: 'words', region: 'intl',
     url: 'https://api.gdeltproject.org/api/v2/doc/doc?query=' + encodeURIComponent('("supreme court" OR "high court" OR "court of appeal" OR "constitutional court" OR verdict OR ruling OR judge OR lawsuit OR legislation OR "new law") sourcelang:english -sourcecountry:bangladesh') + '&mode=artlist&format=json&maxrecords=60&timespan=1h&sort=datedesc' },
+  // ── television and online (decisions.md 216): read a few at a time through Google News, a few groups a run
+  ...GROUPS,
+  ...MEMBERS,
 ];
 
 /** GDELT brings many headlines: at most this many new ones a run, the most legal first (decisions.md 185) */

@@ -18,7 +18,7 @@ const LOCAL = (() => { try { return location.hostname === 'localhost' ? localSto
 const API = (LOCAL || BUILT).replace(/\/$/, '');
 
 interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; ds?: string; f?: string; r?: 'intl'; cc?: string; ar?: string; wb?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
-interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string; region?: string }
+interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string; region?: string; /** tv · online · paper · agency (decisions.md 216) */ type?: string }
 type Countries = Record<string, { bn: string; en: string }>;
 type Feed = { items: Item[]; sources: Source[]; ran: string | null; countries?: Countries };
 type Group = 'news' | 'gazette' | 'court' | 'bar' | 'obit' | 'story';
@@ -133,7 +133,7 @@ function visible(): Item[] {
     && (words.length > 0 || !(x.st && told.has(x.st)))
     && (!state.topic || x.k.includes(state.topic))
     && (!state.lang || x.l === state.lang)
-    && (!state.source || x.s === state.source)
+    && (!state.source || x.s === state.source || (state.source.startsWith('type:') && sources.find((s) => s.id === x.s)?.type === state.source.slice(5)))
     && words.every((w) => (x.t + ' ' + (x.m ?? '') + ' ' + (x.x ?? '') + ' ' + (x.ds ?? '') + ' ' + (x.body ?? []).join(' ') + ' ' + sourceName(x.s)).toLowerCase().includes(w)))
     .sort((a, b) => b.d.localeCompare(a.d));
 }
@@ -243,9 +243,25 @@ function draw() {
   const langSel = el('select', { className: 'nw-select', testid: 'nw-lang' },
     ...[['', L('সব ভাষা', 'All languages')], ['bn', 'বাংলা'], ['en', 'English']].map(([v, t]) => el('option', { value: v, textContent: t, selected: state.lang === v })));
   langSel.onchange = () => { state.lang = langSel.value; draw(); };
+  // the sources in groups: TV channels, online papers, papers, agencies, and the rest (decisions.md 216); each kind can be
+  // chosen whole ("সব টিভি চ্যানেল")
+  const shown = sources.filter((s) => state.region === 'all' || (state.region === 'intl') === (s.region === 'intl'));
+  const opt = (s: Source) => el('option', { value: s.id, textContent: en ? s.en : s.bn, selected: state.source === s.id });
+  const KINDS: [string, string, string, string, string][] = [
+    ['tv', 'টিভি চ্যানেল', 'TV channels', 'সব টিভি চ্যানেল', 'All TV channels'],
+    ['online', 'অনলাইন পত্রিকা', 'Online papers', 'সব অনলাইন পত্রিকা', 'All online papers'],
+    ['paper', 'আরও পত্রিকা', 'More papers', 'এই সব পত্রিকা', 'All of these papers'],
+    ['agency', 'সংবাদ সংস্থা', 'News agencies', 'সব সংবাদ সংস্থা', 'All news agencies'],
+  ];
   const srcSel = el('select', { className: 'nw-select', testid: 'nw-source' },
     el('option', { value: '', textContent: L('সব উৎস', 'All sources') }),
-    ...sources.filter((s) => state.region === 'all' || (state.region === 'intl') === (s.region === 'intl')).map((s) => el('option', { value: s.id, textContent: en ? s.en : s.bn, selected: state.source === s.id })));
+    ...shown.filter((s) => !s.type).map(opt),
+    ...KINDS.filter(([k]) => shown.some((s) => s.type === k)).map(([k, bn, enName, allBn, allEn]) => {
+      const g = document.createElement('optgroup');
+      g.label = L(bn, enName);
+      g.append(el('option', { value: 'type:' + k, textContent: L(allBn, allEn), selected: state.source === 'type:' + k }), ...shown.filter((s) => s.type === k).map(opt));
+      return g;
+    }));
   srcSel.onchange = () => { state.source = srcSel.value; draw(); };
   const regions: { id: Region; bn: string; en: string }[] = [{ id: 'bd', bn: '🇧🇩 বাংলাদেশ', en: '🇧🇩 Bangladesh' }, { id: 'intl', bn: '🌐 আন্তর্জাতিক', en: '🌐 International' }, { id: 'all', bn: 'দুটোই', en: 'Both' }];
   const region = el('div', { className: 'nw-chips', testid: 'nw-region' }, ...regions.map((r) => {

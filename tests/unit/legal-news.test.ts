@@ -296,7 +296,9 @@ describe('through Bing News, when Google fails', () => {
       if (u === sourceById('jugantor').alt) return bingFeed('Sat, 05 Dec 2026 04:43:00 GMT');
       throw new Error('HTTP 503');
     } });
-    expect(asked).toContain(sourceById('jugantor').url);
+    // Google was asked first in the run; once it turned the Worker away, the rest went straight to Bing (decisions.md 216)
+    expect(asked.filter((u) => u.startsWith('https://news.google.com/'))).toHaveLength(1);
+    expect(asked).toContain(sourceById('jugantor').alt);
     const items = JSON.parse(kv.m.get('news:items')!);
     expect(items.find((x: { u: string }) => x.u === 'https://www.jugantor.com/national/1194640')).toMatchObject({ s: 'jugantor' });
     expect(JSON.parse(kv.m.get('news:state')!).health.jugantor).toMatchObject({ ok: true, via: 'bing' });

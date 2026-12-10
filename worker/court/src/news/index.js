@@ -13,6 +13,7 @@
  * (a key of its own, NEWS_INBOX_KEY): POST /news/inbox — what comes in waits for the owner's ✓.
  */
 import { MINISTRIES, INSTRUMENT, GDELT_PER_RUN, MAX_CUSTOM, sourceById, allSources, setCustom } from './sources.js';
+import { outletOf, wideTurn } from './outlets.js';
 import { countryOf, COUNTRIES } from './countries.js';
 import { idOf } from './ids.js';
 import { detect, preview, makeSource } from './custom.js';
@@ -106,8 +107,15 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
   const added = [];
   const add = (s, x) => { if (known.has(x.u)) return; known.add(x.u); added.push(makeItem(s, x, now, st.words)); };
   const fetchText = async (u) => { budget--; return get(u); };
+  let googleDown = false;
 
-  for (const s of allSources()) {
+  // the TV channels' and online papers' searches: a few groups a run, in turn (decisions.md 216)
+  const turn = wideTurn(st.wide ?? 0);
+  st.wide = turn.next;
+  const wideNow = new Set(turn.list.map((g) => g.id));
+  // this turn's searches first, so the sources' long list can never leave them without requests
+  for (const s of [...turn.list, ...allSources().filter((x) => !x.wide)]) {
+    if (s.kind === 'member' || (s.wide && !wideNow.has(s.id))) continue;
     if (st.blocked.includes(s.id) || budget < 6) continue;
     const h = (st.health[s.id] = { ...st.health[s.id], at: new Date(now).toISOString() });
     try {
@@ -116,12 +124,22 @@ export async function run(env, now = Date.now(), { get = page, send = fetch } = 
       if (s.kind === 'rss') {
         // through Google News: " - <paper>" off the headline, Google's link list is no summary (decisions.md 195);
         // when Google turns the Worker away, Bing News' feed of the same search (decisions.md 202)
+        // once Google has turned the Worker away in a run, the rest go straight to Bing: one request each, not two
+        // (the TV channels' searches came on top of the 50 requests a run; decisions.md 216)
         let xml, viaAlt = false;
-        try { xml = await fetchText(url); } catch (e) { if (!s.alt) throw e; xml = await fetchText(s.alt); viaAlt = true; }
+        const google = /^https:\/\/news\.google\.com\//.test(url);
+        if (google && googleDown && s.alt) { xml = await fetchText(s.alt); viaAlt = true; }
+        else try { xml = await fetchText(url); } catch (e) { if (google) googleDown = true; if (!s.alt) throw e; xml = await fetchText(s.alt); viaAlt = true; }
         h.via = viaAlt ? 'bing' : undefined;
         const got = viaAlt ? parseFeed(xml, s.alt).map((y) => fromBing(y, now)).filter(Boolean) : parseFeed(xml, url).map((y) => (s.via === 'gnews' ? fromGnews(y, xml) : y));
         for (const x of got) {
-          if (s.legal === 'all' || ((isLegal(x.t, st.words) || (s.path && s.path.test(x.u))) && !isSport(x.t + ' ' + (x.ds ?? '')))) { add(s, x); found++; }
+          if (s.legal === 'all' || ((isLegal(x.t, st.words) || (s.path && s.path.test(x.u))) && !isSport(x.t + ' ' + (x.ds ?? '')))) {
+            // a search over several channels or papers: the item goes under the one it came from (an outlet
+            // switched off by the owner brings nothing; one not of this search is left out)
+            const o = s.members ? outletOf(s, x) : s;
+            if (!o || st.blocked.includes(o.id)) continue;
+            add(o, x); found++;
+          }
         }
       } else if (s.kind === 'portal') {
         for (const x of parsePortal(await fetchText(url), url)) if (!(s.skip && s.skip.test(x.t))) { add(s, x); found++; }
@@ -258,7 +276,8 @@ export async function archiveRun(env, now = Date.now(), { get = page, send = fet
 }
 
 // ── the public side ─────────────────────────────────────────────────────────────────────────────────────────────
-export const publicSources = () => allSources().map(({ id, bn, en, group, lang, url, region }) => ({ id, bn, en, group, lang, region: region ?? 'bd', home: new URL(url.replace(/\{[a-z]+\}/g, 'x')).origin }));
+// the searches over several TV channels or papers are not shown: their items carry the channel's or paper's own name
+export const publicSources = () => allSources().filter((s) => !s.hide).map(({ id, bn, en, group, lang, url, region, type }) => ({ id, bn, en, group, lang, region: region ?? 'bd', home: new URL(url.replace(/\{[a-z]+\}/g, 'x')).origin, ...(type ? { type } : {}) }));
 
 function storyBody(item) {
   const srcs = item.src ?? [];

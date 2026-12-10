@@ -154,6 +154,13 @@ and the Law and Justice Division's notice board. New and repealed laws come from
 the Worker reads `apps.mahbuburrahman.bd/laws/laws-changes.json` and `laws-data.json` (files of their own since
 decision 202).
 
+**TV channels and online papers (decision 216):** `news/outlets.js` lists Bangladesh's terrestrial and satellite
+channels' news sites, online papers, more printed papers and the agencies. They are asked six at a time in one
+Google News search (`(site:a OR site:b …) <legal words> when:2d`, Bing beside it), two such searches a run in turn
+and before every other source, so the 50 requests a run still hold. Each headline goes under its own channel or
+paper (Google's `<source url>`); the groups show in `/news/health` as `wide-bn1`…, the channels under their own ids
+(`tv-jamuna`), each of which can be switched off. To add a channel: one line in `OUTLETS`.
+
 ### The owner's PDF of a news item (decisions.md 200)
 
 The admin box's "PDF ⤓" lays an item out for the browser's print. It is for the owner's own collection, not for

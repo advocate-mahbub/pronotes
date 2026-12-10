@@ -240,3 +240,28 @@ test('legal news: the owner makes a PDF of an item for his own collection', asyn
   await expect(tab.locator('.meta')).toContainText('https://news.test/a1');
   expect(asked).toEqual(['a1']);
 });
+
+// decisions.md 216: TV channels and online papers, grouped in the sources' list; a whole kind can be chosen
+test('legal news: TV channels in their own group; "all TV channels" shows only theirs', async ({ page }) => {
+  const feed = {
+    ...FEED,
+    sources: [...FEED.sources,
+      { id: 'tv-jamuna', bn: 'যমুনা টিভি', en: 'Jamuna TV', group: 'news', lang: 'bn', home: 'https://jamuna.tv', type: 'tv' },
+      { id: 'tv-somoy', bn: 'সময় টিভি', en: 'Somoy TV', group: 'news', lang: 'bn', home: 'https://somoynews.tv', type: 'tv' },
+      { id: 'on-dhakapost', bn: 'ঢাকা পোস্ট', en: 'Dhaka Post', group: 'news', lang: 'bn', home: 'https://dhakapost.com', type: 'online' }],
+    items: [...FEED.items,
+      { id: 't1', t: 'হাইকোর্টে জামিন পেলেন সাবেক এমপি', u: 'https://news.test/t1', s: 'tv-jamuna', d: now, g: 'news', l: 'bn', k: ['hc'] },
+      { id: 't2', t: 'আপিল বিভাগে রায় ঘোষণা', u: 'https://news.test/t2', s: 'tv-somoy', d: now, g: 'news', l: 'bn', k: ['ad'] },
+      { id: 'o1', t: 'জেলা জজ আদালতে মামলার শুনানি', u: 'https://news.test/o1', s: 'on-dhakapost', d: now, g: 'news', l: 'bn', k: ['lower'] }],
+  };
+  await page.route('http://court.test/**', (route) => route.fulfill({ json: feed, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.reload();
+  const sel = page.getByTestId('nw-source');
+  await expect(sel.locator('optgroup')).toHaveCount(2);
+  await expect(sel.locator('optgroup').first()).toHaveAttribute('label', 'টিভি চ্যানেল');
+  await sel.selectOption('type:tv');
+  await expect(page.getByTestId('nw-item')).toHaveCount(2);
+  await expect(page.getByTestId('nw-item').first()).toContainText(/যমুনা টিভি|সময় টিভি/);
+  await page.getByTestId('nw-source').selectOption('on-dhakapost');
+  await expect(page.getByTestId('nw-item')).toHaveCount(1);
+});
