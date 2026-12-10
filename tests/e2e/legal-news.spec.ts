@@ -240,3 +240,70 @@ test('legal news: the owner makes a PDF of an item for his own collection', asyn
   await expect(tab.locator('.meta')).toContainText('https://news.test/a1');
   expect(asked).toEqual(['a1']);
 });
+
+// decisions.md 216: TV channels and online papers, grouped in the sources' list; a whole kind can be chosen
+test('legal news: TV channels in their own group; "all TV channels" shows only theirs', async ({ page }) => {
+  const feed = {
+    ...FEED,
+    sources: [...FEED.sources,
+      { id: 'tv-jamuna', bn: 'যমুনা টিভি', en: 'Jamuna TV', group: 'news', lang: 'bn', home: 'https://jamuna.tv', type: 'tv' },
+      { id: 'tv-somoy', bn: 'সময় টিভি', en: 'Somoy TV', group: 'news', lang: 'bn', home: 'https://somoynews.tv', type: 'tv' },
+      { id: 'on-dhakapost', bn: 'ঢাকা পোস্ট', en: 'Dhaka Post', group: 'news', lang: 'bn', home: 'https://dhakapost.com', type: 'online' }],
+    items: [...FEED.items,
+      { id: 't1', t: 'হাইকোর্টে জামিন পেলেন সাবেক এমপি', u: 'https://news.test/t1', s: 'tv-jamuna', d: now, g: 'news', l: 'bn', k: ['hc'] },
+      { id: 't2', t: 'আপিল বিভাগে রায় ঘোষণা', u: 'https://news.test/t2', s: 'tv-somoy', d: now, g: 'news', l: 'bn', k: ['ad'] },
+      { id: 'o1', t: 'জেলা জজ আদালতে মামলার শুনানি', u: 'https://news.test/o1', s: 'on-dhakapost', d: now, g: 'news', l: 'bn', k: ['lower'] }],
+  };
+  await page.route('http://court.test/**', (route) => route.fulfill({ json: feed, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.reload();
+  const sel = page.getByTestId('nw-source');
+  await expect(sel.locator('optgroup')).toHaveCount(2);
+  await expect(sel.locator('optgroup').first()).toHaveAttribute('label', 'টিভি চ্যানেল');
+  await sel.selectOption('type:tv');
+  await expect(page.getByTestId('nw-item')).toHaveCount(2);
+  await expect(page.getByTestId('nw-item').first()).toContainText(/যমুনা টিভি|সময় টিভি/);
+  await page.getByTestId('nw-source').selectOption('on-dhakapost');
+  await expect(page.getByTestId('nw-item')).toHaveCount(1);
+});
+
+// decisions.md 217: the running line — the newest headlines move right to left without end; the owner's own lines first
+test('legal news: the running line shows the newest headlines and the owner\'s own lines; the owner adds one', async ({ page }) => {
+  const feed = { ...FEED, ticker: [{ id: 'tk1', t: 'আগামীকাল আদালত বন্ধ', at: now }] };
+  const posted: { op: string; t?: string; days?: number }[] = [];
+  await page.route('http://court.test/**', async (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === '/news/admin' && route.request().method() === 'POST') { posted.push(route.request().postDataJSON()); feed.ticker = [{ id: 'tk2', t: 'বার সমিতির নির্বাচন', at: now }, ...feed.ticker]; }
+    const body = u.pathname === '/news/feed' ? feed : u.pathname === '/news/health' ? { sources: [] } : { pending: [], blocked: [], digest: { to: [] }, ticker: feed.ticker, maxTicker: 12 };
+    await route.fulfill({ json: body, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
+  });
+  await page.reload();
+  const line = page.getByTestId('nw-ticker');
+  await expect(line).toBeVisible();
+  await expect(line).toContainText('সর্বশেষ');
+  const ticks = page.getByTestId('nw-tick');
+  // the owner's line first, then the headlines (each once; the second round is a hidden copy)
+  await expect(ticks.first()).toContainText('📌');
+  await expect(ticks.first()).toContainText('আগামীকাল আদালত বন্ধ');
+  await expect(ticks).toHaveCount(1 + FEED.items.length);
+  await expect(ticks.nth(1)).toContainText('নতুন');
+  // it moves: the track is animated, and stops under a finger or the mouse
+  const anim = await page.getByTestId('nw-ticker-track').evaluate((e) => getComputedStyle(e).animationName);
+  expect(anim).toBe('nw-tick');
+  await line.hover();
+  expect(await page.getByTestId('nw-ticker-track').evaluate((e) => getComputedStyle(e).animationPlayState)).toBe('paused');
+  // a filter does not restart it
+  await page.getByTestId('nw-search').fill('হাইকোর্ট');
+  await expect(ticks).toHaveCount(1 + FEED.items.length);
+  // the owner puts a line on it
+  await page.evaluate(() => localStorage.setItem('pn-watch-key', 'k'));
+  await page.reload();
+  await page.getByTestId('nw-admin').locator('summary').click();
+  await page.getByTestId('nw-tk-text').fill('বার সমিতির নির্বাচন');
+  await page.getByTestId('nw-tk-days').selectOption('7');
+  await page.getByTestId('nw-tk-add').click();
+  await expect(page.getByTestId('nw-tick').first()).toContainText('বার সমিতির নির্বাচন');
+  expect(posted[0]).toMatchObject({ op: 'tickerAdd', t: 'বার সমিতির নির্বাচন', days: 7 });
+  // the list is drawn again with the page: opened again, it shows both lines
+  await page.getByTestId('nw-admin').locator('summary').click();
+  await expect(page.getByTestId('nw-tk-list').locator('li')).toHaveCount(2);
+});

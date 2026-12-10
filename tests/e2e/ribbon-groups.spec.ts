@@ -94,3 +94,32 @@ test('the ribbon is translucent glass, the page stays solid', async ({ page }) =
   const pageBg = await page.locator('.page').first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(pageBg).not.toMatch(/rgba\(.+, 0\.\d+\)/);
 });
+
+// decisions.md 213: Read Aloud offers the online Bangladeshi voices when the court Worker is set; the device's voice
+// stays the default, and the choice reads the text through the Worker
+test('Read Aloud: Nabanita / Pradeep through the Worker, by choice', async ({ browser, baseURL }) => {
+  // the built page's CSP allows only the Worker set at build time (VITE_COURT_API); the test's stand-in is another address
+  const context = await browser.newContext({ bypassCSP: true, baseURL });
+  const page = await context.newPage();
+  const spoken: { text: string; voice: string; keep?: boolean }[] = [];
+  const wav = Buffer.from('UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=', 'base64');
+  const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' };
+  await context.route('http://court.test/**', (r) => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: H })
+    : (spoken.push(r.request().postDataJSON()), r.fulfill({ headers: { ...H, 'Content-Type': 'audio/mpeg' }, body: wav })));
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await openLegal(page);
+  await editor(page).click();
+  await page.keyboard.type('Appeal allowed. Second line.');
+  await page.keyboard.press('Control+Home');
+  await page.getByTestId('tab-review').click();
+  await page.getByTestId('read-rate').click();
+  await expect(page.getByTestId('read-voice-device')).toHaveClass(/on/);
+  await page.getByTestId('read-voice-f').click();
+  await page.getByTestId('read-aloud').click();
+  await expect.poll(() => spoken.length).toBeGreaterThan(0);
+  // the first sentence (typed through the Bangla keyboard), not kept in the Worker's cache
+  expect(spoken[0]).toMatchObject({ voice: 'f', keep: false });
+  expect(spoken[0].text.trim().length).toBeGreaterThan(3);
+  await context.close();
+});

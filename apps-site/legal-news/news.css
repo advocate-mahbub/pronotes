@@ -64,3 +64,29 @@ a.nw-act { text-decoration: none; }
 .nw-copy { width: min(720px, 100%); background: var(--sheet); color: var(--fg); border-radius: 14px; padding: 14px 16px 20px; }
 .nw-copy h3 { font-size: 18px; line-height: 1.5; margin: 6px 0; }
 .nw-copy-text { white-space: pre-line; font-size: 16px; line-height: 1.8; }
+
+/* the running line of the newest headlines (decisions.md 217) */
+.nw-ticker { display: flex; align-items: stretch; box-sizing: border-box; width: calc(100% - 24px); max-width: 836px; margin: 8px auto 0; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); overflow: hidden; }
+.nw-ticker[hidden] { display: none; }
+.nw-ticker-tag { flex: none; display: flex; align-items: center; padding: 0 12px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.nw-ticker-view { flex: 1; min-width: 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.nw-ticker-track { display: flex; width: max-content; animation: nw-tick 60s linear infinite; will-change: transform; }
+.nw-ticker-round { display: flex; align-items: center; flex: none; }
+.nw-ticker:hover .nw-ticker-track, .nw-ticker:focus-within .nw-ticker-track, .nw-ticker-view:active .nw-ticker-track { animation-play-state: paused; }
+@keyframes nw-tick { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.nw-tick { display: inline-flex; align-items: baseline; gap: 6px; padding: 9px 4px; color: var(--fg); text-decoration: none; white-space: nowrap; font-size: 15px; }
+.nw-tick:hover .nw-tick-t, .nw-tick:hover { text-decoration: underline; }
+.nw-tick-src { color: var(--accent); font-weight: 600; }
+.nw-tick-new { background: #dc2626; color: #fff; border-radius: 6px; padding: 0 5px; font-size: 11px; font-weight: 700; }
+.nw-tick-sep { color: var(--muted); font-size: 9px; padding: 0 10px; }
+@media (prefers-reduced-motion: reduce) {
+  .nw-ticker-track { animation: none; }
+  .nw-ticker-view { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+  .nw-ticker-round + .nw-ticker-round { display: none; }
+}
+@media print { .nw-ticker { display: none; } }
+.nw-tick.pin { color: var(--accent); font-weight: 600; }
+.nw-tick-pin { font-size: 13px; }
+.nw-tk-admin input { width: 100%; box-sizing: border-box; margin: 4px 0; }
+.nw-tk-list { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
+.nw-tk-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

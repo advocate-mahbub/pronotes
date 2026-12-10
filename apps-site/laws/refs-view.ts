@@ -40,6 +40,29 @@ export const isName = (s: string) => !!s && s.length <= 45 && !/\b(?:the|of|is|w
 
 /** one case: title, citation, bench, how it ended, laws and key words, and the short summary (in Bangla, so only
  *  on the Bangla page — the English page has no Bangla letters) */
+/** the law report's own summary and key ratio, folded (decisions.md 212): its editors' words, read when opened */
+export const edBox = (id: string, w: Words) =>
+  `<details class="lb-ai lb-ed" data-ed="${w.esc(id)}" data-testid="lb-ed"><summary>${w.L('SCOB-এর সারাংশ ও Key Ratio', 'SCOB summary and key ratio')}</summary><div class="lb-ai-body" data-testid="lb-ed-body">${w.L('খুলছে…', 'Opening…')}</div></details>`;
+
+let edFile: Promise<Record<string, { s?: string; r?: string }>> | null = null;
+/** opening any of these boxes under `root` reads scob-notes.json once (beside the page on the apps site) */
+export function wireEd(root: HTMLElement, w: Words): void {
+  root.addEventListener('toggle', (e) => {
+    const d = e.target as HTMLDetailsElement;
+    if (!d.open || !d.dataset.ed || d.dataset.done) return;
+    edFile ??= fetch(new URL('scob-notes.json', location.href).href).then((r) => r.json()).then((j) => j.notes ?? {}).catch(() => { edFile = null; return {}; });
+    void edFile.then((all) => {
+      const n = all[d.dataset.ed!];
+      const body = d.querySelector<HTMLElement>('.lb-ai-body')!;
+      if (!n) { body.innerHTML = `<p class="lb-src">${w.L('খোলা গেল না; পরে আবার চেষ্টা করুন।', 'Did not open; try again later.')}</p>`; return; }
+      body.innerHTML = (n.s ? `<div class="lb-ai-row"><b>${w.L('মামলার সারাংশ:', 'Summary of the case:')}</b> ${w.esc(n.s)}</div>` : '')
+        + (n.r ? `<div class="lb-ai-row"><b>Key Ratio:</b> ${w.esc(n.r)}</div>` : '')
+        + `<p class="lb-src">${w.L('SCOB-এর সম্পাদকদের লেখা, ভলিউমের শুরুর তালিকা থেকে হুবহু।', 'Written by the SCOB editors, as given at the front of the volume.')}</p>`;
+      d.dataset.done = '1';
+    });
+  }, true);
+}
+
 export function refItem(r: Ref, w: Words): string {
   const { L, esc, en } = w;
   const res = RESULT[r.res];
@@ -52,6 +75,7 @@ export function refItem(r: Ref, w: Words): string {
     ${bench ? `<div class="lb-ref-meta" data-testid="lb-ref-bench">${L('বিচারপতি', 'Bench')}: ${esc(bench)}</div>` : ''}
     <div class="lb-ref-tags">${res ? `<span class="lb-ref-res" data-res="${esc(r.res)}" data-testid="lb-ref-res">${L(res[0], res[1])}</span>` : ''}${r.secs.slice(0, 4).map((x) => `<span class="lb-ref-sec">${esc(x)}</span>`).join('')}${r.kw.slice(0, 5).map((k) => `<span class="lb-ref-kw">${esc(k)}</span>`).join('')}</div>
     ${r.sum && !en ? `<p class="lb-ref-sum" data-testid="lb-ref-sum">${esc(r.sum)} <span class="lb-ref-ai" title="${L('AI দিয়ে লেখা সারকথা; রায়টা মিলিয়ে নিন', 'A summary written by AI; check the judgment')}">AI</span></p>` : ''}
+    ${r.ed ? edBox(r.id, w) : ''}
     ${sumBox('scob', r.id, w)}
   </li>`;
 }

@@ -154,6 +154,13 @@ and the Law and Justice Division's notice board. New and repealed laws come from
 the Worker reads `apps.mahbuburrahman.bd/laws/laws-changes.json` and `laws-data.json` (files of their own since
 decision 202).
 
+**TV channels and online papers (decision 216):** `news/outlets.js` lists Bangladesh's terrestrial and satellite
+channels' news sites, online papers, more printed papers and the agencies. They are asked six at a time in one
+Google News search (`(site:a OR site:b …) <legal words> when:2d`, Bing beside it), two such searches a run in turn
+and before every other source, so the 50 requests a run still hold. Each headline goes under its own channel or
+paper (Google's `<source url>`); the groups show in `/news/health` as `wide-bn1`…, the channels under their own ids
+(`tv-jamuna`), each of which can be switched off. To add a channel: one line in `OUTLETS`.
+
 ### The owner's PDF of a news item (decisions.md 200)
 
 The admin box's "PDF ⤓" lays an item out for the browser's print. It is for the owner's own collection, not for
@@ -296,3 +303,35 @@ on first use. Nothing new to set up.
 and clients as P1/K1 unless the owner turns names on; never phones or notes). Gemini answers from that table and a
 short ProNotes guide (`pronotes-help.js`, keep it in step with HANDOVER.md), naming cases as `[C3]`; the reply is
 `{answer, cases}`. Nothing is stored or logged. One Gemini call per question.
+
+### Read aloud in Bangladeshi voices (decisions 213, 214)
+
+**Now (214): nothing to set up.** Without the Azure secrets `/speak` uses Gemini's speech models with the Worker's
+`GEMINI_API_KEY` (voices Kore / Charon, asked for standard Bangladeshi Bangla; audio comes back as WAV). Optional
+variable `GEMINI_TTS_MODEL` picks the model. Preview models: small free limits (429 → the page reads in the device's
+voice), and Bangla may sometimes come back without sound (502 → the next model, then the device's voice).
+**Later, optionally: Azure** (better Bangladeshi voices, when an Azure account can be opened):
+
+`POST /speak {text, voice: 'f'|'m', keep}` → mp3, from Microsoft Azure's neural voices: Bangla (Bangladesh)
+Nabanita (`f`) or Pradeep (`m`), and an English voice for the English parts. Set up once:
+1. portal.azure.com → Create a resource → **Speech** (Azure AI services). Pricing tier **Free F0**; region e.g.
+   **Southeast Asia**. (Opening an Azure account asks for a card; the F0 tier itself is free and stops at its limit.)
+2. The resource → **Keys and Endpoint**: copy **KEY 1** and the **Location/Region** (e.g. `southeastasia`).
+3. Cloudflare → pronotes-court → Settings → Variables and Secrets → add two **Secrets**: `AZURE_SPEECH_KEY` (the key)
+   and `AZURE_SPEECH_REGION` (the region, as written there).
+4. For ProNotes' own Read Aloud: GitHub → advocate-mahbub/pronotes → Settings → Secrets and variables → Actions →
+   Variables → `COURT_API` = the Worker's address (the same as the apps site's); then run Deploy.
+Without the secrets `/speak` answers 503 and every page uses the device's voice. A text read once is kept in
+Cloudflare's cache for a month (by its hash) so it is not paid for twice — except ProNotes drafts (`keep: false`).
+
+### The spoken question (decision 215)
+
+`POST /hear {audio, lang}` — `audio` is a base64 16 kHz WAV (up to about two minutes) recorded in the chat window;
+Gemini writes down what was said (Bangla in Bangla letters, English in English) → `{text}`. Nothing is kept. Uses the
+Worker's `GEMINI_API_KEY`; nothing new to set up.
+
+## The Draft Library (decisions.md 218)
+
+`/drafts/*` on the same Worker: the catalogue in D1 (`DRAFTS_DB`, repository variable `DRAFTS_D1_ID`), the files in a
+private R2 bucket (`DRAFTS`, repository variable `DRAFTS_BUCKET`). Without both the routes answer 503 and the page
+says the library is being set up. Set-up, uploading, security and the research audit: [`DRAFT-LIBRARY.md`](DRAFT-LIBRARY.md).

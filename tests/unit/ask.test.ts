@@ -19,7 +19,7 @@ function d1() {
   };
   return { prepare, batch: async (sts: { sql: string }[]) => { for (const s of sts) db.exec(s.sql); } };
 }
-const CASES = { cases: [{ id: '19-AD-1', cite: '19 SCOB [2024] AD 1', title: 'Aziz Ara Rahman Vs. RAJUK', div: 'AD', kw: ['Principle of res judicata'], secs: ['CPC 11'], res: 'allowed', url: 'https://sc/x.pdf#page=12' }] };
+const CASES = { cases: [{ id: '19-AD-1', cite: '19 SCOB [2024] AD 1', title: 'Aziz Ara Rahman Vs. RAJUK', div: 'AD', kw: ['Principle of res judicata'], secs: ['CPC 11'], res: 'allowed', url: 'https://sc/x.pdf#page=12', ed: 1 }] };
 const json = (b: unknown, status = 200) => ({ b, status });
 const same = async (a: string, b: string) => a === b;
 
@@ -34,6 +34,7 @@ describe('the research assistant', () => {
     const prompts: string[] = [];
     const get = async (u: string, init?: { body?: string }) => {
       if (u.endsWith('/laws/scob-data.json')) return new Response(JSON.stringify(CASES));
+      if (u.endsWith('/laws/scob-notes.json')) return new Response(JSON.stringify({ notes: { '19-AD-1': { s: 'A title suit after a writ.', r: 'Fresh consideration of title is barred by res judicata.' } } }));
       if (u.endsWith('/laws/laws-data.json')) return new Response(JSON.stringify({ laws: [{ id: 86, t: 'The Code of Civil Procedure, 1908' }] }));
       const p = JSON.parse(init!.body!).contents[0].parts[0].text as string;
       prompts.push(p);
@@ -50,6 +51,8 @@ describe('the research assistant', () => {
     expect(prompts[1]).toMatch(/ONLY from the numbered extracts/);
     expect(prompts[1]).toContain('directly and substantially');
     expect(prompts[1]).toContain('The earlier decision was final.');
+    // the law report's own key ratio goes with it (decisions.md 212)
+    expect(prompts[1]).toContain('Key ratio (law report): Fresh consideration of title is barred by res judicata.');
   });
   it('notes: the owner saves and publishes; others see the published only', async () => {
     const env = { ADMIN_KEY: 'k', LAWS_DB: d1() };
@@ -59,5 +62,30 @@ describe('the research assistant', () => {
     expect((await call('GET', '/ask/notes')).b.notes).toHaveLength(0);
     await call('POST', '/ask/notes', { id: b.id, public: true }, 'k');
     expect((await call('GET', '/ask/notes')).b.notes.map((n) => n.id)).toEqual([b.id]);
+  });
+});
+
+describe('the spoken question (decisions.md 215)', () => {
+  const json = (b: unknown, status = 200) => ({ b, status });
+  const same = async (a: string, b: string) => a === b;
+  const call = (body: unknown, get: unknown, env: Record<string, string> = { GEMINI_API_KEY: 'g' }) =>
+    handle(new Request('https://w.test/hear', { method: 'POST', body: JSON.stringify(body) }), env, new URL('https://w.test/hear'), json, same, get) as Promise<{ b: { text?: string; error?: string }; status: number }>;
+  it('Gemini hears the WAV and writes Bangla in Bangla letters, English in English', async () => {
+    let sent: { contents: { parts: ({ text: string } | { inline_data: { mime_type: string; data: string } })[] }[] } | null = null;
+    const get = async (_u: string, init: { body: string }) => {
+      sent = JSON.parse(init.body);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '“res judicata কখন প্রযোজ্য?”' }] } }] }));
+    };
+    const r = await call({ audio: 'UklGRiQAAABXQVZF', lang: 'bn' }, get);
+    expect(r.b.text).toBe('res judicata কখন প্রযোজ্য?');
+    const parts = sent!.contents[0].parts;
+    expect((parts[0] as { text: string }).text).toMatch(/বাংলা অক্ষরে/);
+    expect(parts[1]).toEqual({ inline_data: { mime_type: 'audio/wav', data: 'UklGRiQAAABXQVZF' } });
+  });
+  it('no audio, or not base64: 400; no key: 503; Gemini at its limit: 429', async () => {
+    expect((await call({}, null)).status).toBe(400);
+    expect((await call({ audio: '<script>' }, null)).status).toBe(400);
+    expect((await call({ audio: 'AAAA' }, null, {})).status).toBe(503);
+    expect((await call({ audio: 'AAAA' }, async () => new Response('{}', { status: 429 }))).status).toBe(429);
   });
 });

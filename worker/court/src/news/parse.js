@@ -34,7 +34,10 @@ export function parseFeed(xml, base = '') {
     if (!i) { const img = unent(tag(it, 'description') + tag(it, 'content:encoded')).match(/<img\b[^>]*>/i); if (img) i = attr(img[0], 'src'); }
     // the publisher's own short summary (its feed's description), a few lines at most
     const ds = short(text(unent(tag(it, 'description') || tag(it, 'summary'))));
-    if (t && u) out.push({ t, u: abs(u, base), d, ...(i ? { i: abs(i, base) } : {}), ...(ds && ds !== t ? { ds } : {}) });
+    // Google News names the paper an item is from (<source url=…>): the outlet of a search over several sites
+    const so = (it.match(/<source\b[^>]*>/i) ?? [])[0];
+    const sou = so ? attr(so, 'url') : '';
+    if (t && u) out.push({ t, u: abs(u, base), d, ...(i ? { i: abs(i, base) } : {}), ...(ds && ds !== t ? { ds } : {}), ...(sou ? { so: sou } : {}) });
   }
   return out;
 }
@@ -45,7 +48,8 @@ export function parseFeed(xml, base = '') {
  */
 export function fromGnews(x, raw = '') {
   const t = x.t.replace(/\s+[-–]\s+[^-–]{2,60}$/, '').trim();
-  const src = raw.match(/<source\b[^>]*url=["']([^"']+)["']/i);
+  // the item's own <source> (parseFeed's `so`); the whole feed's first one only for an item read without it
+  const src = x.so ? [null, x.so] : raw.match(/<source\b[^>]*url=["']([^"']+)["']/i);
   const { ds, ...rest } = x;
   void ds;
   return { ...rest, t: t || x.t, ...(src ? { from: src[1] } : {}) };

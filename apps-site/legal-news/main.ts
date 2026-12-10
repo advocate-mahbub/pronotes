@@ -11,6 +11,7 @@
  */
 import { currentLang } from '../law/lang';
 import { drawTitleBar } from '../law/nav';
+import { mountTicker, tickerItems } from './ticker';
 
 const BUILT: string = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_COURT_API ?? '';
 /** on localhost only, tests and local runs may point it elsewhere (localStorage pn-court-api), as the diary does */
@@ -18,9 +19,11 @@ const LOCAL = (() => { try { return location.hostname === 'localhost' ? localSto
 const API = (LOCAL || BUILT).replace(/\/$/, '');
 
 interface Item { id: string; t: string; u: string; s: string; d: string; g: Group; l: 'bn' | 'en'; k: string[]; i?: string; m?: string; p?: string; x?: string; ds?: string; f?: string; r?: 'intl'; cc?: string; ar?: string; wb?: string; st?: string; body?: string[]; c?: string[]; src?: { id: string; t: string; u: string; s: string }[]; edited?: string }
-interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string; region?: string }
+interface Source { id: string; bn: string; en: string; group: string; lang: string; home: string; region?: string; /** tv · online · paper · agency (decisions.md 216) */ type?: string }
 type Countries = Record<string, { bn: string; en: string }>;
-type Feed = { items: Item[]; sources: Source[]; ran: string | null; countries?: Countries };
+/** the owner's own lines on the running line (decisions.md 217) */
+interface TickerLine { id: string; t: string; u?: string; at: string; until?: string }
+type Feed = { items: Item[]; sources: Source[]; ran: string | null; countries?: Countries; ticker?: TickerLine[] };
 type Group = 'news' | 'gazette' | 'court' | 'bar' | 'obit' | 'story';
 
 const en = currentLang() === 'en';
@@ -67,6 +70,7 @@ const REGION_KEY = 'pn-news-region';
 const savedRegion = (() => { try { const v = localStorage.getItem(REGION_KEY); return v === 'intl' || v === 'all' ? v : 'bd'; } catch { return 'bd'; } })() as Region;
 const state = { section: q.get('tab') ?? 'all', topic: '', lang: '', source: '', text: '', days: 14, shown: 40, focus: q.get('n') ?? '', region: savedRegion, country: '' };
 let items: Item[] = [];
+let pinned: TickerLine[] = [];
 let sources: Source[] = [];
 let countries: Countries = {};
 let ran: string | null = null;
@@ -74,6 +78,16 @@ let error = '';
 
 drawTitleBar('লিগাল নিউজ', 'Legal News');
 const root = document.getElementById('nw')!;
+// the running line of the newest headlines, above the list (decisions.md 217)
+const ticker = mountTicker(root, L('সর্বশেষ', 'Latest'), L('নতুন', 'New'));
+function fillTicker() {
+  const mine = items.filter((x) => state.region === 'all' || (state.region === 'intl') === (x.r === 'intl'));
+  // the owner's own lines first, then the newest headlines as they come
+  ticker.fill([
+    ...pinned.map((x) => ({ id: x.id, t: x.t, d: x.at, src: '', href: x.u ?? '', pin: true })),
+    ...tickerItems(mine).map((x) => ({ id: x.id, t: x.t, d: x.d, src: sourceName(x.s), href: x.u || shareUrl(x) })),
+  ]);
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { testid?: string } = {}, ...kids: (Node | string | null | false)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -133,7 +147,7 @@ function visible(): Item[] {
     && (words.length > 0 || !(x.st && told.has(x.st)))
     && (!state.topic || x.k.includes(state.topic))
     && (!state.lang || x.l === state.lang)
-    && (!state.source || x.s === state.source)
+    && (!state.source || x.s === state.source || (state.source.startsWith('type:') && sources.find((s) => s.id === x.s)?.type === state.source.slice(5)))
     && words.every((w) => (x.t + ' ' + (x.m ?? '') + ' ' + (x.x ?? '') + ' ' + (x.ds ?? '') + ' ' + (x.body ?? []).join(' ') + ' ' + sourceName(x.s)).toLowerCase().includes(w)))
     .sort((a, b) => b.d.localeCompare(a.d));
 }
@@ -243,15 +257,31 @@ function draw() {
   const langSel = el('select', { className: 'nw-select', testid: 'nw-lang' },
     ...[['', L('সব ভাষা', 'All languages')], ['bn', 'বাংলা'], ['en', 'English']].map(([v, t]) => el('option', { value: v, textContent: t, selected: state.lang === v })));
   langSel.onchange = () => { state.lang = langSel.value; draw(); };
+  // the sources in groups: TV channels, online papers, papers, agencies, and the rest (decisions.md 216); each kind can be
+  // chosen whole ("সব টিভি চ্যানেল")
+  const shown = sources.filter((s) => state.region === 'all' || (state.region === 'intl') === (s.region === 'intl'));
+  const opt = (s: Source) => el('option', { value: s.id, textContent: en ? s.en : s.bn, selected: state.source === s.id });
+  const KINDS: [string, string, string, string, string][] = [
+    ['tv', 'টিভি চ্যানেল', 'TV channels', 'সব টিভি চ্যানেল', 'All TV channels'],
+    ['online', 'অনলাইন পত্রিকা', 'Online papers', 'সব অনলাইন পত্রিকা', 'All online papers'],
+    ['paper', 'আরও পত্রিকা', 'More papers', 'এই সব পত্রিকা', 'All of these papers'],
+    ['agency', 'সংবাদ সংস্থা', 'News agencies', 'সব সংবাদ সংস্থা', 'All news agencies'],
+  ];
   const srcSel = el('select', { className: 'nw-select', testid: 'nw-source' },
     el('option', { value: '', textContent: L('সব উৎস', 'All sources') }),
-    ...sources.filter((s) => state.region === 'all' || (state.region === 'intl') === (s.region === 'intl')).map((s) => el('option', { value: s.id, textContent: en ? s.en : s.bn, selected: state.source === s.id })));
+    ...shown.filter((s) => !s.type).map(opt),
+    ...KINDS.filter(([k]) => shown.some((s) => s.type === k)).map(([k, bn, enName, allBn, allEn]) => {
+      const g = document.createElement('optgroup');
+      g.label = L(bn, enName);
+      g.append(el('option', { value: 'type:' + k, textContent: L(allBn, allEn), selected: state.source === 'type:' + k }), ...shown.filter((s) => s.type === k).map(opt));
+      return g;
+    }));
   srcSel.onchange = () => { state.source = srcSel.value; draw(); };
   const regions: { id: Region; bn: string; en: string }[] = [{ id: 'bd', bn: '🇧🇩 বাংলাদেশ', en: '🇧🇩 Bangladesh' }, { id: 'intl', bn: '🌐 আন্তর্জাতিক', en: '🌐 International' }, { id: 'all', bn: 'দুটোই', en: 'Both' }];
   const region = el('div', { className: 'nw-chips', testid: 'nw-region' }, ...regions.map((r) => {
     const b = el('button', { type: 'button', className: 'nw-chip', textContent: L(r.bn, r.en), testid: 'nw-region-' + r.id });
     b.setAttribute('aria-pressed', String(state.region === r.id));
-    b.onclick = () => { state.region = r.id; state.country = ''; state.shown = 40; try { localStorage.setItem(REGION_KEY, r.id); } catch { /* storage off */ } draw(); };
+    b.onclick = () => { state.region = r.id; state.country = ''; state.shown = 40; try { localStorage.setItem(REGION_KEY, r.id); } catch { /* storage off */ } draw(); fillTicker(); };
     return b;
   }));
   // the countries of the international items, the most first (decisions.md 185)
@@ -293,21 +323,30 @@ function draw() {
   void list;
 }
 
-async function fetchFeed() {
+/** `quiet`: only the running line is filled again, the list is left as it is (the owner is typing or has the admin box open) */
+async function fetchFeed(quiet = false) {
   if (!API) { draw(); return; }
   try {
     const r = await fetch(`${API}/news/feed?days=${state.days}`);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const b = await r.json() as Feed;
-    items = b.items; sources = b.sources; ran = b.ran; countries = b.countries ?? {}; error = '';
+    items = b.items; sources = b.sources; ran = b.ran; countries = b.countries ?? {}; pinned = b.ticker ?? []; error = '';
     if (state.days === 14) store(CACHE, b);
   } catch {
     const c = load<Feed | null>(CACHE, null);
-    if (c) { items = c.items; sources = c.sources; ran = c.ran; countries = c.countries ?? {}; }
+    if (c) { items = c.items; sources = c.sources; ran = c.ran; countries = c.countries ?? {}; pinned = c.ticker ?? []; }
     error = L('ইন্টারনেট পাওয়া যাচ্ছে না — আগের তালিকা দেখানো হচ্ছে।', 'Offline — showing the last list.');
   }
-  draw();
+  if (!quiet) draw();
+  fillTicker();
 }
+// new headlines come every 15 minutes at the Worker: ask again every 5 while the page is in front (the running
+// line and the list then show them without a reload)
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || state.days !== 14) return;
+  const busy = !!root.querySelector('.nw-admin[open], .nw-edit') || (document.activeElement instanceof HTMLElement && root.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+  void fetchFeed(busy);
+}, 5 * 60e3);
 
 /**
  * The last 24 hours' headlines as one message, for WhatsApp (decisions.md 181): nothing is sent by itself — the
@@ -338,7 +377,7 @@ interface Copy { item: { t: string; u: string; d: string }; text: string; savedA
 interface Custom { id: string; bn: string; url: string; kind: string; lang: string; legal: string; region?: string }
 interface Preview { kind: string; url: string; match?: string; total: number; legalCount: number; sample: { t: string; u: string; legal: boolean }[] }
 interface Digest { to: string[]; last?: string; err?: string; sent?: { day: string; n: number; items: number }; test?: { at: string; to: string; ok: boolean; err?: string } }
-async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; u?: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string; model?: string } | null; custom?: Custom[]; maxCustom?: number; preview?: Preview; error?: string; archive?: ArchiveState; suggest?: Suggest[] } | null> {
+async function admin(body?: unknown): Promise<{ pending: { id: string; x: string; u?: string; from: string; at: string }[]; blocked: string[]; inbox?: boolean; mail?: boolean; digest?: Digest; ai?: boolean; aiRun?: { at: string; n?: number; err?: string; model?: string } | null; custom?: Custom[]; maxCustom?: number; ticker?: TickerLine[]; maxTicker?: number; preview?: Preview; error?: string; archive?: ArchiveState; suggest?: Suggest[] } | null> {
   const r = await fetch(`${API}/news/admin`, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + adminKey(), 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
   if (!r.ok) {
     const e = await r.json().catch(() => ({})) as { error?: string };
@@ -347,6 +386,32 @@ async function admin(body?: unknown): Promise<{ pending: { id: string; x: string
   }
   return r.json();
 }
+/** the owner's own lines on the running line (decisions.md 217): a headline, a link if any, for some days or until
+ *  removed; they run first, marked 📌 */
+function tickerBox(lines: TickerLine[], max: number, again: () => Promise<void>): HTMLElement {
+  const t = el('input', { placeholder: L('চলমান লাইনের লেখা (যেমন: আগামীকাল আদালত বন্ধ)', 'Text for the running line'), maxLength: 200, testid: 'nw-tk-text' });
+  const u = el('input', { type: 'url', placeholder: L('লিংক — ঐচ্ছিক', 'Link — optional'), testid: 'nw-tk-link' });
+  const days = el('select', { className: 'nw-select', testid: 'nw-tk-days' },
+    ...[[1, L('১ দিন', '1 day')], [3, L('৩ দিন', '3 days')], [7, L('৭ দিন', '7 days')], [30, L('৩০ দিন', '30 days')], [0, L('মুছে না দেওয়া পর্যন্ত', 'Until removed')]]
+      .map(([v, n]) => el('option', { value: String(v), textContent: String(n), selected: v === 3 })));
+  const add = el('button', { type: 'button', className: 'btn primary', textContent: L('লাইনে বসান', 'Put on the line'), testid: 'nw-tk-add' });
+  add.onclick = async () => {
+    if (!t.value.trim()) { toast(L('লেখা দিন', 'Write the text')); return; }
+    const r = await admin({ op: 'tickerAdd', t: t.value, u: u.value, days: +days.value });
+    if (r && !r.error) { toast(L('চলমান লাইনে বসেছে', 'On the running line')); await fetchFeed(); await again(); } else if (r?.error) toast(r.error);
+  };
+  const list = el('ul', { className: 'nw-tk-list', testid: 'nw-tk-list' }, ...lines.map((x) => {
+    const rm = el('button', { type: 'button', className: 'nw-act', textContent: L('সরান', 'Remove'), testid: 'nw-tk-remove' });
+    rm.onclick = async () => { if (await admin({ op: 'tickerRemove', id: x.id })) { await fetchFeed(); await again(); } };
+    const till = x.until ? (Date.parse(x.until) < Date.now() ? L('শেষ', 'ended') : L('চলবে ', 'until ') + new Date(x.until).toLocaleDateString(en ? 'en-GB' : 'bn-BD')) : L('মুছে না দেওয়া পর্যন্ত', 'until removed');
+    return el('li', {}, el('span', { textContent: '📌 ' + x.t }), el('small', { textContent: ' — ' + till }), ' ', rm);
+  }));
+  return el('div', { className: 'nw-tk-admin' },
+    el('h3', { textContent: L(`চলমান লাইনে নিজের খবর (${N(lines.length)}/${N(max)})`, `Your own lines on the running line (${lines.length}/${max})`) }),
+    el('p', { className: 'hint', textContent: L('নতুন খবর নিজে থেকেই লাইনে আসে। এখানে বসানো লেখা সবার আগে চলে, বাছাই করা দিন পর্যন্ত।', 'New headlines come on the line by themselves; lines put here run first, for the days chosen.') }),
+    list, t, u, el('div', { className: 'nw-row' }, days, add));
+}
+
 function adminBox(): HTMLDetailsElement {
   const box = el('details', { className: 'nw-admin', testid: 'nw-admin' }, el('summary', { textContent: L('অ্যাডমিন: উৎস, ইনবক্স, নিজে যোগ করুন', 'Admin: sources, inbox, add') }));
   const body = el('div');
@@ -406,6 +471,7 @@ function adminBox(): HTMLDetailsElement {
       : dg.err ? L('শেষবার পাঠানো যায়নি: ', 'Last send failed: ') + dg.err
         : dg.sent ? L(`শেষবার: ${dg.sent.day}, ${N(dg.sent.n)} জনকে, ${N(dg.sent.items)}টি খবর`, `Last: ${dg.sent.day}, to ${dg.sent.n}, ${dg.sent.items} items`) : L('এখনো পাঠানো হয়নি।', 'Not sent yet.');
     body.replaceChildren(
+      tickerBox(a.ticker ?? [], a.maxTicker ?? 12, fill),
       suggestBox(a.suggest ?? [], fill),
       addSourceBox(a.custom ?? [], a.maxCustom ?? 15, fill),
       archiveBox(a.archive),

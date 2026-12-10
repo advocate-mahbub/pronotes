@@ -6,7 +6,7 @@ const APPS = 'http://localhost:4174';
 test('law book: opens on the practice laws; search finds the family courts law with its link', async ({ page }) => {
   await page.goto(APPS + '/laws/');
   // its own bar: no inheritance tabs (decisions.md 125)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('আইনের বই');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('রিসার্চ');
   await expect(page.locator('#law-tabs a')).toHaveCount(0);
   await page.getByTestId('lb-search').fill('পারিবারিক আদালত');
   const item = page.getByTestId('lb-item').filter({ hasText: 'পারিবারিক আদালত আইন, ২০২৩' });
@@ -43,7 +43,7 @@ test('law book: year in English digits finds Bangla years; English page has Engl
   await page.goto(APPS + '/laws/?lang=en&q=পারিবারিক 2023');
   await expect(page.getByTestId('lb-item').first()).toContainText('No. 26 of 2023');
   await expect(page.getByTestId('lb-count')).toContainText('found');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Law book');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Research');
   await expect(page.getByTestId('lb-branches')).not.toContainText(/[ঀ-৿]/);
   await expect(page.getByTestId('lb-subject')).not.toContainText(/[ঀ-৿]/);
 });
@@ -184,3 +184,33 @@ test('law book: the research assistant answers with numbered sources; the owner 
   await page.getByTestId('pa-new').click();
   await expect(page.getByTestId('pa-hello')).toBeVisible();
 });
+
+test('law book: the assistant reads its answer in the Bangladeshi voice through the Worker; device voice by choice', async ({ page, context }) => {
+  const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, DELETE' };
+  const spoken: { text: string; voice: string }[] = [];
+  const wav = Buffer.from('UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=', 'base64');
+  await context.route('http://court.test/**', async (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
+    const u = new URL(r.request().url());
+    if (u.pathname === '/ask') return r.fulfill({ headers: H, json: { answer: 'আগের মামলায় চূড়ান্ত হলে নতুন মামলা চলে না [1]।', sources: [{ n: 1, kind: 'law', title: 'CPC 11', url: 'https://x', used: true }] } });
+    if (u.pathname === '/speak') { spoken.push(r.request().postDataJSON()); return r.fulfill({ headers: { ...H, 'Content-Type': 'audio/mpeg' }, body: wav }); }
+    return r.fulfill({ headers: H, json: {} });
+  });
+  await page.goto(APPS + '/laws/');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  await page.getByTestId('pa-fab').click();
+  await expect(page.getByTestId('pa-voice')).toHaveValue('f');
+  await page.getByTestId('pa-q').fill('res judicata?');
+  await page.getByTestId('pa-q').press('Enter');
+  await page.getByTestId('pa-say').click();
+  await expect.poll(() => spoken.length).toBe(1);
+  expect(spoken[0]).toMatchObject({ text: 'আগের মামলায় চূড়ান্ত হলে নতুন মামলা চলে না।', voice: 'f' });
+  // the device's voice, by choice: nothing goes to the Worker
+  await page.getByTestId('pa-voice').selectOption('device');
+  await page.getByTestId('pa-say').click();
+  await page.getByTestId('pa-say').click();
+  await page.waitForTimeout(300);
+  expect(spoken).toHaveLength(1);
+});
+

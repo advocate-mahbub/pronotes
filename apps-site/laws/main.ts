@@ -24,7 +24,7 @@ import { RESULT as RESULTS } from './refs';
 import { sumBox, wireSums } from './ai-sum';
 import { ownRefs, ownerKey } from './own-refs';
 import { mountAssistant } from '../assistant/assistant';
-import { scob, scobError, findRefs, refItem, indianKanoon, type Words } from './refs-view';
+import { scob, scobError, findRefs, refItem, indianKanoon, wireEd, type Words } from './refs-view';
 
 export interface Law { id: number; t: string; n: string; y: string; r: boolean; k: 'l' | 'a' | 'b' }
 interface Cat { s: string[]; b: string; p?: number }
@@ -132,7 +132,8 @@ const printPage = (l: Law) => `https://bdlaws.minlaw.gov.bd/act-print-${l.id}.ht
 const isConstitution = (l: Law) => /constitution|সংবিধান/i.test(l.t) && !/amendment|সংশোধন/i.test(l.t);
 
 const root = document.getElementById('lb')!;
-drawTitleBar('আইনের বই', 'Law book');
+// named Research now (decisions.md 215): the laws, the references and the research assistant together
+drawTitleBar('রিসার্চ', 'Research');
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const KIND = { l: '', a: L('সংশোধনী', 'Amendment'), b: L('বাজেট', 'Budget') };
 const noText = (l: Law) => (en ? `No. ${toLatin(l.n)} of ${toLatin(l.y)}` : `${N(toLatin(l.y))} সনের ${N(l.n)} নং`);
@@ -202,6 +203,8 @@ const W: Words = { en, L, N, esc };
 const inside = root.querySelector<HTMLElement>('.lb-inside')!;
 // the AI summaries under each law and judgment, read when opened (decisions.md 208)
 wireSums(root, COURT_API, W);
+// the law report's own summary and key ratio (decisions.md 212)
+wireEd(root, W);
 // the owner's own references (decisions.md 209)
 const OWN = COURT_API && ownerKey() ? ownRefs(COURT_API, W, () => draw()) : null;
 // the research assistant: answers only from the laws, the judgments and the notes, with sources (decisions.md 210)

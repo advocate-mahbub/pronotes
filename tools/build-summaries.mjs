@@ -60,6 +60,7 @@ async function gemini(prompt) {
 await db.q(`CREATE TABLE IF NOT EXISTS sums (k TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, model TEXT, at TEXT, PRIMARY KEY (k, id))`);
 const have = new Set((await db.q('SELECT k, id FROM sums')).map((r) => `${r.k}:${r.id}`));
 const SCOB = JSON.parse(readFileSync(new URL('../apps-site/laws/scob-data.json', import.meta.url), 'utf8'));
+const ED = (() => { try { return JSON.parse(readFileSync(new URL('../apps-site/laws/scob-notes.json', import.meta.url), 'utf8')).notes ?? {}; } catch { return {}; } })();
 const LAWS = JSON.parse(readFileSync(new URL('../apps-site/laws/laws-data.json', import.meta.url), 'utf8')).laws;
 const CATS = JSON.parse(readFileSync(new URL('../apps-site/laws/laws-cats.json', import.meta.url), 'utf8')).cats ?? {};
 const want = (k, id) => (IDS.length ? IDS.includes(String(id)) : true) && (REDO || !have.has(`${k}:${id}`));
@@ -103,7 +104,7 @@ for (const job of jobs.slice(0, MAX)) {
   try {
     const text = job.k === 'scob' ? judgmentText(job.c) : await lawText(job.l);
     if (text.length < 400) { skipped++; continue; }
-    const { out, model } = await gemini(job.k === 'scob' ? judgmentPrompt(job.c, text) : lawPrompt(job.l.t, text));
+    const { out, model } = await gemini(job.k === 'scob' ? judgmentPrompt(job.c, text, ED[job.c.id]) : lawPrompt(job.l.t, text));
     if (!usable(job.k, out)) { skipped++; say(`${job.k} ${id}: the answer was not usable`); continue; }
     await db.q('INSERT OR REPLACE INTO sums (k, id, data, model, at) VALUES (?, ?, ?, ?, ?)', [job.k, id, JSON.stringify(out), model, new Date().toISOString()]);
     wrote++;

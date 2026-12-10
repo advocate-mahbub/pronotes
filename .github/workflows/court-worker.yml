@@ -27,6 +27,9 @@ jobs:
           WATCH_KV_ID: ${{ vars.WATCH_KV_ID }}
           ARCHIVE_BUCKET: ${{ vars.ARCHIVE_BUCKET }}
           LAWS_D1_ID: ${{ vars.LAWS_D1_ID }}
+          # ProNotes Draft Library (decisions.md 218): its own D1 database and private R2 bucket
+          DRAFTS_D1_ID: ${{ vars.DRAFTS_D1_ID }}
+          DRAFTS_BUCKET: ${{ vars.DRAFTS_BUCKET }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set; see docs/COURT-WORKER.md"; exit 0
@@ -37,4 +40,6 @@ jobs:
           if [ -n "$ARCHIVE_BUCKET" ]; then printf '\n[[r2_buckets]]\nbinding = "ARCHIVE"\nbucket_name = "%s"\n' "$ARCHIVE_BUCKET" >> wrangler.toml; fi
           # the laws' own text (decisions.md 206): a D1 database made by the owner, its id a repository variable
           if [ -n "$LAWS_D1_ID" ]; then printf '\n[[d1_databases]]\nbinding = "LAWS_DB"\ndatabase_name = "pronotes-laws"\ndatabase_id = "%s"\n' "$LAWS_D1_ID" >> wrangler.toml; fi
+          if [ -n "$DRAFTS_D1_ID" ]; then printf '\n[[d1_databases]]\nbinding = "DRAFTS_DB"\ndatabase_name = "pronotes-drafts"\ndatabase_id = "%s"\n' "$DRAFTS_D1_ID" >> wrangler.toml; fi
+          if [ -n "$DRAFTS_BUCKET" ]; then printf '\n[[r2_buckets]]\nbinding = "DRAFTS"\nbucket_name = "%s"\n' "$DRAFTS_BUCKET" >> wrangler.toml; fi
           npx --yes wrangler@4 deploy

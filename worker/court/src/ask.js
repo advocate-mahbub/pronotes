@@ -12,6 +12,7 @@
  *   POST /ask                 { q, history: [{ role: 'user'|'ai', text }], lang: 'bn'|'en' } → { answer, sources }
  *   GET  /ask/notes           published notes (with the admin key: all)          POST /ask/notes (admin) save / publish
  *   DELETE /ask/notes?id=     (admin)
+ *   POST /hear                { audio: base64 WAV, lang } → { text }: a spoken question written down by Gemini (decisions.md 215)
  *   POST /ask/diary (admin)   ProNotesAI (decisions.md 211): { q, history, lang, diary } — the case diary's table, sent by the
  *                             owner's device for this one question, answered from and never kept → { answer, cases }
  */
@@ -28,6 +29,32 @@ const NOTES = [
 ];
 const notesReady = new WeakSet();
 async function ensureNotes(db) { if (!notesReady.has(db)) { await db.batch(NOTES.map((s) => db.prepare(s))); notesReady.add(db); } }
+
+/** how a spoken question is written down (the same rules as ProNotes' own AI voice typing, src/ai/transcribe.ts) */
+export const HEAR_PROMPT = [
+  'এই অডিওতে যা বলা হয়েছে, হুবহু লিখে দিন। শুধু লেখাটা দিন, কোনো ব্যাখ্যা, শিরোনাম বা উদ্ধৃতিচিহ্ন নয়।',
+  'ভাষা: বাংলাদেশের প্রমিত বাংলা বানান। ইংরেজি শব্দ বা বাক্য ইংরেজি অক্ষরেই লিখুন (যেমন res judicata, section 11)।',
+  'বাংলা কথা সবসময় বাংলা অক্ষরে: কখনো ইংরেজি (amar), হিন্দি (देवनागरी) বা অন্য কোনো অক্ষরে নয়, অনুবাদও নয়।',
+  'প্রশ্ন হলে শেষে প্রশ্নবোধক চিহ্ন দিন। সংখ্যা যেভাবে বলা হয়েছে সেভাবে লিখুন। কোনো কথা যোগ করবেন না। অডিওতে কথা না থাকলে কিছুই লিখবেন না।',
+].join('\n');
+
+/** a spoken question as text: Gemini hears the WAV (plain text back) */
+async function hear(env, audio, get) {
+  const order = [...new Set([env.GEMINI_MODEL, ...MODELS].filter(Boolean))];
+  let last = 'no model answered';
+  for (const model of order) {
+    const r = await get(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: HEAR_PROMPT }, { inline_data: { mime_type: 'audio/wav', data: audio } }] }], generationConfig: { temperature: 0 } }),
+    });
+    if (r.status === 404 || r.status === 403) { last = `Gemini ${r.status}`; continue; }
+    if (r.status === 429) throw new Error('busy');
+    if (!r.ok) throw new Error(`Gemini ${r.status}`);
+    const b = await r.json();
+    return (b?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('').trim();
+  }
+  throw new Error(last);
+}
 
 /** Gemini, JSON back; a model not open to the key is skipped */
 async function gemini(env, prompt, get) {
@@ -74,6 +101,17 @@ export function scobHits(cases, searches, n = 5) {
     const hay = `${c.title} ${c.kw.join(' ')} ${c.secs.join(' ')} ${c.cite}`.toLowerCase();
     return { c, score: terms.filter((t) => hay.includes(t)).length };
   }).filter((x) => x.score >= Math.min(2, terms.length)).sort((a, b) => b.score - a.score).slice(0, n).map((x) => x.c);
+}
+
+let edCache = null;
+/** the SCOB editors' own summary and key ratio of each case (decisions.md 212) */
+async function edNotes(get) {
+  if (edCache && Date.now() - edCache.at < 6 * 3600e3) return edCache.d;
+  try {
+    const r = await get(`${APPS}/laws/scob-notes.json`, { cf: { cacheTtl: 3600 } });
+    if (r.ok) edCache = { at: Date.now(), d: (await r.json()).notes ?? {} };
+  } catch { /* left out this time */ }
+  return edCache?.d ?? {};
 }
 
 async function lawsTitles(get) {
@@ -127,10 +165,11 @@ async function gather(env, searches, owner, get) {
     }
   }
   const sc = scobHits((await scob(get)).cases ?? [], searches);
+  const eds = sc.some((c) => c.ed) ? await edNotes(get) : {};
   for (const c of sc) {
     let sum = '';
     if (db) try { const r = await db.prepare("SELECT data FROM sums WHERE k = 'scob' AND id = ?1").bind(c.id).first(); if (r) { const d = JSON.parse(r.data).en ?? {}; sum = [d.facts, d.held, d.result].filter(Boolean).join(' '); } } catch { /* no summary yet */ }
-    push(`c${c.id}`, { kind: 'case', label: `${c.cite} — ${c.title} (${c.div === 'AD' ? 'Appellate Division' : 'High Court Division'})`, text: [sum, c.kw.length ? `Key words: ${c.kw.join('; ')}` : '', c.secs.length ? `Laws: ${c.secs.join('; ')}` : '', c.res ? `Result: ${c.res}` : ''].filter(Boolean).join('\n').slice(0, 1500), title: c.cite, url: c.url });
+    push(`c${c.id}`, { kind: 'case', label: `${c.cite} — ${c.title} (${c.div === 'AD' ? 'Appellate Division' : 'High Court Division'})`, text: [eds[c.id]?.r ? `Key ratio (law report): ${eds[c.id].r}` : '', eds[c.id]?.s ? `Summary (law report): ${String(eds[c.id].s).slice(0, 900)}` : '', sum, c.kw.length ? `Key words: ${c.kw.join('; ')}` : '', c.secs.length ? `Laws: ${c.secs.join('; ')}` : '', c.res ? `Result: ${c.res}` : ''].filter(Boolean).join('\n').slice(0, 2400), title: c.cite, url: c.url });
   }
   if (db) {
     for (const s of searches.slice(0, 2)) {
@@ -174,6 +213,14 @@ export async function handle(req, env, url, json, same, get = fetch) {
         sources: blocks.map((x, i) => ({ n: i + 1, kind: x.kind, title: x.title, label: x.label, url: x.url, used: used.has(i + 1) })),
         searches,
       });
+    }
+    if (url.pathname === '/hear' && req.method === 'POST') {
+      if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY is not set on the Worker' }, 503);
+      const b = await req.json().catch(() => ({}));
+      const audio = String(b.audio ?? '');
+      // a question, not a speech: up to about two minutes of 16 kHz WAV
+      if (!audio || audio.length > 5_500_000 || !/^[A-Za-z0-9+/=]+$/.test(audio.slice(0, 200))) return json({ error: 'audio (base64 WAV, up to two minutes) is needed' }, 400);
+      return json({ text: nfc((await hear(env, audio, get)).replace(/^```\w*\n?|\n?```$/g, '').replace(/^["“']|["”']$/g, '')).slice(0, 4000) });
     }
     if (url.pathname === '/ask/diary' && req.method === 'POST') {
       // the owner's own diary: only with the admin key (it carries case details, and uses the owner's Gemini quota)
