@@ -24,6 +24,7 @@ import { isLegal, isDeath, isSport, topicsOf, nukta } from './legal.js';
 import { digestRound, digestTest, cleanEmails, stopToken } from './digest.js';
 import { mailReady } from '../mail.js';
 import { storiesRound, aiReady, geminiModel, articleText } from './stories.js';
+import { briefsRound } from './briefs.js';
 
 export const KEEP_DAYS = 90;
 export const MAX_ITEMS = 5000;
@@ -241,7 +242,23 @@ export async function storiesRun(env, now = Date.now(), { get = fetch, read = pa
   setCustom(st.custom);
   let made = [];
   try { made = await storiesRound(env, items, now, { get, page: read }); st.ai = { at: new Date(now).toISOString(), n: made.length, model: geminiModel() }; } catch (e) { st.ai = { at: new Date(now).toISOString(), err: String(e?.message ?? e).slice(0, 120) }; }
-  if (made.length) await putJSON(kv, 'news:items', [...made, ...items]);
+  // then a brief under each new headline: where, who, what (decisions.md 219)
+  let briefs = 0;
+  try { briefs = await briefsRound(env, items, now, { get, page: read }); st.ai.briefs = briefs; } catch (e) { st.ai.briefErr = String(e?.message ?? e).slice(0, 120); }
+  const marked = items.filter((x) => x.st || x.b || x.bx);
+  if (made.length || marked.length) {
+    // the news run may have written the list meanwhile: this run's marks go onto the list as it is now
+    const fresh = await getJSON(kv, 'news:items', []);
+    const marks = new Map(marked.map((x) => [x.id, x]));
+    for (const x of fresh) {
+      const m = marks.get(x.id);
+      if (!m) continue;
+      if (m.st && !x.st) x.st = m.st;
+      if (m.b && !x.b) { x.b = m.b; delete x.bx; } else if (m.bx && !x.b) x.bx = m.bx;
+    }
+    const have = new Set(fresh.map((x) => x.id));
+    await putJSON(kv, 'news:items', [...made.filter((x) => !have.has(x.id)), ...fresh]);
+  }
   await putJSON(kv, 'news:state', st);
   return made.length;
 }
@@ -299,6 +316,14 @@ export function bnDate(isoDate) {
 
 /** the page a shared link opens: the headline, the source, the picture, and the way to the original */
 const BN_D = (n) => String(n).replace(/\d/g, (x) => BN[+x]);
+/** an item's brief on its shared page (decisions.md 219): where, who, what — marked as written by AI */
+function briefHtml(item) {
+  const b = item.b;
+  if (!b) return '';
+  const where = b.w || b.we || (b.cc ? COUNTRIES[b.cc]?.bn ?? b.cc : '');
+  const who = (b.p ?? []).map((x) => `${esc(x.r || x.re)}${x.n ? ': ' + esc(x.n) : ''}`).join(' · ');
+  return `<div style="border-left:3px solid #b8913f;padding:4px 12px;margin:0 0 16px;color:#1b2430;line-height:1.7">${where ? `<div><b>ঘটনাস্থল:</b> ${esc(where)}</div>` : ''}${b.t || b.y ? `<div><b>ঘটনার সময়:</b> ${esc(b.t || String(b.y))}${b.old ? ' — <b style="color:#b3261e">পুরোনো ঘটনা, নতুন নয়</b>' : ''}</div>` : ''}${who ? `<div>${who}</div>` : ''}${b.s ? `<div>${esc(b.s)}</div>` : ''}<small style="color:#5a6472">সংক্ষেপ AI (Gemini)-এর লেখা — মূল খবর মিলিয়ে নিন</small></div>`;
+}
 /** a story's paragraphs with its [১] marks as links to the sources */
 const cite = (p, srcs) => esc(p).replace(/\[([০-৯]+)\]/g, (m, d) => { const n = +d.replace(/[০-৯]/g, (x) => BN.indexOf(x)); const s = srcs[n - 1]; return s?.u ? `<a href="${esc(s.u)}" rel="noopener" title="${esc(s.t)}">[${d}]</a>` : m; });
 export function sharePage(item, self) {
@@ -316,7 +341,7 @@ ${og.map(([k, v]) => `<meta ${k.startsWith('og:') ? 'property' : 'name'}="${k}" 
 .b{padding:16px}h1{font-size:1.35rem;line-height:1.5;margin:0 0 8px}p{color:#5a6472;margin:0 0 16px}.btn{display:inline-block;padding:10px 16px;border-radius:10px;text-decoration:none;margin:4px 6px 4px 0}
 .p{background:#0b1625;color:#fff}.s{background:#e8e2d4;color:#0b1625}small{display:block;color:#8a929c;margin-top:16px;line-height:1.5}</style></head>
 <body><main><div class="card">${item.i ? `<img src="${esc(item.i)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="b">
-<h1>${esc(item.t)}</h1>${item.g === 'story' ? storyBody(item) : `<p>${esc(desc)}</p>${item.ds ? `<p style="color:#1b2430;line-height:1.7">${esc(item.ds)}</p>` : ''}`}${item.x ? `<p style="color:#1b2430;white-space:pre-line">${esc(item.x)}</p>` : ''}
+<h1>${esc(item.t)}</h1>${item.g === 'story' ? storyBody(item) : `<p>${esc(desc)}</p>${item.ds ? `<p style="color:#1b2430;line-height:1.7">${esc(item.ds)}</p>` : ''}${briefHtml(item)}`}${item.x ? `<p style="color:#1b2430;white-space:pre-line">${esc(item.x)}</p>` : ''}
 ${item.u ? `<a class="btn p" href="${esc(item.u)}" rel="noopener">মূল খবর পড়ুন →</a>` : ''}<a class="btn s" href="${esc(app)}">সব আইনি খবর</a>
 ${item.g === 'story' ? '' : `<small>শিরোনাম ও লিংক ${esc(src || 'মূল উৎস')}-এর; খবরের স্বত্ব তাদের। ProNotes লিগাল নিউজ শুধু শিরোনাম দেখায় ও মূল খবরে নিয়ে যায়।</small>`}</div></div></main></body></html>`;
 }
@@ -341,7 +366,7 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
     const hidden = new Set(st.hidden ?? []);
     const items = (await getJSON(kv, 'news:items', [])).filter((x) => (x.d >= from || x.keep) && !hidden.has(x.id) && !(st.blocked ?? []).includes(x.s));
     // the names of the countries the international items are about (decisions.md 185)
-    const countries = Object.fromEntries([...new Set(items.map((x) => x.cc).filter(Boolean))].map((c) => [c, { bn: COUNTRIES[c]?.bn ?? c, en: COUNTRIES[c]?.en ?? c }]));
+    const countries = Object.fromEntries([...new Set(items.flatMap((x) => [x.cc, x.b?.cc]).filter(Boolean))].map((c) => [c, { bn: COUNTRIES[c]?.bn ?? c, en: COUNTRIES[c]?.en ?? c }]));
     return json({ items, sources: publicSources(), countries, ran: st.ran ?? null, ticker: tickerNow(st) }, 200, { 'Cache-Control': 'public, max-age=120' });
   }
   if (p === '/news/health' && req.method === 'GET') {
@@ -448,6 +473,13 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       if (Array.isArray(b.body)) it.body = b.body.map((p) => nukta(String(p)).trim().slice(0, 1500)).filter(Boolean);
       if (Array.isArray(b.c)) it.c = b.c.map((p) => nukta(String(p)).trim().slice(0, 500)).filter(Boolean);
       it.edited = new Date().toISOString();
+    } else if (b.op === 'rebrief') {
+      // the owner asks for an item's brief again, or takes a wrong one away (decisions.md 219)
+      items = await getJSON(kv, 'news:items', []);
+      const it = items.find((x) => x.id === b.id);
+      if (!it) return json({ error: 'no such item' }, 400);
+      delete it.b; delete it.bx;
+      if (b.off) it.bx = 9;
     } else if (b.op === 'digest') st.digest = { ...(st.digest ?? {}), to: cleanEmails(b.to) };
     else if (b.op === 'digestTest') {
       const r = await digestTest(env, st, await getJSON(kv, 'news:items', []), Date.now(), { get: opts.send ?? fetch, apps: APPS, self: st.self || env.NEWS_SELF || url.origin }, b.to);
@@ -481,7 +513,7 @@ export async function handle(req, env, url, json, html, same, opts = {}) {
       const days = Math.max(0, Math.min(365, Number(b.days) || 0));
       st.ticker = [{ id: 'tk' + now.toString(36), t, ...(u ? { u: u.slice(0, 500) } : {}), at: new Date(now).toISOString(), ...(days ? { until: new Date(now + days * 86400e3).toISOString() } : {}) }, ...list];
     } else if (b.op === 'tickerRemove') st.ticker = (st.ticker ?? []).filter((x) => x.id !== b.id);
-    else return json({ error: 'op: hide show block unblock words digest digestTest edit add approve reject test addSource removeSource addSuggested dismiss tickerAdd tickerRemove' }, 400);
+    else return json({ error: 'op: hide show block unblock words digest digestTest edit add approve reject test addSource removeSource addSuggested dismiss tickerAdd tickerRemove rebrief' }, 400);
     if (items) await putJSON(kv, 'news:items', items);
     await putJSON(kv, 'news:state', st);
     return json({ ok: true, blocked: st.blocked, hidden: st.hidden, words: st.words, pending: st.pending, digest: st.digest ?? { to: [] }, custom: st.custom ?? [], suggest: st.disc?.suggest ?? [], ticker: st.ticker ?? [] });

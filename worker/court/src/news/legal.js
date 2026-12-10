@@ -20,9 +20,14 @@ export const TOPICS = {
   transfer: W('বদলি|পদায়ন|অবমুক্ত|যোগদান|পদোন্নতি|বেঞ্চ গঠন|বেঞ্চ পুনর্গঠন|transferred|posting|bench reconstituted'),
   holiday: W('ছুটি|অবকাশ|বন্ধ থাকবে|holiday|vacation'),
   // land: laws, notices and news on land (decisions.md 198); like a transfer, it tags, it does not make news legal
-  land: W('ভূমি|খতিয়ান|নামজারি|মিউটেশন|জরিপ|খাস জমি|খাসজমি|জমির|জমি দখল|ভূমি অফিস|ভূমি কর|ভূমি উন্নয়ন কর|দলিল নিবন্ধন|সাব-রেজিস্ট্রি|রেকর্ড সংশোধন|land ministry|land office|\\bland\\b|mutation|khatian|land survey|land record|land tax'),
+  land: W('ভূমি|খতিয়ান|নামজারি|মিউটেশন|জরিপ|খাস জমি|খাসজমি|জমির|জমি দখল|ভূমি অফিস|ভূমি কর|ভূমি উন্নয়ন কর|দলিল নিবন্ধন|সাব-রেজিস্ট্রি|রেকর্ড সংশোধন|সম্পত্তি|জমি(?=[\\s,।]|$)|জমিতে|জমিজমা|জায়গা-জমি|ওয়ারিশ|উত্তরাধিকার|বণ্টননামা|হেবা|অর্পিত সম্পত্তি|দখলমুক্ত|উচ্ছেদ|land ministry|land office|\\bland\\b|mutation|khatian|land survey|land record|land tax|property|inheritance|eviction|land grab'),
   bar: W('আইনজীবী|বার কাউন্সিল|বার অ্যাসোসিয়েশন|ট্যাক্সেস বার|লেবার ল.?ইয়ার্স|অ্যাটর্নি জেনারেল|lawyer|advocate|bar council|bar association|taxes bar|labour lawyers|attorney general'),
 };
+/**
+ * Land and property law (decisions.md 219): these name a matter of land law by themselves; the land topic's other
+ * words (জমি, ভূমি, সম্পত্তি, property) make a headline legal only beside a case word ("জমি নিয়ে মামলা").
+ */
+const LAND_LAW = W('ভূমি আইন|ভূমি অপরাধ|ভূমি মন্ত্রণালয়|ভূমি সংস্কার|ভূমি জরিপ ট্রাইব্যুনাল|নামজারি|খতিয়ান|খাস জমি|খাসজমি|জমি দখল|সম্পত্তি দখল|অর্পিত সম্পত্তি|জাল দলিল|দলিল জালিয়াতি|ভুয়া দলিল|দলিল নিবন্ধন|land law|land ministry|land grab|land dispute|title deed|vested property|khas land|property dispute');
 const WEAK = W('মামলা|জামিন|রায়|সাজা|অভিযোগপত্র|চার্জশিট|শুনানি|খালাস|রিমান্ড|লিগ্যাল নোটিশ|আইনি নোটিশ|\\bcase\\b|\\bbail\\b|verdict|sentenced|charge ?sheet|hearing|acquitted|remand|legal notice');
 const DEATH = W('মারা গেছেন|মারা যান|ইন্তেকাল|প্রয়াত|পরলোকগমন|শোক প্রকাশ|শোকবার্তা|শোক সংবাদ|জানাজা|দোয়া মাহফিল|died|passes away|passed away|demise|condolence|funeral');
 const LAWYER = W('আইনজীবী|অ্যাডভোকেট|ব্যারিস্টার|বিচারপতি|বার |বারের|lawyer|advocate|barrister|justice|\\bbar\\b');
@@ -61,6 +66,10 @@ export function isLegal(text, words = {}) {
   if (isSport(t)) return false;
   // a transfer or a holiday word alone does not make news legal ("ঈদের ছুটি"); it only tags what is (decisions.md 189)
   if (topicsOf(t, words).some((k) => k !== 'transfer' && k !== 'holiday' && k !== 'land')) return true;
+  if (LAND_LAW.test(t)) return true;
   const weak = t.match(new RegExp(WEAK.source, 'gi')) ?? [];
-  return new Set(weak.map((x) => x.toLowerCase())).size >= 2;
+  const n = new Set(weak.map((x) => x.toLowerCase())).size;
+  // land or property beside one case word: "জমি নিয়ে বিরোধে মামলা" (decisions.md 219)
+  if (n >= 1 && TOPICS.land.test(t)) return true;
+  return n >= 2;
 }

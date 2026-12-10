@@ -81,6 +81,36 @@ export const OUTLETS = [
   { id: 'tv-somoyen', bn: 'সময় টিভি (ইংরেজি)', en: 'Somoy TV English', site: 'en.somoynews.tv', lang: 'en', type: 'tv' },
 ];
 
+/**
+ * Fact-checkers (decisions.md 219): Bangladesh's (every check they publish: the false and misleading claims the
+ * portal's readers meet) and the world's (only their checks on courts, laws and legal claims). Under their own
+ * section, "ফ্যাক্ট চেক". ⚠ The addresses were not opened from here; one that brings nothing shows in /news/health.
+ */
+export const FACTCHECKERS = [
+  { id: 'fc-rumorscanner', bn: 'রিউমর স্ক্যানার', en: 'Rumor Scanner', site: 'rumorscanner.com', lang: 'bn', region: 'bd' },
+  { id: 'fc-factwatch', bn: 'ফ্যাক্টওয়াচ', en: 'FactWatch', site: 'fact-watch.org', lang: 'bn', region: 'bd' },
+  { id: 'fc-dismislab', bn: 'ডিসমিসল্যাব', en: 'Dismislab', site: 'dismislab.com', lang: 'bn', region: 'bd' },
+  { id: 'fc-boombd', bn: 'বুম বাংলাদেশ', en: 'BOOM Bangladesh', site: 'boombd.com', lang: 'bn', region: 'bd' },
+  { id: 'fc-afpbangla', bn: 'এএফপি ফ্যাক্ট চেক (বাংলা)', en: 'AFP Fact Check (Bangla)', site: 'factcheckbangla.afp.com', lang: 'bn', region: 'bd' },
+  { id: 'fc-crescendobd', bn: 'ফ্যাক্ট ক্রিসেন্ডো বাংলাদেশ', en: 'Fact Crescendo Bangladesh', site: 'bangladesh.factcrescendo.com', lang: 'bn', region: 'bd' },
+  { id: 'fc-dissent', bn: 'দ্য ডিসেন্ট', en: 'The Dissent', site: 'thedissent.news', lang: 'bn', region: 'bd' },
+  { id: 'fc-bdfactcheck', bn: 'বিডি ফ্যাক্টচেক', en: 'BD FactCheck', site: 'bdfactcheck.com', lang: 'bn', region: 'bd' },
+  { id: 'fc-rumorscanner-en', bn: 'রিউমর স্ক্যানার (ইংরেজি)', en: 'Rumor Scanner (English)', site: 'rumorscanner.com/en', lang: 'en', region: 'bd' },
+  { id: 'fc-factwatch-en', bn: 'ফ্যাক্টওয়াচ (ইংরেজি)', en: 'FactWatch (English)', site: 'fact-watch.org/en', lang: 'en', region: 'bd' },
+  { id: 'fc-dismislab-en', bn: 'ডিসমিসল্যাব (ইংরেজি)', en: 'Dismislab (English)', site: 'en.dismislab.com', lang: 'en', region: 'bd' },
+  { id: 'fc-afp', bn: 'এএফপি ফ্যাক্ট চেক', en: 'AFP Fact Check', site: 'factcheck.afp.com', lang: 'en', region: 'intl' },
+  { id: 'fc-reuters', bn: 'রয়টার্স ফ্যাক্ট চেক', en: 'Reuters Fact Check', site: 'reuters.com/fact-check', lang: 'en', region: 'intl' },
+  { id: 'fc-ap', bn: 'এপি ফ্যাক্ট চেক', en: 'AP Fact Check', site: 'apnews.com/ap-fact-check', lang: 'en', region: 'intl' },
+  { id: 'fc-fullfact', bn: 'ফুল ফ্যাক্ট', en: 'Full Fact', site: 'fullfact.org', lang: 'en', region: 'intl', country: 'GB' },
+  { id: 'fc-snopes', bn: 'স্নোপস', en: 'Snopes', site: 'snopes.com', lang: 'en', region: 'intl', country: 'US' },
+  { id: 'fc-politifact', bn: 'পলিটিফ্যাক্ট', en: 'PolitiFact', site: 'politifact.com', lang: 'en', region: 'intl', country: 'US' },
+  { id: 'fc-factcheckorg', bn: 'ফ্যাক্টচেক.অর্গ', en: 'FactCheck.org', site: 'factcheck.org', lang: 'en', region: 'intl', country: 'US' },
+  { id: 'fc-boomlive', bn: 'বুম লাইভ', en: 'BOOM Live', site: 'boomlive.in', lang: 'en', region: 'intl', country: 'IN' },
+  { id: 'fc-altnews', bn: 'অল্ট নিউজ', en: 'Alt News', site: 'altnews.in', lang: 'en', region: 'intl', country: 'IN' },
+  { id: 'fc-newschecker', bn: 'নিউজচেকার', en: 'Newschecker', site: 'newschecker.in', lang: 'en', region: 'intl', country: 'IN' },
+  { id: 'fc-africacheck', bn: 'আফ্রিকা চেক', en: 'Africa Check', site: 'africacheck.org', lang: 'en', region: 'intl' },
+];
+
 /** outlets asked together in one search */
 export const GROUP_SIZE = 6;
 /** groups asked in one run (each one request, two when Google fails): the 50 requests a run are shared with ~35 other
@@ -94,8 +124,20 @@ export const gnewsGroup = (list, lang) => {
 };
 export const bingGroup = (list, lang) => `https://www.bing.com/news/search?q=${encodeURIComponent(`${sites(list)} ${lang === 'bn' ? BN_WORDS : EN_WORDS}`)}&format=rss${lang === 'bn' ? '&setlang=bn' : ''}`;
 
+/** a fact-checkers' search: Bangladesh's without legal words (every check), the world's with them */
+const factSearch = (list, lang, region) => {
+  const words = region === 'bd' ? '' : ' ' + EN_WORDS;
+  const q = `${sites(list)}${words} when:3d`;
+  return { url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${lang === 'bn' ? 'bn' : 'en-BD'}&gl=BD&ceid=BD:${lang === 'bn' ? 'bn' : 'en'}`,
+    alt: `https://www.bing.com/news/search?q=${encodeURIComponent(sites(list) + words)}&format=rss${lang === 'bn' ? '&setlang=bn' : ''}` };
+};
+const hostOf = (site) => site.split('/')[0];
+
 /** the outlets as sources the portal names its items by (never read on their own: kind 'member') */
-export const MEMBERS = OUTLETS.map((o) => ({ id: o.id, bn: o.bn, en: o.en, kind: 'member', url: `https://${o.site}/`, site: o.site, lang: o.lang, group: 'news', legal: 'words', type: o.type }));
+export const MEMBERS = [
+  ...OUTLETS.map((o) => ({ id: o.id, bn: o.bn, en: o.en, kind: 'member', url: `https://${o.site}/`, site: o.site, lang: o.lang, group: 'news', legal: 'words', type: o.type })),
+  ...FACTCHECKERS.map((o) => ({ id: o.id, bn: o.bn, en: o.en, kind: 'member', url: `https://${o.site}/`, site: hostOf(o.site), lang: o.lang, group: 'fact', legal: o.region === 'bd' ? 'all' : 'words', type: 'factcheck', ...(o.region === 'intl' ? { region: 'intl' } : {}), ...(o.country ? { country: o.country } : {}) })),
+];
 
 /** the searches: each asks GROUP_SIZE outlets of one language */
 export const GROUPS = ['bn', 'en'].flatMap((lang) => {
@@ -111,6 +153,14 @@ export const GROUPS = ['bn', 'en'].flatMap((lang) => {
   }
   return out;
 });
+// the fact-checkers (decisions.md 219): one search each for Bangladesh's Bangla, Bangladesh's English and the world's
+for (const [lang, region] of [['bn', 'bd'], ['en', 'bd'], ['en', 'intl']]) {
+  const part = FACTCHECKERS.filter((o) => o.lang === lang && o.region === region);
+  const { url, alt } = factSearch(part, lang, region);
+  GROUPS.push({ id: `fact-${region}-${lang}`, bn: `ফ্যাক্ট চেক (${region === 'bd' ? 'বাংলাদেশ' : 'বিশ্ব'}, ${lang === 'bn' ? 'বাংলা' : 'ইংরেজি'})`, en: `Fact checks (${region === 'bd' ? 'Bangladesh' : 'world'}, ${lang === 'bn' ? 'Bangla' : 'English'})`, kind: 'rss', via: 'gnews', wide: true, hide: true,
+    url, alt, lang, group: 'fact', legal: region === 'bd' ? 'all' : 'words', ...(region === 'intl' ? { region: 'intl' } : {}), members: part.map((o) => o.id) });
+}
+
 
 /** the outlet a headline came from: Google's <source url>, else the article's own address */
 export function outletOf(group, x) {
@@ -118,6 +168,7 @@ export function outletOf(group, x) {
   for (const u of [x.so, x.u]) { try { if (u) { host = new URL(u).hostname.replace(/^www\./, ''); if (!/news\.google\.com$|bing\.com$/.test(host)) break; } } catch { /* next */ } }
   if (!host) return null;
   // the most particular address first (bangla.thedailystar.net before thedailystar.net; en.somoynews.tv before somoynews.tv)
+  // one group holds one language's outlets, so the address alone tells (rumorscanner.com/en is in the English group)
   const cands = MEMBERS.filter((m) => group.members.includes(m.id) && (host === m.site || host.endsWith('.' + m.site))).sort((a, b) => b.site.length - a.site.length);
   return cands[0] ?? null;
 }

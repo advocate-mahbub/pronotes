@@ -90,3 +90,15 @@ a.nw-act { text-decoration: none; }
 .nw-tk-admin input { width: 100%; box-sizing: border-box; margin: 4px 0; }
 .nw-tk-list { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
 .nw-tk-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+/* the AI brief under a headline (decisions.md 219) */
+.nw-brief { margin: 7px 0 0; padding: 7px 10px; border-left: 3px solid var(--gold); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--gold) 9%, transparent); font-size: 14px; line-height: 1.6; }
+.nw-where { font-weight: 600; color: var(--fg); }
+.nw-where.abroad { color: var(--warn); }
+@media (prefers-color-scheme: dark) { .nw-where.abroad { color: #f0a58f; } }
+.nw-who { color: var(--fg); opacity: .9; }
+.nw-when { color: var(--fg); }
+.nw-when.old { color: var(--warn); font-weight: 600; }
+@media (prefers-color-scheme: dark) { .nw-when.old { color: #f0a58f; } }
+.nw-bsum { margin: 2px 0 0; color: var(--muted); }
+.nw-ai-s { display: inline-block; padding: 0 5px; border-radius: 4px; border: 1px solid var(--line); font-size: 11px; vertical-align: 1px; cursor: help; }
+
