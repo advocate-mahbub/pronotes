@@ -329,3 +329,9 @@ Cloudflare's cache for a month (by its hash) so it is not paid for twice — exc
 `POST /hear {audio, lang}` — `audio` is a base64 16 kHz WAV (up to about two minutes) recorded in the chat window;
 Gemini writes down what was said (Bangla in Bangla letters, English in English) → `{text}`. Nothing is kept. Uses the
 Worker's `GEMINI_API_KEY`; nothing new to set up.
+
+## The Draft Library (decisions.md 218)
+
+`/drafts/*` on the same Worker: the catalogue in D1 (`DRAFTS_DB`, repository variable `DRAFTS_D1_ID`), the files in a
+private R2 bucket (`DRAFTS`, repository variable `DRAFTS_BUCKET`). Without both the routes answer 503 and the page
+says the library is being set up. Set-up, uploading, security and the research audit: [`DRAFT-LIBRARY.md`](DRAFT-LIBRARY.md).

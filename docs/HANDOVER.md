@@ -10,7 +10,7 @@ code fits together) and [`decisions.md`](decisions.md) (every product decision, 
 > মালিক merge করেন। অন্য কেউ (বা অন্য AI) কাজ ধরতে চাইলে এই ফাইল, `AGENTS.md`, `docs/ARCHITECTURE.md` আর
 > `docs/decisions.md`-এর শেষের সারিগুলো পড়ে শুরু করবেন। নিচে "Next work" অংশে পরের কাজের তালিকা আছে।
 
-Last updated: 2026-12-08 (decisions up to **217**).
+Last updated: 2026-12-10 (decisions up to **218**).
 
 ---
 
@@ -22,7 +22,7 @@ engine (Bornona plus imported Avro/OpenBangla/Keyman layouts, Bijoy ANSI typing)
 ribbon, court-format `.docx` export, voice typing (built-in and Gemini), an AI assistant that hides names before sending,
 title charts (chain of title), inheritance/hissa calculators, a law dictionary, a law-book browser (with the Supreme
 Court Online Bulletin's reported cases in the same search), a case diary with Supreme Court cause-list helpers, a legal
-news portal, and backups to the device or the owner's own Google Drive. Everything the owner
+news portal, a draft library (court drafts, contracts and forms; free preview, paid download — [`DRAFT-LIBRARY.md`](DRAFT-LIBRARY.md)), and backups to the device or the owner's own Google Drive. Everything the owner
 writes stays on the device unless he sends it somewhere himself.
 
 Live sites: `notes.mahbuburrahman.bd` (the app, GitHub Pages) and `apps.mahbuburrahman.bd` (auxiliary apps). See

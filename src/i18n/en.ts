@@ -1907,6 +1907,8 @@ export const EN: Record<string, string> = {
   "প্রতিবার পেস্টের আগে জিজ্ঞেস করো": "Ask before every paste",
   "যেভাবে পেস্ট হবে": "Paste as",
   "লিগাল নিউজ": "Legal News",
+  "ড্রাফট লাইব্রেরি": "Draft Library",
+  "আদালতের ড্রাফট, চুক্তি, দলিল ও ফরম — বাংলা ও ইংরেজি; প্রথম অংশ ফ্রি, Word বা PDF নামানো যায় — নতুন ট্যাবে": "Court drafts, contracts, deeds and forms — Bangla and English; the first part free, download Word or PDF — in a new tab",
   "বাংলাদেশের আইনি খবর, গেজেট, আদালত ও বারের নোটিশ, শোক সংবাদ — প্রতি ১৫ মিনিটে হালনাগাদ — নতুন ট্যাবে": "Bangladesh legal news, gazettes, court and bar notices, obituaries — updated every 15 minutes — in a new tab",
   "কার্যতালিকায় টেন্ডার নম্বর খুঁজবে": "Finds the Tender number in the cause lists",
   "কার্যতালিকায় এই কোর্টের মামলা দেখাবে": "Shows this court's cases in the cause lists",

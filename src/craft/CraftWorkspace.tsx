@@ -236,6 +236,10 @@ export function CraftWorkspace({ visible, initialApp, handoff, onShowDrafts, onO
             <AppIcon testid="craft-legal-news" name={t('লিগাল নিউজ')} glyph={NEWS_GLYPH}
               about={t('বাংলাদেশের আইনি খবর, গেজেট, আদালত ও বারের নোটিশ, শোক সংবাদ — প্রতি ১৫ মিনিটে হালনাগাদ — নতুন ট্যাবে')}
               onOpen={() => window.open(`${appsOrigin()}/legal-news/?lang=${lang}`, '_blank', 'noopener')} />
+            {/* the Draft Library (decisions.md 218): court drafts, contracts, deeds and forms, on the apps address */}
+            <AppIcon testid="craft-drafts" name={t('ড্রাফট লাইব্রেরি')} glyph={DRAFT_GLYPH}
+              about={t('আদালতের ড্রাফট, চুক্তি, দলিল ও ফরম — বাংলা ও ইংরেজি; প্রথম অংশ ফ্রি, Word বা PDF নামানো যায় — নতুন ট্যাবে')}
+              onOpen={() => window.open(`${appsOrigin()}/drafts/?lang=${lang}`, '_blank', 'noopener')} />
             {/* the Custom Layout Generator (decisions.md 107), on the apps address too */}
             <AppIcon testid="craft-layout" name={t('লেআউট বানান')} glyph={KBD_GLYPH}
               about={t('নিজের কিবোর্ড লেআউট সাজান, Avro, OpenBangla বা Keyman ফাইল নিন — নতুন ট্যাবে')}
@@ -361,6 +365,15 @@ const NEWS_GLYPH = (
     <rect x="10" y="12" width="28" height="24" rx="3" fill="#f1e6cf" />
     <rect x="14" y="16" width="9" height="8" rx="1" fill="#c8a45d" />
     <path d="M26 17h8M26 21h8M14 28h20M14 32h14" stroke="#7a1f2b" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+);
+const DRAFT_GLYPH = (
+  <svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">
+    <rect width="48" height="48" rx="11" fill="#0b1f4b" />
+    <path d="M15 9h13l7 7v23a2 2 0 0 1-2 2H15a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2z" fill="#f1e6cf" />
+    <path d="M28 9v7h7" fill="#c8a45d" />
+    <path d="M18 22h12M18 26h12M18 30h8" stroke="#0b1f4b" strokeWidth="2" strokeLinecap="round" />
+    <circle cx="31" cy="35" r="4" fill="#c8a45d" />
   </svg>
 );
 const APK_GLYPH = (
