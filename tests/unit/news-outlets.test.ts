@@ -1,7 +1,7 @@
 // decisions.md 216: Bangladesh's TV channels and online papers, asked a few at a time through Google News
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module of the Worker
-import { OUTLETS, GROUPS, outletOf, wideTurn, WIDE_PER_RUN } from '../../worker/court/src/news/outlets.js';
+import { OUTLETS, FACTCHECKERS, GROUPS, outletOf, wideTurn, WIDE_PER_RUN } from '../../worker/court/src/news/outlets.js';
 // @ts-expect-error plain JS module of the Worker
 import { SOURCES, sourceById } from '../../worker/court/src/news/sources.js';
 // @ts-expect-error plain JS module of the Worker
@@ -16,7 +16,8 @@ describe('TV channels and online papers', () => {
   it('every outlet is in exactly one search; no paper read on its own is repeated; ids are unique', () => {
     const ids = (OUTLETS as { id: string }[]).map((o) => o.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect((GROUPS as Group[]).flatMap((g) => g.members).sort()).toEqual([...ids].sort());
+    const facts = (FACTCHECKERS as { id: string }[]).map((o) => o.id);
+    expect((GROUPS as Group[]).flatMap((g) => g.members).sort()).toEqual([...ids, ...facts].sort());
     const own = (SOURCES as { kind: string; url: string; wide?: boolean; members?: unknown }[]).filter((s) => s.kind !== 'member' && !s.members).map((s) => s.url);
     for (const o of OUTLETS as { site: string }[]) expect(own.some((u) => u.includes('//' + o.site) || u.includes('www.' + o.site) || u.includes('site:' + o.site))).toBe(false);
     // the channels named by the owner's kind of list: terrestrial and satellite

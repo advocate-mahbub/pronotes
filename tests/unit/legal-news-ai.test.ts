@@ -48,7 +48,7 @@ describe('AI stories', () => {
     const made = await storiesRound({ GEMINI_API_KEY: 'g' }, pool, NOW, { get, page: async (u: string) => pages[u] });
     expect(made).toHaveLength(1);
     const s = made[0];
-    expect(s).toMatchObject({ g: 'story', s: 'ai', l: 'bn', t: 'জমি অধিগ্রহণ নিয়ে হাইকোর্টের রুল', i: 'https://img.test/1.jpg', k: ['hc'] });
+    expect(s).toMatchObject({ g: 'story', s: 'ai', l: 'bn', t: 'জমি অধিগ্রহণ নিয়ে হাইকোর্টের রুল', i: 'https://img.test/1.jpg', k: ['hc', 'land'] });
     expect(s.body).toEqual(['ঢাকার একটি এলাকায় জমি অধিগ্রহণের বৈধতা প্রশ্নে হাইকোর্ট রুল দিয়েছে [১][২]।']);
     expect(s.c).toEqual(['জবাবের সময়: চার সপ্তাহ [১], দুই সপ্তাহ [২];  নেই']);
     expect(s.src.map((x: { u: string }) => x.u)).toEqual(['https://pa.test/1', 'https://ds.test/2']);

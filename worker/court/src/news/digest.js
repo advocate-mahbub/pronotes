@@ -16,7 +16,7 @@ const enc = new TextEncoder();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const BN = '০১২৩৪৫৬৭৮৯';
 const bnNum = (v) => String(v).replace(/\d/g, (d) => BN[+d]);
-export const SECTION = [['story', 'AI খবর (একাধিক সূত্র মিলিয়ে)'], ['news', 'আইনি খবর'], ['gazette', 'গেজেট ও প্রজ্ঞাপন'], ['bar', 'আদালত ও বার নোটিশ'], ['court', 'আদালত ও বার নোটিশ'], ['obit', 'শোক সংবাদ']];
+export const SECTION = [['story', 'AI খবর (একাধিক সূত্র মিলিয়ে)'], ['news', 'আইনি খবর'], ['fact', 'ফ্যাক্ট চেক'], ['gazette', 'গেজেট ও প্রজ্ঞাপন'], ['bar', 'আদালত ও বার নোটিশ'], ['court', 'আদালত ও বার নোটিশ'], ['obit', 'শোক সংবাদ']];
 
 /** a recipient's own stop token: from the admin key and the address, so it cannot be guessed */
 export async function stopToken(env, email) {

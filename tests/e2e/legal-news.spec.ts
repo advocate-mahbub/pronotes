@@ -307,3 +307,27 @@ test('legal news: the running line shows the newest headlines and the owner\'s o
   await page.getByTestId('nw-admin').locator('summary').click();
   await expect(page.getByTestId('nw-tk-list').locator('li')).toHaveCount(2);
 });
+
+// decisions.md 219: the brief under a headline — another country's event and an old event said plainly; fact checks
+test('legal news: the brief shows where, when and who; an old or foreign event is marked; fact checks have a section', async ({ page }) => {
+  const feed = { ...FEED, countries: { IN: { bn: 'ভারত', en: 'India' } }, items: [
+    { ...FEED.items[0], id: 'b1', t: 'স্বপ্নের ঘটনাকে ধর্ষণ ভেবে মামলা, ৯ বছর পর খালাস দুইজনের', ds: 'প্রকাশকের নিজের লাইন',
+      b: { cc: 'IN', w: 'গুয়াহাটি, আসাম, ভারত', we: 'Guwahati, Assam, India', p: [{ r: 'আসামি', re: 'Accused', n: 'দুই যুবক' }, { r: 'বাদী', re: 'Complainant', n: 'এক তরুণী' }], s: 'আসামের এক আদালত দুজনকে খালাস দেন।', se: 'An Assam court acquitted two men.', at: now } },
+    { ...FEED.items[1], id: 'b2', t: 'শিশু অপহরণের ঘটনা', b: { cc: 'BD', w: 'নারায়ণগঞ্জ', t: '২০১৬ সাল', y: 2016, old: true, at: now } },
+    { id: 'f1', t: 'ভাইরাল ভিডিওটি পুরোনো, সাম্প্রতিক নয়', u: 'https://rumorscanner.test/1', s: 'fc-rumorscanner', d: now, g: 'fact', l: 'bn', k: [] },
+  ] };
+  await page.route('http://court.test/**', (route) => route.fulfill({ json: feed, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.reload();
+  const first = page.getByTestId('nw-item').filter({ hasText: 'স্বপ্নের' });
+  await expect(first.getByTestId('nw-where')).toContainText('গুয়াহাটি, আসাম, ভারত');
+  await expect(first.getByTestId('nw-where')).toContainText('বাংলাদেশের বাইরে');
+  await expect(first.getByTestId('nw-who')).toHaveText('আসামি: দুই যুবক · বাদী: এক তরুণী');
+  await expect(first.getByTestId('nw-bsum')).toContainText('খালাস দেন');
+  await expect(first.getByTestId('nw-sum')).toHaveCount(0);
+  const old = page.getByTestId('nw-item').filter({ hasText: 'শিশু অপহরণের' });
+  await expect(old.getByTestId('nw-when')).toContainText('২০১৬ সাল');
+  await expect(old.getByTestId('nw-when')).toContainText('পুরোনো ঘটনা');
+  await page.getByTestId('nw-section-fact').click();
+  await expect(page.getByTestId('nw-item')).toHaveCount(1);
+  await expect(page.getByTestId('nw-item')).toContainText('ভাইরাল ভিডিওটি');
+});
