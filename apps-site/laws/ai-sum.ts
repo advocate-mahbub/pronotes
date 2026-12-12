@@ -6,7 +6,13 @@
  */
 import type { Words } from './refs-view';
 
-type Judg = { facts?: string; issues?: string[]; questions?: { q?: string; a?: string }[]; held?: string; ratio?: string; obiter?: string[]; result?: string; laws?: string[] };
+type Judg = { facts?: string; history?: string[]; issues?: string[]; questions?: { q?: string; a?: string }[]; held?: string; ratio?: string; obiter?: string[];
+  cited?: { case?: string; how?: string; point?: string }[]; dissent?: string; proof?: string; threshold?: string; interpret?: string[]; lessons?: string[]; result?: string; laws?: string[] };
+/** how a judgment used an earlier one, in Bangla (decisions.md 223) */
+const HOW: Record<string, [string, string]> = {
+  followed: ['অনুসৃত', 'followed'], applied: ['প্রয়োগ', 'applied'], distinguished: ['পার্থক্য করে বাদ', 'distinguished'], overruled: ['বাতিল (overruled)', 'overruled'],
+  doubted: ['সন্দেহ প্রকাশ', 'doubted'], referred: ['উল্লেখ', 'referred'],
+};
 type Act = { purpose?: string; applies?: string; key?: { s?: string; t?: string }[]; penalty?: string; authority?: string };
 interface Answer { found?: boolean; data?: { bn?: Judg & Act; en?: Judg & Act }; model?: string; why?: string }
 
@@ -74,10 +80,21 @@ export function sumHtml(k: 'scob' | 'act', a: Answer, w: Words): string {
       // summaries have only the issues
       + (d.questions?.some((x) => x.q?.trim()) ? `<div class="lb-ai-row" data-testid="lb-ai-questions"><b>${L('আইনগত প্রশ্ন ও সিদ্ধান্ত:', 'Questions of law and answers:')}</b><ul>${d.questions.filter((x) => x.q?.trim()).map((x) => `<li><span class="lb-ai-q">${esc(x.q!.trim())}</span>${x.a?.trim() ? `<br>→ ${esc(x.a.trim())}` : ''}</li>`).join('')}</ul></div>`
         : list(L('আলোচ্য বিষয়:', 'Issues:'), d.issues, w))
+      + list(L('মামলার আগের ধাপ:', 'The case before:'), d.history, w)
+      + row(L('প্রাথমিক আপত্তি (তামাদি, এখতিয়ার, maintainability):', 'Preliminary points (limitation, jurisdiction, maintainability):'), d.threshold, w)
       + row(L('সিদ্ধান্ত ও কারণ:', 'Held:'), d.held, w)
       + (d.ratio?.trim() ? `<div class="lb-ai-row lb-ai-ratio" data-testid="lb-ai-ratio"><b>Ratio decidendi:</b> ${esc(d.ratio.trim())}</div>` : '')
       + (d.obiter?.some((x) => x?.trim()) ? `<div class="lb-ai-row lb-ai-obiter" data-testid="lb-ai-obiter"><b>Obiter dicta:</b><ul>${d.obiter.filter((x) => x?.trim()).map((x) => `<li>${esc(x.trim())}</li>`).join('')}</ul></div>` : '')
+      // the precedents discussed, a separate opinion, proof, interpretation and practice lessons (decisions.md 223)
+      + (d.cited?.some((x) => x.case?.trim()) ? `<div class="lb-ai-row" data-testid="lb-ai-cited"><b>${L('উদ্ধৃত নজির:', 'Precedents discussed:')}</b><ul>${d.cited.filter((x) => x.case?.trim()).map((x) => {
+        const how = HOW[(x.how ?? '').trim().toLowerCase()];
+        return `<li><span class="lb-ai-case">${esc(x.case!.trim())}</span>${how ? ` <span class="lb-ai-how h-${esc((x.how ?? '').trim().toLowerCase())}">${w.en ? how[1] : how[0]}</span>` : ''}${x.point?.trim() ? ` — ${esc(x.point.trim())}` : ''}</li>`;
+      }).join('')}</ul></div>` : '')
+      + row(L('ভিন্ন বা আলাদা মত:', 'Separate opinion:'), d.dissent, w)
+      + row(L('প্রমাণের দায় ও মানদণ্ড:', 'Burden and standard of proof:'), d.proof, w)
+      + list(L('আইনের ব্যাখ্যার নীতি:', 'Rules of interpretation:'), d.interpret, w)
       + row(L('ফলাফল:', 'Result:'), d.result, w) + list(L('আইন ও ধারা:', 'Laws and sections:'), d.laws, w)
+      + (d.lessons?.some((x) => x?.trim()) ? `<div class="lb-ai-row lb-ai-lessons" data-testid="lb-ai-lessons"><b>${L('প্র্যাকটিসের শিক্ষা', 'Practice lessons')}</b> <small>${L('(AI-এর পরামর্শ — নিজে যাচাই করুন)', '(AI’s advice — check it yourself)')}</small><ul>${d.lessons.filter((x) => x?.trim()).map((x) => `<li>${esc(x.trim())}</li>`).join('')}</ul></div>` : '')
     : row(L('উদ্দেশ্য:', 'Purpose:'), d.purpose, w) + row(L('প্রযোজ্য:', 'Applies to:'), d.applies, w)
       + ((d.key ?? []).some((x) => x.t) ? `<div class="lb-ai-row"><b>${L('মূল বিধান:', 'Main provisions:')}</b><ul>${(d.key ?? []).filter((x) => x.t).map((x) => `<li>${x.s ? `<span class="lb-ai-s">${L('ধারা', 's.')} ${esc(x.s)}</span> ` : ''}${esc(x.t!)}</li>`).join('')}</ul></div>` : '')
       + row(L('শাস্তি / প্রতিকার:', 'Penalties / remedies:'), d.penalty, w) + row(L('কর্তৃপক্ষ ও প্রক্রিয়া:', 'Authority and procedure:'), d.authority, w);

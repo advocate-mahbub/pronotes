@@ -18,7 +18,7 @@ import { readFileSync, appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { d1Client } from './d1.mjs';
 import { casesOf, caseRecord } from './scob-parse.mjs';
-import { judgmentPrompt, lawPrompt, usable } from './summary-prompts.mjs';
+import { judgmentPrompt, lawPrompt, usable, checkCited } from './summary-prompts.mjs';
 
 const env = process.env;
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : ''; };
@@ -106,6 +106,7 @@ for (const job of jobs.slice(0, MAX)) {
     if (text.length < 400) { skipped++; continue; }
     const { out, model } = await gemini(job.k === 'scob' ? judgmentPrompt(job.c, text, ED[job.c.id]) : lawPrompt(job.l.t, text));
     if (!usable(job.k, out)) { skipped++; say(`${job.k} ${id}: the answer was not usable`); continue; }
+    if (job.k === 'scob') checkCited(out, text); // a precedent the judgment does not name is dropped (decisions.md 223)
     await db.q('INSERT OR REPLACE INTO sums (k, id, data, model, at) VALUES (?, ?, ?, ?, ?)', [job.k, id, JSON.stringify(out), model, new Date().toISOString()]);
     wrote++;
     if (wrote % 20 === 0) say(`${wrote} written`);

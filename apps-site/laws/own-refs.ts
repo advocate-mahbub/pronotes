@@ -6,6 +6,7 @@
  * the owner checks every field before saving. Nothing of a file is kept but the text the owner saved.
  */
 import { sumHtml, sumPdf } from './ai-sum';
+import { rolesHtml, type Para } from './roles-view';
 import type { Words } from './refs-view';
 
 export interface Own {
@@ -55,6 +56,7 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
     <div class="lb-ref-tags">${r.secs.slice(0, 4).map((x) => `<span class="lb-ref-sec">${esc(x)}</span>`).join('')}${r.kw.slice(0, 5).map((k) => `<span class="lb-ref-kw">${esc(k)}</span>`).join('')}</div>
     ${r.snip ? `<p class="lb-ref-sum">${esc(r.snip).replace(/«/g, '<mark>').replace(/»/g, '</mark>')}</p>` : ''}
     <details class="lb-ai" data-own-sum="${r.id}"><summary>${L('AI সারাংশ', 'AI summary')}<span class="lb-ai-m"><span class="lb-ai-mark ${r.sum ? 'ok' : 'no'}">${r.sum ? '✓' : '✗'}</span></span></summary><div class="lb-ai-body"><div class="lb-ai-tools"><button type="button" class="lb-chip-btn" data-own-resum="${r.id}" data-testid="lb-own-resum">${r.sum ? L('আবার লিখুন', 'Write again') : L('এখনই লিখুন', 'Write it now')}</button>${r.sum ? `<button type="button" class="lb-chip-btn" data-own-pdf="${r.id}" data-testid="lb-own-pdf">PDF ↓</button>` : ''}</div><div data-own-sumbody>${sumHtml('scob', { found: !!r.sum, data: r.sum as never }, w)}</div><p class="lb-src" data-own-sumstate></p></div></details>
+    <details class="lb-ai lb-roles" data-own-roles="${r.id}" data-testid="lb-own-roles"><summary>${L('রায়ের লেখা — অংশ ধরে', 'The judgment, by its parts')}</summary><div class="lb-ai-body">${L('খুলছে…', 'Opening…')}</div></details>
     <details class="lb-ai" data-own-text="${r.id}" data-testid="lb-own-text" ${texts.has(r.id!) ? 'data-done="1"' : ''} ${opened.has(r.id!) ? 'open' : ''}><summary>${L('পুরো লেখা', 'Full text')}</summary><div class="lb-ai-body lb-own-body">${texts.has(r.id!) ? esc(texts.get(r.id!)!) : L('খুলছে…', 'Opening…')}</div></details>
     <div class="lb-own-acts"><button type="button" class="lb-chip-btn" data-own-edit="${r.id}" data-testid="lb-own-edit">${L('এডিট', 'Edit')}</button>
       <button type="button" class="lb-chip-btn" data-own-del="${r.id}" data-testid="lb-own-del" ${sure.has(r.id!) ? 'data-sure="1"' : ''}>${sure.has(r.id!) ? L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again') : L('মুছুন', 'Delete')}</button></div>
@@ -80,6 +82,8 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
         ${vol && !j.refs.length ? `<p class="lb-count" data-testid="lb-own-vol-empty">${L('এই খণ্ডে এখনো কিছু রাখা হয়নি।', 'Nothing kept in this volume yet.')}</p>` : ''}
         <ul class="lb-ref-list">${j.refs.map(item).join('')}</ul>`;
       box.querySelector('[data-own-add]')!.addEventListener('click', () => form(vol ? { cite: vc ? `${vs} ${vol.v} ${vc[0]}${vc.slice(1).toLowerCase()} ` : `${vol.v} ${vs} `, src: vs, title: '', div: '', year: null, date: '', bench: [], secs: [], kw: [], text: '', sum: null } : undefined));
+      // the judgment's text, its paragraphs marked by part (decisions.md 223): kept once marked
+      box.querySelectorAll<HTMLDetailsElement>('[data-own-roles]').forEach((d) => d.addEventListener('toggle', () => { if (d.open && !d.dataset.got) void roles(d, false); }));
       // a reference's summary: as a PDF, or written again now from its kept text (decisions.md 221)
       box.querySelectorAll<HTMLButtonElement>('[data-own-pdf]').forEach((b) => (b.onclick = () => {
         const r = j.refs.find((x) => x.id === +b.dataset.ownPdf!);
@@ -187,6 +191,36 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
       try { await call('/refs/own', { method: 'POST', body: JSON.stringify(body) }); d.remove(); onChange(); } catch (e) { stateEl!.textContent = (e as Error).message; }
     });
     d.showModal();
+  }
+
+  /** a judgment's parts into its box: the kept marking, or a button to mark it */
+  async function roles(d: HTMLDetailsElement, mark: boolean): Promise<void> {
+    const body = d.querySelector<HTMLElement>('.lb-ai-body')!;
+    const id = +d.dataset.ownRoles!;
+    d.dataset.got = '1';
+    body.textContent = mark ? L('AI অংশগুলো ভাগ করছে… (লম্বা রায়ে এক মিনিট পর্যন্ত)', 'AI is marking the parts… (up to a minute for a long judgment)') : L('খুলছে…', 'Opening…');
+    try {
+      const j = await call('/refs/own/roles' + (mark ? '' : `?id=${id}`), mark ? { method: 'POST', body: JSON.stringify({ id, redo: !!d.dataset.redo }) } : undefined) as { paras: Para[] | null; at?: string };
+      if (!j.paras) {
+        body.innerHTML = `<p class="lb-src">${L('রায়ের অনুচ্ছেদগুলো এখনো অংশ ধরে ভাগ করা হয়নি — ঘটনা, বিচার্য বিষয়, দুই পক্ষের যুক্তি, আইনের ও নজিরের বিশ্লেষণ, আদালতের যুক্তি, সিদ্ধান্ত।', 'The judgment’s paragraphs are not marked by part yet — facts, issues, the two sides’ arguments, the analysis of the law and of precedents, the court’s reasoning, the conclusion.')}</p><button type="button" class="lb-chip-btn" data-mark data-testid="lb-own-mark">${L('অংশ ভাগ করুন (AI)', 'Mark the parts (AI)')}</button>`;
+        body.querySelector('[data-mark]')!.addEventListener('click', () => void roles(d, true));
+        return;
+      }
+      const only = new Set<string>();
+      const paint = () => {
+        body.innerHTML = rolesHtml(j.paras!, w, only) + `<p class="lb-src">${L('অংশ ভাগ AI-এর — ভুল থাকতে পারে।', 'Marked by AI — it can be wrong.')} <button type="button" class="lb-chip-btn" data-remark data-testid="lb-own-remark">${L('আবার ভাগ করুন', 'Mark again')}</button></p>`;
+        body.querySelectorAll<HTMLButtonElement>('[data-part]').forEach((b) => (b.onclick = () => {
+          const p = b.dataset.part!;
+          if (!p) only.clear(); else if (only.has(p)) only.delete(p); else only.add(p);
+          paint();
+        }));
+        body.querySelector('[data-remark]')!.addEventListener('click', () => { d.dataset.redo = '1'; void roles(d, true); });
+      };
+      paint();
+    } catch (e) {
+      body.textContent = L('খোলা গেল না', 'Could not open it') + ` (${(e as Error).message})`;
+      delete d.dataset.got;
+    }
   }
 
   return { draw, form, call };
