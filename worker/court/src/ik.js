@@ -35,6 +35,12 @@ export function ilrCite(text) {
   return m ? `ILR ${m[1]} ${m[2]} ${m[3]}` : '';
 }
 
+/** an AIR citation the text names ("AIR 1950 Cal 123", "A.I.R. 1931 P.C. 89"), or '' (decisions.md 222) */
+export function airCite(text) {
+  const m = /A\.?\s?I\.?\s?R\.?\s*\(?(1[89]\d\d|20\d\d)\)?\s*([A-Z](?:\.?[A-Za-z]){1,8})\.?\s*(\d{1,5})/.exec(String(text ?? '').slice(0, 20000));
+  return m ? `AIR ${m[1]} ${m[2].replace(/\./g, '')} ${m[3]}` : '';
+}
+
 /**
  * The day's fetch. Runs when the fetch is on, the token is set and today has not run yet (or `force`). Returns the
  * state as kept: how many came today, in all, and the last error.
@@ -67,9 +73,10 @@ export async function ikRun(env, now, { get = fetch, force = false } = {}) {
         const title = ikText(doc.title ?? d.title).slice(0, 400);
         const date = String(doc.publishdate ?? d.publishdate ?? '').slice(0, 10);
         const year = +date.slice(0, 4) || null;
-        const cite = ilrCite(text) || ilrCite(d.headline) || `ILR (Indian Kanoon ${tid})`;
+        // both citations when the judgment names both: it then shows under AIR and under ILR
+        const cite = [ilrCite(text) || ilrCite(d.headline), airCite(text) || airCite(d.headline)].filter(Boolean).join('; ') || `ILR (Indian Kanoon ${tid})`;
         await db.prepare('INSERT INTO own_refs (cite, title, div, year, date, bench, parties, secs, kw, src, text, sum, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)')
-          .bind(cite, title, '', year, date, '[]', '', '[]', '["Indian Kanoon"]', 'ILR',
+          .bind(cite, title, '', year, date, '[]', '', '[]', '["Indian Kanoon"]', cite.startsWith('AIR') ? 'AIR' : 'ILR',
             `Source: Indian Kanoon (indiankanoon.org/doc/${tid}/), ${String(doc.docsource ?? d.docsource ?? '').slice(0, 120)}\n\n${text}`.slice(0, 400000), null, new Date(now).toISOString()).run();
         seen.add(tid);
         n++;

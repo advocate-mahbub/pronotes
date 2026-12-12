@@ -10,7 +10,9 @@ import type { RefData } from './refs';
 import type { Words } from './refs-view';
 import { refItem } from './refs-view';
 
-export interface Series { id: string; bn: string; en: string; vols: number; from?: number }
+export interface Sub { id: string; bn: string; en: string }
+/** a report; `subs`: its courts, each a shelf of its own (AIR, ILR); `byYear`: its volumes are its years (AIR) */
+export interface Series { id: string; bn: string; en: string; vols: number; from?: number; subs?: Sub[]; byYear?: boolean }
 type Counts = Record<string, Record<string, { n: number; y: number | null }>>;
 interface Ik { on: boolean; q: string; daily: number; day: string; n: number; total: number; err: string; seenN?: number }
 
@@ -18,6 +20,16 @@ interface Ik { on: boolean; q: string; daily: number; day: string; n: number; to
  * The reports set beforehand: one volume a year from the first year (decisions.md 221). 0 volumes: they appear as
  * references come; the owner adds volumes and reports with "+ Volume" and "+ Report book".
  */
+/** the courts of AIR and ILR (decisions.md 222), as the citations name them ("AIR 1950 Cal 123") */
+export const COURT: Record<string, Sub> = {
+  SC: { id: 'SC', bn: 'সুপ্রিম কোর্ট', en: 'Supreme Court' }, PC: { id: 'PC', bn: 'প্রিভি কাউন্সিল', en: 'Privy Council' },
+  CAL: { id: 'CAL', bn: 'কলকাতা', en: 'Calcutta' }, BOM: { id: 'BOM', bn: 'বোম্বে', en: 'Bombay' }, MAD: { id: 'MAD', bn: 'মাদ্রাজ', en: 'Madras' },
+  ALL: { id: 'ALL', bn: 'এলাহাবাদ', en: 'Allahabad' }, LAH: { id: 'LAH', bn: 'লাহোর', en: 'Lahore' }, PAT: { id: 'PAT', bn: 'পাটনা', en: 'Patna' },
+  NAG: { id: 'NAG', bn: 'নাগপুর', en: 'Nagpur' }, ORI: { id: 'ORI', bn: 'উড়িষ্যা', en: 'Orissa' }, DAC: { id: 'DAC', bn: 'ঢাকা', en: 'Dacca' },
+  RANG: { id: 'RANG', bn: 'রেঙ্গুন', en: 'Rangoon' },
+};
+const subOf = (id: string): Sub => COURT[id] ?? { id, bn: id, en: id };
+
 export const SERIES: Series[] = [
   { id: 'DLR', bn: 'ঢাকা ল রিপোর্টস', en: 'Dhaka Law Reports', vols: 78, from: 1949 },
   { id: 'BLD', bn: 'বাংলাদেশ লিগ্যাল ডিসিশনস', en: 'Bangladesh Legal Decisions', vols: 46, from: 1981 },
@@ -31,13 +43,14 @@ export const SERIES: Series[] = [
   { id: 'LM', bn: 'এলএম', en: 'LM', vols: 0 },
   { id: 'BCR', bn: 'বিসিআর', en: 'BCR', vols: 0 },
   { id: 'BLR', bn: 'বিএলআর', en: 'BLR', vols: 0 },
-  { id: 'ILR', bn: 'ইন্ডিয়ান ল রিপোর্টস', en: 'Indian Law Reports', vols: 0 },
+  { id: 'AIR', bn: 'অল ইন্ডিয়া রিপোর্টার', en: 'All India Reporter', vols: 0, from: 1914, byYear: true, subs: ['SC', 'PC', 'CAL', 'BOM', 'MAD', 'ALL', 'LAH', 'PAT', 'NAG', 'ORI', 'DAC'].map((x) => COURT[x]) },
+  { id: 'ILR', bn: 'ইন্ডিয়ান ল রিপোর্টস', en: 'Indian Law Reports', vols: 0, subs: ['CAL', 'BOM', 'MAD', 'ALL', 'LAH', 'PAT', 'RANG', 'NAG'].map((x) => COURT[x]) },
 ];
 
-export interface ShelfState { ser: string; vol: number }
+export interface ShelfState { ser: string; vol: number; sub?: string }
 
 export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => RefData | null; call: (path: string, init?: RequestInit) => Promise<unknown>;
-  drawOwnVol: (box: HTMLElement, src: string, v: number) => Promise<void>; state: ShelfState; onMove: () => void }) {
+  drawOwnVol: (box: HTMLElement, src: string, v: number) => Promise<void>; importVolume: (src: string, v: number, done: () => void) => void; state: ShelfState; onMove: () => void }) {
   const { L, N, esc, en } = o.w;
   let series: Series[] | null = o.owner ? null : [];
   let counts: Counts = {};
@@ -49,13 +62,14 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     try {
       const j = await o.call('/refs/own/shelf') as { shelf: Series[] | null; counts: Counts; ik?: Ik };
       // the owner's own list, with the reports added to the starting list since (BLR, ILR) put in
-      series = j.shelf?.length ? [...j.shelf, ...SERIES.filter((x) => !j.shelf!.some((y) => y.id === x.id) && ['BLR', 'ILR'].includes(x.id))] : SERIES;
+      series = j.shelf?.length ? [...j.shelf.map((x) => (x.id === 'ILR' && !x.subs ? { ...x, subs: SERIES.find((y) => y.id === 'ILR')!.subs } : x)), ...SERIES.filter((x) => !j.shelf!.some((y) => y.id === x.id) && ['BLR', 'ILR', 'AIR'].includes(x.id))] : SERIES;
       counts = j.counts ?? {};
       ik = j.ik ?? null;
     } catch { series = SERIES; }
     redraw();
   };
-  const total = (id: string) => Object.values(counts[id] ?? {}).reduce((n, c) => n + c.n, 0);
+  /** a report's references kept, its courts' together */
+  const total = (id: string) => Object.entries(counts).filter(([k]) => k === id || k.startsWith(id + ':')).reduce((n, [, v]) => n + Object.values(v).reduce((m, c) => m + c.n, 0), 0);
   const name = (s: Series) => (en ? s.en || s.id : s.bn || s.id);
 
   /** the shelf into `box` */
@@ -70,9 +84,21 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     if (o.owner && series === null && o.state.ser !== 'SCOB') { box.innerHTML = `<p class="lb-count">${L('তাক খুলছে…', 'Opening the shelf…')}</p>`; return; }
     const list = [{ id: 'SCOB', bn: 'সুপ্রিম কোর্ট অনলাইন বুলেটিন', en: 'Supreme Court Online Bulletin', vols: 0 }, ...(series ?? [])];
     // extra reports the owner's references name that the shelf does not list yet
-    for (const id of Object.keys(counts)) if (!list.some((s) => s.id === id)) list.push({ id, bn: id, en: id, vols: 0 });
+    for (const key of Object.keys(counts)) {
+      const [id, sub] = key.split(':');
+      let s = list.find((x) => x.id === id);
+      if (!s) { s = { id, bn: id, en: id, vols: 0, ...(sub ? { subs: [] } : {}) }; list.push(s); }
+      if (sub && s.subs && !s.subs.some((x) => x.id === sub)) s.subs = [...s.subs, subOf(sub)];
+    }
     if (!list.some((s) => s.id === o.state.ser)) o.state.ser = 'SCOB';
     const cur = list.find((s) => s.id === o.state.ser)!;
+    // a report with courts (AIR, ILR): which court's shelf; its place is "AIR:CAL"
+    if (cur.subs?.length && !cur.subs.some((x) => x.id === o.state.sub)) o.state.sub = cur.subs[0].id;
+    const key = cur.subs?.length ? `${cur.id}:${o.state.sub}` : cur.id;
+    const subTabs = cur.subs?.length ? `<div class="lb-chips lb-shelf-subs" role="tablist" data-testid="lb-subs">${cur.subs.map((x) => {
+      const n = Object.values(counts[`${cur.id}:${x.id}`] ?? {}).reduce((m, c) => m + c.n, 0);
+      return `<button type="button" class="lb-chip-btn" data-sub="${esc(x.id)}" data-testid="lb-sub-${esc(x.id)}" aria-pressed="${x.id === o.state.sub}">${esc(en ? x.en : x.bn)} <span>${N(n)}</span></button>`;
+    }).join('')}</div>` : '';
     const tabs = `<div class="lb-chips lb-shelf-tabs" role="tablist">${list.map((s) => {
       const n = s.id === 'SCOB' ? scobN : total(s.id);
       return `<button type="button" class="lb-chip-btn" role="tab" data-ser="${esc(s.id)}" data-testid="lb-shelf-${esc(s.id)}" aria-pressed="${s.id === cur.id}" title="${esc(name(s))}">${esc(s.id)} <span>${N(n)}</span></button>`;
@@ -83,10 +109,17 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     if (cur.id === 'SCOB') {
       vols = (d?.volumes ?? []).map((x) => ({ v: x.v, n: d!.cases.filter((c) => c.v === x.v).length, y: x.year })).sort((a, b) => a.v - b.v);
     } else {
-      const c = counts[cur.id] ?? {};
-      const top = Math.max(cur.vols, ...Object.keys(c).map(Number), 0);
-      // one volume a year: the year is the first year plus the volume (decisions.md 221)
-      vols = Array.from({ length: top }, (_, i) => i + 1).map((v) => ({ v, n: c[v]?.n ?? 0, y: cur.from ? cur.from + v - 1 : c[v]?.y ?? null }));
+      const c = counts[key] ?? {};
+      if (cur.byYear) {
+        // AIR: the volumes are the years, from its first year to this one, and any year a reference names
+        const first = Math.min(cur.from ?? new Date().getFullYear(), ...Object.keys(c).map(Number));
+        const last = Math.max(new Date().getFullYear(), ...Object.keys(c).map(Number));
+        vols = Array.from({ length: last - first + 1 }, (_, i) => first + i).map((v) => ({ v, n: c[v]?.n ?? 0, y: null }));
+      } else {
+        const top = Math.max(cur.vols, ...Object.keys(c).map(Number), 0);
+        // one volume a year: the year is the first year plus the volume (decisions.md 221)
+        vols = Array.from({ length: top }, (_, i) => i + 1).map((v) => ({ v, n: c[v]?.n ?? 0, y: cur.from ? cur.from + v - 1 : c[v]?.y ?? null }));
+      }
     }
     const sel = o.state.vol;
     const volBtns = vols.length ? `<div class="lb-vols" data-testid="lb-vols">${vols.map((x) => `<button type="button" class="lb-vol ${x.n ? 'has' : ''}" data-vol="${x.v}" data-testid="lb-vol-${x.v}" aria-pressed="${x.v === sel}" title="${x.y ? N(x.y) : ''}">
@@ -95,19 +128,21 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
 
     box.innerHTML = `<div class="lb-shelf" data-testid="lb-shelf">
       <div class="lb-shelf-head"><b>${L('রিপোর্ট তাক', 'Report shelf')}</b>
-        ${o.owner ? `<span class="lb-shelf-btns"><button type="button" class="lb-chip-btn" data-add-book data-testid="lb-add-book">+ ${L('রেফারেন্স বুক', 'Report book')}</button>${cur.id !== 'SCOB' ? `<button type="button" class="lb-chip-btn" data-add-vol data-testid="lb-add-vol">+ ${L('খণ্ড', 'Volume')}</button>` : ''}<button type="button" class="lb-chip-btn" data-shelf-edit data-testid="lb-shelf-edit">${L('তাক সাজান', 'Arrange the shelf')}</button></span>` : ''}</div>
+        ${o.owner ? `<span class="lb-shelf-btns"><button type="button" class="lb-chip-btn" data-add-book data-testid="lb-add-book">+ ${L('রেফারেন্স বুক', 'Report book')}</button>${cur.id !== 'SCOB' && !cur.byYear ? `<button type="button" class="lb-chip-btn" data-add-vol data-testid="lb-add-vol">+ ${L('খণ্ড', 'Volume')}</button>` : ''}<button type="button" class="lb-chip-btn" data-shelf-edit data-testid="lb-shelf-edit">${L('তাক সাজান', 'Arrange the shelf')}</button></span>` : ''}</div>
       ${tabs}
       <p class="lb-shelf-name" data-testid="lb-shelf-name">${esc(name(cur))}${cur.id === 'SCOB' ? '' : ` · ${L(`${N(total(cur.id))}টি রেফারেন্স রাখা`, `${total(cur.id)} references kept`)}`}</p>
+      ${subTabs}
       ${volBtns}
       <div class="lb-vol-list" data-testid="lb-vol-list"></div>
       ${o.owner ? tools(cur.id) : ''}
       ${o.owner ? '' : `<p class="lb-src">${L('DLR, BLD, BLC-সহ অন্য রিপোর্টের খণ্ডগুলো মালিকের নিজের সংগ্রহ — শুধু মালিকের ডিভাইসে দেখা যায়।', 'DLR, BLD, BLC and the other reports are the owner’s own collection — seen only on the owner’s device.')}</p>`}
     </div>`;
     box.querySelectorAll<HTMLButtonElement>('[data-ser]').forEach((b) => (b.onclick = () => { o.state.ser = b.dataset.ser!; o.state.vol = 0; o.onMove(); draw(box); }));
+    box.querySelectorAll<HTMLButtonElement>('[data-sub]').forEach((b) => (b.onclick = () => { o.state.sub = b.dataset.sub!; o.state.vol = 0; o.onMove(); draw(box); }));
     box.querySelectorAll<HTMLButtonElement>('[data-vol]').forEach((b) => (b.onclick = () => { o.state.vol = +b.dataset.vol! === o.state.vol ? 0 : +b.dataset.vol!; o.onMove(); draw(box); }));
     box.querySelector('[data-shelf-edit]')?.addEventListener('click', () => arrange(box));
     box.querySelector('[data-add-book]')?.addEventListener('click', () => addBook(box));
-    box.querySelector('[data-add-vol]')?.addEventListener('click', () => { void save(list.filter((x) => x.id !== 'SCOB').map((x) => (x.id === cur.id ? { ...x, vols: Math.max(x.vols, ...Object.keys(counts[cur.id] ?? {}).map(Number), 0) + 1 } : x)), box); });
+    box.querySelector('[data-add-vol]')?.addEventListener('click', () => { void save(list.filter((x) => x.id !== 'SCOB').map((x) => (x.id === cur.id ? { ...x, vols: Math.max(x.vols, ...Object.keys(counts[key] ?? {}).map(Number), 0) + 1 } : x)), box); });
     wireTools(box);
 
     const out = box.querySelector<HTMLElement>('.lb-vol-list')!;
@@ -115,7 +150,11 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     if (cur.id === 'SCOB') {
       const cases = (d?.cases ?? []).filter((c) => c.v === sel).sort((a, b) => (a.div === b.div ? (a.page ?? 0) - (b.page ?? 0) : a.div === 'AD' ? -1 : 1));
       out.innerHTML = `<p class="lb-count" data-testid="lb-vol-count">${L(`SCOB খণ্ড ${N(sel)}: ${N(cases.length)}টি মামলা`, `SCOB volume ${sel}: ${cases.length} cases`)}</p><ul class="lb-ref-list">${cases.map((r) => refItem(r, o.w)).join('')}</ul>`;
-    } else if (o.owner) void o.drawOwnVol(out, cur.id, sel);
+    } else if (o.owner) {
+      out.innerHTML = `<div class="lb-vol-tools"><button type="button" class="lb-chip-btn" data-vol-import data-testid="lb-vol-import">${L('পুরো খণ্ড দিন (PDF)', 'Give the whole volume (PDF)')}</button></div><div data-vol-own></div>`;
+      out.querySelector('[data-vol-import]')!.addEventListener('click', () => o.importVolume(key, sel, () => { refresh(); void loadOwner(() => { if (lastBox?.isConnected) draw(lastBox); }); }));
+      void o.drawOwnVol(out.querySelector<HTMLElement>('[data-vol-own]')!, key, sel);
+    }
   }
 
   /** the owner's list saved, then the shelf drawn again */
@@ -196,9 +235,10 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     const dlg = document.createElement('dialog');
     dlg.className = 'lb-own-dlg lb-shelf-dlg';
     dlg.dataset.testid = 'lb-shelf-dlg';
-    const lines = (series?.length ? series : SERIES).map((s) => [s.id, s.bn, s.en, s.vols, s.from ?? ''].join(' | ')).join('\n');
+    const line = (s: Series) => [s.id, s.bn, s.en, s.vols, s.from ?? '', (s.subs ?? []).map((x) => x.id).join(','), s.byYear ? 'year' : ''].join(' | ').replace(/( \| )+$/, '');
+    const lines = (series?.length ? series : SERIES).map(line).join('\n');
     dlg.innerHTML = `<form method="dialog" class="lb-own-form"><h3>${L('তাক সাজান', 'Arrange the shelf')}</h3>
-      <p class="lb-src">${L('প্রতি লাইনে একটা রিপোর্ট: সংক্ষেপ | বাংলা নাম | ইংরেজি নাম | কয়টা খণ্ড | প্রথম খণ্ডের সাল (না জানলে খালি)। নতুন লাইন দিলে নতুন ট্যাব; মুছলে ট্যাব যায় (রাখা রেফারেন্স থাকে)। SCOB নিজে থেকেই আসে।', 'One report a line: short name | Bangla name | English name | how many volumes | year of volume 1 (blank if unknown). A new line is a new tab; a line taken out takes its tab away (the references kept stay). SCOB comes by itself.')}</p>
+      <p class="lb-src">${L('প্রতি লাইনে একটা রিপোর্ট: সংক্ষেপ | বাংলা নাম | ইংরেজি নাম | কয়টা খণ্ড | প্রথম খণ্ডের সাল (না জানলে খালি) | আদালতগুলো, কমা দিয়ে (AIR, ILR-এর মতো: CAL,BOM) | year (খণ্ড মানে সাল হলে, AIR-এর মতো)। নতুন লাইন দিলে নতুন ট্যাব; মুছলে ট্যাব যায় (রাখা রেফারেন্স থাকে)। SCOB নিজে থেকেই আসে।', 'One report a line: short name | Bangla name | English name | how many volumes | year of volume 1 (blank if unknown) | its courts, with commas (as AIR, ILR: CAL,BOM) | year (when its volumes are years, as AIR’s). A new line is a new tab; a line taken out takes its tab away (the references kept stay). SCOB comes by itself.')}</p>
       <textarea rows="12" data-testid="lb-shelf-text" class="lb-shelf-text">${esc(lines)}</textarea>
       <p class="lb-src" data-state></p>
       <div class="lb-adv-go"><button type="button" class="lb-chip-btn" data-save data-testid="lb-shelf-save">${L('সংরক্ষণ', 'Save')}</button>
@@ -207,11 +247,12 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     document.body.append(dlg);
     const ta = dlg.querySelector<HTMLTextAreaElement>('textarea')!;
     dlg.querySelector('[data-cancel]')!.addEventListener('click', () => dlg.remove());
-    dlg.querySelector('[data-reset]')!.addEventListener('click', () => { ta.value = SERIES.map((s) => [s.id, s.bn, s.en, s.vols, s.from ?? ''].join(' | ')).join('\n'); });
+    dlg.querySelector('[data-reset]')!.addEventListener('click', () => { ta.value = SERIES.map(line).join('\n'); });
     dlg.querySelector('[data-save]')!.addEventListener('click', async () => {
       const digits = (x: string) => x.replace(/[০-৯]/g, (c) => String('০১২৩৪৫৬৭৮৯'.indexOf(c)));
       const next = ta.value.split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((p) => p[0] && p[0].toUpperCase() !== 'SCOB')
-        .map(([id, bn, enName, vols, from]) => ({ id: id.toUpperCase(), bn: bn ?? '', en: enName ?? '', vols: +digits(vols ?? '') || 0, from: +digits(from ?? '') || undefined }));
+        .map(([id, bn, enName, vols, from, subs, year]) => ({ id: id.toUpperCase(), bn: bn ?? '', en: enName ?? '', vols: +digits(vols ?? '') || 0, from: +digits(from ?? '') || undefined,
+          ...(subs ? { subs: subs.split(/[,\s]+/).filter(Boolean).map((x) => subOf(x.toUpperCase())) } : {}), ...(/year|সাল/i.test(year ?? '') ? { byYear: true } : {}) }));
       try { await save(next, box); dlg.remove(); } catch (e) { dlg.querySelector('[data-state]')!.textContent = (e as Error).message; }
     });
     dlg.showModal();

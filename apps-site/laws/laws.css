@@ -168,3 +168,13 @@
 .lb-bylaw-sec a { color: var(--accent); }
 @media (prefers-color-scheme: dark) { .lb-bylaw-sec a { color: var(--gold, #c9a45c); } }
 
+/* a whole volume at once, and AIR's and ILR's courts (decisions.md 222) */
+.lb-shelf-subs { margin-top: -2px; padding-bottom: 8px; }
+.lb-vol-tools { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+.lb-vol-bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 10px 0 4px; }
+.lb-vol-bar > div { height: 100%; width: 0; background: var(--gold, #b8913f); transition: width .3s; }
+.lb-vol-log { max-height: 220px; overflow: auto; font-size: 13px; padding-left: 20px; color: var(--muted); }
+.lb-ai-q { font-weight: 600; }
+.lb-ai-ratio { padding: 6px 8px; border-left: 3px solid var(--gold, #b8913f); background: color-mix(in srgb, var(--gold, #b8913f) 10%, transparent); border-radius: 0 6px 6px 0; }
+.lb-ai-obiter { opacity: .9; }
+

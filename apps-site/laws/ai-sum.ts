@@ -6,7 +6,7 @@
  */
 import type { Words } from './refs-view';
 
-type Judg = { facts?: string; issues?: string[]; held?: string; result?: string; laws?: string[] };
+type Judg = { facts?: string; issues?: string[]; questions?: { q?: string; a?: string }[]; held?: string; ratio?: string; obiter?: string[]; result?: string; laws?: string[] };
 type Act = { purpose?: string; applies?: string; key?: { s?: string; t?: string }[]; penalty?: string; authority?: string };
 interface Answer { found?: boolean; data?: { bn?: Judg & Act; en?: Judg & Act }; model?: string; why?: string }
 
@@ -69,7 +69,14 @@ export function sumHtml(k: 'scob' | 'act', a: Answer, w: Words): string {
   const d = a.found ? (w.en ? a.data?.en : a.data?.bn) : undefined;
   if (!d) return `<p class="lb-src" data-testid="lb-ai-none">${a.why === 'the laws database is not set' ? L('সারাংশের ব্যবস্থা এখনো চালু হয়নি।', 'Summaries are not set up yet.') : L('এই সারাংশ এখনো লেখা হয়নি; প্রতি রাতে নতুন সারাংশ লেখা হচ্ছে।', 'Not written yet; new summaries are written every night.')}</p>`;
   const body = k === 'scob'
-    ? row(L('ঘটনা ও দাবি:', 'The case:'), d.facts, w) + list(L('আলোচ্য বিষয়:', 'Issues:'), d.issues, w) + row(L('সিদ্ধান্ত ও কারণ:', 'Held:'), d.held, w)
+    ? row(L('ঘটনা ও দাবি:', 'The case:'), d.facts, w)
+      // the questions of law and the court's answers, the ratio and any obiter dicta (decisions.md 222); older
+      // summaries have only the issues
+      + (d.questions?.some((x) => x.q?.trim()) ? `<div class="lb-ai-row" data-testid="lb-ai-questions"><b>${L('আইনগত প্রশ্ন ও সিদ্ধান্ত:', 'Questions of law and answers:')}</b><ul>${d.questions.filter((x) => x.q?.trim()).map((x) => `<li><span class="lb-ai-q">${esc(x.q!.trim())}</span>${x.a?.trim() ? `<br>→ ${esc(x.a.trim())}` : ''}</li>`).join('')}</ul></div>`
+        : list(L('আলোচ্য বিষয়:', 'Issues:'), d.issues, w))
+      + row(L('সিদ্ধান্ত ও কারণ:', 'Held:'), d.held, w)
+      + (d.ratio?.trim() ? `<div class="lb-ai-row lb-ai-ratio" data-testid="lb-ai-ratio"><b>Ratio decidendi:</b> ${esc(d.ratio.trim())}</div>` : '')
+      + (d.obiter?.some((x) => x?.trim()) ? `<div class="lb-ai-row lb-ai-obiter" data-testid="lb-ai-obiter"><b>Obiter dicta:</b><ul>${d.obiter.filter((x) => x?.trim()).map((x) => `<li>${esc(x.trim())}</li>`).join('')}</ul></div>` : '')
       + row(L('ফলাফল:', 'Result:'), d.result, w) + list(L('আইন ও ধারা:', 'Laws and sections:'), d.laws, w)
     : row(L('উদ্দেশ্য:', 'Purpose:'), d.purpose, w) + row(L('প্রযোজ্য:', 'Applies to:'), d.applies, w)
       + ((d.key ?? []).some((x) => x.t) ? `<div class="lb-ai-row"><b>${L('মূল বিধান:', 'Main provisions:')}</b><ul>${(d.key ?? []).filter((x) => x.t).map((x) => `<li>${x.s ? `<span class="lb-ai-s">${L('ধারা', 's.')} ${esc(x.s)}</span> ` : ''}${esc(x.t!)}</li>`).join('')}</ul></div>` : '')

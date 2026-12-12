@@ -70,13 +70,16 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
     try {
       const j = await call(vol ? `/refs/own?src=${encodeURIComponent(vol.src)}&vol=${vol.v}` : `/refs/own?limit=50${m ? '&m=' + encodeURIComponent(m) : ''}`) as { refs: Own[]; total: number };
       if (mine !== drawn) return;
-      const head = vol ? L(`${vol.src} খণ্ড ${N(vol.v)}: ${N(j.refs.length)}টি রেফারেন্স`, `${vol.src} volume ${vol.v}: ${j.refs.length} references`)
+      // AIR's and ILR's courts: "AIR:CAL" (decisions.md 222)
+      const [vs, vc] = (vol?.src ?? '').split(':');
+      const label = vc ? `${vs} ${vc[0]}${vc.slice(1).toLowerCase()}` : vs;
+      const head = vol ? L(`${label} ${vs === 'AIR' ? 'সাল' : 'খণ্ড'} ${N(vol.v)}: ${N(j.refs.length)}টি রেফারেন্স`, `${label} ${vs === 'AIR' ? 'year' : 'volume'} ${vol.v}: ${j.refs.length} references`)
         : m ? L(`নিজের রেফারেন্সে ${N(j.refs.length)}টি`, `${j.refs.length} in your references`) : L(`নিজের রেফারেন্স (${N(j.total)}টি)`, `Your references (${j.total})`);
       box.innerHTML = `<div class="lb-peek-head"><span data-testid="lb-own-count">${head}</span>
           <button type="button" class="lb-chip-btn" data-own-add data-testid="lb-own-add">+ ${vol ? L('এই খণ্ডে যোগ করুন', 'Add to this volume') : L('রেফারেন্স যোগ করুন', 'Add a reference')}</button></div>
         ${vol && !j.refs.length ? `<p class="lb-count" data-testid="lb-own-vol-empty">${L('এই খণ্ডে এখনো কিছু রাখা হয়নি।', 'Nothing kept in this volume yet.')}</p>` : ''}
         <ul class="lb-ref-list">${j.refs.map(item).join('')}</ul>`;
-      box.querySelector('[data-own-add]')!.addEventListener('click', () => form(vol ? { cite: `${vol.v} ${vol.src} `, src: vol.src, title: '', div: '', year: null, date: '', bench: [], secs: [], kw: [], text: '', sum: null } : undefined));
+      box.querySelector('[data-own-add]')!.addEventListener('click', () => form(vol ? { cite: vc ? `${vs} ${vol.v} ${vc[0]}${vc.slice(1).toLowerCase()} ` : `${vol.v} ${vs} `, src: vs, title: '', div: '', year: null, date: '', bench: [], secs: [], kw: [], text: '', sum: null } : undefined));
       // a reference's summary: as a PDF, or written again now from its kept text (decisions.md 221)
       box.querySelectorAll<HTMLButtonElement>('[data-own-pdf]').forEach((b) => (b.onclick = () => {
         const r = j.refs.find((x) => x.id === +b.dataset.ownPdf!);

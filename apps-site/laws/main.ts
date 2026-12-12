@@ -92,7 +92,7 @@ const state = {
   rsrc: (['scob', 'own'].includes(P.get('src') ?? '') ? P.get('src') : '') as '' | 'scob' | 'own',
   /** the References as a list, or as the report shelf: reports, volumes, cases (decisions.md 220) */
   rv: (P.get('rv') === 'shelf' ? 'shelf' : '') as '' | 'shelf',
-  ser: (P.get('ser') ?? 'SCOB').toUpperCase(), vol: +(P.get('vol') ?? 0) || 0,
+  ser: (P.get('ser') ?? 'SCOB').toUpperCase(), vol: +(P.get('vol') ?? 0) || 0, sub: (P.get('sub') ?? '').toUpperCase(),
 };
 
 export function search(q: string, o: { view: View; b: string; s: string; kind: Kind; sort?: Sort }): Law[] {
@@ -216,7 +216,7 @@ wireEd(root, W);
 // the owner's own references (decisions.md 209)
 const OWN = COURT_API && ownerKey() ? ownRefs(COURT_API, W, () => { SHELF.refresh(); draw(); }) : null;
 // the report shelf (decisions.md 220): SCOB for everyone, the owner's reports on the owner's device
-const SHELF = shelf({ api: COURT_API, owner: !!OWN, w: W, scob: () => scob(draw), call: (p, i) => OWN!.call(p, i), drawOwnVol: (box, src, v) => OWN!.draw(box, '', { src, v }), state, onMove: () => keepUrl() });
+const SHELF = shelf({ api: COURT_API, owner: !!OWN, w: W, scob: () => scob(draw), call: (p, i) => OWN!.call(p, i), drawOwnVol: (box, src, v) => OWN!.draw(box, '', { src, v }), importVolume: (src, v, done) => { void import('./vol-import').then((m) => m.volumeDialog({ call: (p, i) => OWN!.call(p, i), src, vol: v, w: W, done })); }, state, onMove: () => keepUrl() });
 // the judgments on each law, section by section (decisions.md 221)
 let LAW_IX: Map<string, number> | null = null;
 wireByLaw(root, {
@@ -239,7 +239,7 @@ function keepUrl(): void {
   const u = new URL(location.href);
   for (const [k, v] of [['view', state.view === 'practice' ? '' : state.view], ['b', state.b], ['cat', state.s], ['q', state.q], ['sort', state.sort === 'new' ? '' : state.sort],
     ['tab', state.tab === 'laws' ? '' : state.tab], ['src', state.tab === 'refs' ? state.rsrc : ''], ['div', state.tab === 'refs' ? state.div : ''], ['ry', state.tab === 'refs' ? state.ry : ''],
-    ['rv', state.tab === 'refs' ? state.rv : ''], ['ser', state.tab === 'refs' && state.rv ? state.ser : ''], ['vol', state.tab === 'refs' && state.rv && state.vol ? String(state.vol) : '']] as const) {
+    ['rv', state.tab === 'refs' ? state.rv : ''], ['ser', state.tab === 'refs' && state.rv ? state.ser : ''], ['vol', state.tab === 'refs' && state.rv && state.vol ? String(state.vol) : ''], ['sub', state.tab === 'refs' && state.rv ? state.sub : '']] as const) {
     if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
   }
   u.searchParams.delete('go');

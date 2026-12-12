@@ -20,7 +20,11 @@ describe('one judgment in several report books', () => {
   it('names every book and volume a citation lists, Bangla short names too', () => {
     expect(citesOf('45 DLR (AD) 123; 12 BLD (AD) 45 = 3 MLR 67')).toEqual([{ src: 'DLR', vol: 45, page: 123 }, { src: 'BLD', vol: 12, page: 45 }, { src: 'MLR', vol: 3, page: 67 }]);
     expect(citesOf('৪৫ ডিএলআর ১২৩, ২৩ বিএলডি ৪৫').map((x: { src: string }) => x.src)).toEqual(['DLR', 'BLD']);
-    expect(citesOf('ILR 45 Cal 123')).toEqual([{ src: 'ILR', vol: 45, page: 123 }]);
+    expect(citesOf('ILR 45 Cal 123')).toEqual([{ src: 'ILR:CAL', vol: 45, page: 123 }]);
+    // AIR and ILR by their courts; AIR's volume is its year; a judgment in both goes to both (decisions.md 222)
+    expect(citesOf('AIR 1950 Cal 123; ILR 45 Calcutta 99')).toEqual([{ src: 'AIR:CAL', vol: 1950, page: 123 }, { src: 'ILR:CAL', vol: 45, page: 99 }]);
+    expect(citesOf('A.I.R. 1931 P.C. 89')).toEqual([{ src: 'AIR:PC', vol: 1931, page: 89 }]);
+    expect(citesOf('AIR (1956) SC 300 = 8 DLR (SC) 12').map((x: { src: string }) => x.src)).toEqual(['AIR:SC', 'DLR']);
     expect(citesOf('45 DLR (HCD) 1, 1993')).toHaveLength(1);
     expect(citesOf('Abdul Karim Vs. The State')).toEqual([]);
     expect(placesOf({ cite: '45 DLR 1 = 7 ALR 20', src: 'DLR' }).map((x: { src: string; vol: number }) => `${x.src}${x.vol}`)).toEqual(['DLR45', 'ALR7']);
