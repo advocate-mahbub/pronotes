@@ -60,17 +60,23 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
       <button type="button" class="lb-chip-btn" data-own-del="${r.id}" data-testid="lb-own-del" ${sure.has(r.id!) ? 'data-sure="1"' : ''}>${sure.has(r.id!) ? L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again') : L('মুছুন', 'Delete')}</button></div>
   </li>`;
 
-  /** the owner's references for a search (an FTS match; empty: the newest) into `box` */
-  async function draw(box: HTMLElement, m: string): Promise<void> {
+  /**
+   * the owner's references for a search (an FTS match; empty: the newest) into `box`; with `vol`, one volume of a
+   * report series instead (the shelf, decisions.md 220), its "add" button starting a reference in that volume
+   */
+  async function draw(box: HTMLElement, m: string, vol?: { src: string; v: number }): Promise<void> {
     const mine = ++drawn;
     box.innerHTML = `<p class="lb-count">${L('নিজের রেফারেন্স খুলছে…', 'Opening your references…')}</p>`;
     try {
-      const j = await call(`/refs/own?limit=50${m ? '&m=' + encodeURIComponent(m) : ''}`) as { refs: Own[]; total: number };
+      const j = await call(vol ? `/refs/own?src=${encodeURIComponent(vol.src)}&vol=${vol.v}` : `/refs/own?limit=50${m ? '&m=' + encodeURIComponent(m) : ''}`) as { refs: Own[]; total: number };
       if (mine !== drawn) return;
-      box.innerHTML = `<div class="lb-peek-head"><span data-testid="lb-own-count">${m ? L(`নিজের রেফারেন্সে ${N(j.refs.length)}টি`, `${j.refs.length} in your references`) : L(`নিজের রেফারেন্স (${N(j.total)}টি)`, `Your references (${j.total})`)}</span>
-          <button type="button" class="lb-chip-btn" data-own-add data-testid="lb-own-add">+ ${L('রেফারেন্স যোগ করুন', 'Add a reference')}</button></div>
+      const head = vol ? L(`${vol.src} খণ্ড ${N(vol.v)}: ${N(j.refs.length)}টি রেফারেন্স`, `${vol.src} volume ${vol.v}: ${j.refs.length} references`)
+        : m ? L(`নিজের রেফারেন্সে ${N(j.refs.length)}টি`, `${j.refs.length} in your references`) : L(`নিজের রেফারেন্স (${N(j.total)}টি)`, `Your references (${j.total})`);
+      box.innerHTML = `<div class="lb-peek-head"><span data-testid="lb-own-count">${head}</span>
+          <button type="button" class="lb-chip-btn" data-own-add data-testid="lb-own-add">+ ${vol ? L('এই খণ্ডে যোগ করুন', 'Add to this volume') : L('রেফারেন্স যোগ করুন', 'Add a reference')}</button></div>
+        ${vol && !j.refs.length ? `<p class="lb-count" data-testid="lb-own-vol-empty">${L('এই খণ্ডে এখনো কিছু রাখা হয়নি।', 'Nothing kept in this volume yet.')}</p>` : ''}
         <ul class="lb-ref-list">${j.refs.map(item).join('')}</ul>`;
-      box.querySelector('[data-own-add]')!.addEventListener('click', () => form());
+      box.querySelector('[data-own-add]')!.addEventListener('click', () => form(vol ? { cite: `${vol.v} ${vol.src} `, src: vol.src, title: '', div: '', year: null, date: '', bench: [], secs: [], kw: [], text: '', sum: null } : undefined));
       box.querySelectorAll<HTMLButtonElement>('[data-own-edit]').forEach((b) => (b.onclick = async () => {
         const one = await call(`/refs/own/one?id=${b.dataset.ownEdit}`) as { ref: Own };
         form(one.ref);
@@ -108,8 +114,8 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
     let sum = v.sum;
     const f = (k: string, label: string, val: string, ph = '') => `<label>${label}<input data-f="${k}" data-testid="lb-own-${k}" value="${esc(val)}" placeholder="${esc(ph)}"></label>`;
     d.innerHTML = `<form method="dialog" class="lb-own-form">
-      <h3>${start ? L('রেফারেন্স এডিট', 'Edit the reference') : L('নিজের রেফারেন্স যোগ করুন', 'Add your own reference')}</h3>
-      ${start ? '' : `<p class="lb-src">${L('পাতার ছবি, স্ক্যান বা PDF দিন — AI লেখা পড়ে ঘরগুলো ভরে দেবে, সারাংশও লিখবে। অথবা নিচে লেখা পেস্ট করুন। সব শুধু আপনার কাছে থাকবে।', 'Give photos, a scan or a PDF of the page — AI reads it, fills the fields in and writes a summary. Or paste the text below. Everything stays yours alone.')}</p>
+      <h3>${start?.id ? L('রেফারেন্স এডিট', 'Edit the reference') : L('নিজের রেফারেন্স যোগ করুন', 'Add your own reference')}</h3>
+      ${start?.id ? '' : `<p class="lb-src">${L('পাতার ছবি, স্ক্যান বা PDF দিন — AI লেখা পড়ে ঘরগুলো ভরে দেবে, সারাংশও লিখবে। অথবা নিচে লেখা পেস্ট করুন। সব শুধু আপনার কাছে থাকবে।', 'Give photos, a scan or a PDF of the page — AI reads it, fills the fields in and writes a summary. Or paste the text below. Everything stays yours alone.')}</p>
       <div class="lb-own-pick"><input type="file" accept="image/*,application/pdf" multiple data-testid="lb-own-files">
         <button type="button" class="lb-chip-btn" data-read data-testid="lb-own-read">${L('AI দিয়ে পড়ুন', 'Read with AI')}</button></div>`}
       <p class="lb-src" data-state data-testid="lb-own-state"></p>
@@ -159,5 +165,5 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
     d.showModal();
   }
 
-  return { draw, form };
+  return { draw, form, call };
 }

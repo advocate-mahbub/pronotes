@@ -10,12 +10,16 @@
  *   GET    /refs/own?m=<FTS match>&limit=  → the list (newest first without m), without the full text
  *   GET    /refs/own/one?id=               → one, with its text
  *   DELETE /refs/own?id=
+ *   GET    /refs/own?src=DLR&vol=45         → one volume of a report series (the shelf, decisions.md 220)
+ *   GET    /refs/own/shelf                  → { shelf: the owner's series list or null, counts: { DLR: { 45: { n, y } } } }
+ *   POST   /refs/own/shelf  { shelf }       → the owner's own series list (names, how many volumes)
  */
 import { MODELS } from './news/stories.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS own_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, cite TEXT, title TEXT, div TEXT, year INTEGER, date TEXT,
      bench TEXT, parties TEXT, secs TEXT, kw TEXT, src TEXT, text TEXT, sum TEXT, at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS own_kv (k TEXT PRIMARY KEY, v TEXT)`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS own_fts USING fts5(title, cite, kw, secs, text, content='own_refs', content_rowid='id', tokenize='trigram')`,
   `CREATE TRIGGER IF NOT EXISTS own_ai AFTER INSERT ON own_refs BEGIN INSERT INTO own_fts(rowid, title, cite, kw, secs, text) VALUES (new.id, new.title, new.cite, new.kw, new.secs, new.text); END`,
   `CREATE TRIGGER IF NOT EXISTS own_ad AFTER DELETE ON own_refs BEGIN INSERT INTO own_fts(own_fts, rowid, title, cite, kw, secs, text) VALUES ('delete', old.id, old.title, old.cite, old.kw, old.secs, old.text); END`,
@@ -63,6 +67,29 @@ export function clean(b) {
     text: typeof b.text === 'string' ? b.text.slice(0, 400000) : '', sum: b.sum && typeof b.sum === 'object' ? b.sum : null,
   };
 }
+/**
+ * The volume a citation names in its series (decisions.md 220): "45 DLR (AD) 123" → 45, "(2019) 19 SCOB [AD] 1" → 19,
+ * "DLR Vol. 45" → 45, "BLD 2003 Vol 23" → 23; null when it names none.
+ */
+export function volOf(cite, src) {
+  const c = String(cite ?? '').replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+  const s = String(src ?? '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!s) return null;
+  const before = new RegExp(`(?:^|[^\\d])(\\d{1,3})\\s*(?:\\(\\w+\\)\\s*)?${s}\\b`, 'i').exec(c);
+  if (before) return +before[1];
+  const vol = new RegExp(`${s}\\b[^\\d]{0,12}?(?:vol(?:ume)?\\.?|খণ্ড)\\s*(\\d{1,3})`, 'i').exec(c);
+  if (vol) return +vol[1];
+  const after = new RegExp(`${s}\\s*(\\d{1,3})(?!\\d)`, 'i').exec(c);
+  return after ? +after[1] : null;
+}
+/** the owner's series list as kept: short names, at most 60 series, volumes 0–400 */
+export function cleanShelf(v) {
+  return (Array.isArray(v) ? v : []).slice(0, 60).map((x) => ({
+    id: str(x?.id, 20).toUpperCase().replace(/[^A-Z0-9()]/g, ''), bn: str(x?.bn, 80), en: str(x?.en, 80),
+    vols: Math.max(0, Math.min(400, Math.trunc(+x?.vols || 0))), from: Math.trunc(+x?.from || 0) || undefined,
+  })).filter((x) => x.id);
+}
+
 const row = (r, withText = false) => ({
   id: r.id, cite: r.cite, title: r.title, div: r.div, year: r.year, date: r.date, src: r.src, parties: r.parties,
   bench: JSON.parse(r.bench || '[]'), secs: JSON.parse(r.secs || '[]'), kw: JSON.parse(r.kw || '[]'), sum: r.sum ? JSON.parse(r.sum) : null, at: r.at,
@@ -101,6 +128,36 @@ export async function handle(req, env, url, json, same, get = fetch) {
       }
       const r = await db.prepare('INSERT INTO own_refs (cite, title, div, year, date, bench, parties, secs, kw, src, text, sum, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) RETURNING id').bind(...vals).first();
       return json({ id: r.id });
+    }
+    if (path === '/refs/own/shelf' && req.method === 'GET') {
+      const kept = await db.prepare("SELECT v FROM own_kv WHERE k = 'shelf'").first();
+      const { results } = await db.prepare('SELECT src, cite, year FROM own_refs').all();
+      const counts = {};
+      for (const r of results ?? []) {
+        const src = String(r.src ?? '').trim().toUpperCase();
+        const v = volOf(r.cite, src);
+        if (!src || v == null) continue;
+        const c = ((counts[src] ??= {})[v] ??= { n: 0, y: null });
+        c.n++;
+        if (r.year && (!c.y || r.year < c.y)) c.y = r.year;
+      }
+      return json({ shelf: kept ? JSON.parse(kept.v) : null, counts });
+    }
+    if (path === '/refs/own/shelf' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({}));
+      const shelf = cleanShelf(b.shelf);
+      await db.prepare("INSERT INTO own_kv (k, v) VALUES ('shelf', ?1) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(shelf)).run();
+      return json({ shelf });
+    }
+    if (path === '/refs/own' && req.method === 'GET' && url.searchParams.get('src')) {
+      // one volume of one series: the series' references, the volume read from each citation
+      const src = str(url.searchParams.get('src'), 20).toUpperCase();
+      const vol = Math.trunc(+(url.searchParams.get('vol') ?? '') || 0);
+      const { results } = await db.prepare('SELECT r.id, r.cite, r.title, r.div, r.year, r.date, r.bench, r.parties, r.secs, r.kw, r.src, r.sum, r.at FROM own_refs r WHERE upper(trim(r.src)) = ?1 ORDER BY r.id').bind(src).all();
+      const refs = (results ?? []).filter((r) => volOf(r.cite, src) === vol).map((r) => row(r));
+      const page = (c) => { const m = /(\d+)\s*$/.exec(String(c ?? '').replace(/[^\d\s]+$/, '')); return m ? +m[1] : 1e9; };
+      refs.sort((a, b) => page(a.cite) - page(b.cite));
+      return json({ refs, total: refs.length });
     }
     if (path === '/refs/own' && req.method === 'GET') {
       const m = (url.searchParams.get('m') ?? '').trim().slice(0, 400);

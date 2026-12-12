@@ -10,6 +10,7 @@
  *   GET /law/section?act=11&s=498                  → the page of a section of a law on bdlaws (law-section.js)
  *   GET /law/search?m=…, /law/text?act=11&s=498   → inside the laws' own text, in D1 (law-text.js, decisions.md 206)
  *   GET /law/sum?k=scob|act&id=…                   → the AI summary under a judgment or a law (decisions.md 208)
+ *   GET /law/sums?k=scob|act                       → which have one written (decisions.md 220)
  *   /refs/own…                                     → the owner's own references, admin only (own-refs.js, decisions.md 209)
  *   POST /ask, /ask/notes                          → the research assistant and its saved / published notes (ask.js, 210)
  *   /drafts/…                                      → ProNotes Draft Library (drafts.js, 218)
@@ -27,7 +28,7 @@ import { handle as speak } from './speak.js';
 import { handle as drafts } from './drafts.js';
 import { sendMail } from './mail.js';
 import { handle as lawSection, handleFull as lawFull } from './law-section.js';
-import { handleSearch as lawSearch, handleText as lawText, handleSum as lawSum } from './law-text.js';
+import { handleSearch as lawSearch, handleText as lawText, handleSum as lawSum, handleSums as lawSums } from './law-text.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** the news portal's trigger in wrangler.toml */
@@ -86,6 +87,9 @@ export default {
       return lawFull(url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': body?.blocks ? 'public, max-age=86400' : 'no-store' }) }));
     }
     // inside the laws' own text, kept in D1 (decisions.md 206); an hour's cache: the text changes at night
+    if (url.pathname === '/law/sums') {
+      return lawSums(url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 ? 'public, max-age=1800' : 'no-store' }) }), env);
+    }
     if (url.pathname === '/law/search' || url.pathname === '/law/text' || url.pathname === '/law/sum') {
       const out = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 && !body?.error ? 'public, max-age=3600' : 'no-store' }) });
       return url.pathname === '/law/search' ? lawSearch(url, out, env) : url.pathname === '/law/sum' ? lawSum(url, out, env) : lawText(url, out, env);
