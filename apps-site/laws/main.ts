@@ -24,6 +24,8 @@ import { RESULT as RESULTS } from './refs';
 import { sumBox, wireSums, loadDone } from './ai-sum';
 import { ownRefs, ownerKey } from './own-refs';
 import { shelf } from './shelf';
+import { latinReports } from './reports';
+import { byLawBox, wireByLaw, lawIndex, type OwnSec } from './by-law';
 import { mountAssistant } from '../assistant/assistant';
 import { scob, scobError, findRefs, refItem, indianKanoon, wireEd, type Words } from './refs-view';
 
@@ -215,6 +217,12 @@ wireEd(root, W);
 const OWN = COURT_API && ownerKey() ? ownRefs(COURT_API, W, () => { SHELF.refresh(); draw(); }) : null;
 // the report shelf (decisions.md 220): SCOB for everyone, the owner's reports on the owner's device
 const SHELF = shelf({ api: COURT_API, owner: !!OWN, w: W, scob: () => scob(draw), call: (p, i) => OWN!.call(p, i), drawOwnVol: (box, src, v) => OWN!.draw(box, '', { src, v }), state, onMove: () => keepUrl() });
+// the judgments on each law, section by section (decisions.md 221)
+let LAW_IX: Map<string, number> | null = null;
+wireByLaw(root, {
+  w: W, scob, ix: () => (LAW_IX ??= lawIndex(LAWS, ALIASES)), isConst: (id) => { const l = BYID.get(id); return !!l && isConstitution(l); },
+  ownSecs: OWN ? () => OWN.call('/refs/own/secs').then((j) => (j as { refs: OwnSec[] }).refs) : null,
+});
 // the research assistant: answers only from the laws, the judgments and the notes, with sources (decisions.md 210)
 if (COURT_API) {
   mountAssistant({
@@ -285,6 +293,7 @@ function item(l: Law): string {
       ${am.length ? `<details class="lb-amends"><summary>${L(`সংশোধনী (${N(am.length)}টা)`, `Amendments (${am.length})`)}</summary><ul>${am.map((a) =>
         `<li><a href="${link(a)}" target="_blank" rel="noopener">${esc(a.t)}</a>${a.r ? ` <span class="lb-chip off">${L('রহিত', 'Repealed')}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
       ${sumBox('act', l.id, W, l.t)}
+      ${byLawBox(l.id, W)}
     </li>`;
 }
 
@@ -357,7 +366,9 @@ function drawSection(ask: SectionAsk | null): void {
 }
 
 // ── the reported cases (decisions.md 196, 203): the same search, in the Supreme Court Online Bulletin ──────────
-const refAsk = () => ({ q: state.q, div: state.tab === 'refs' ? state.div : '' as const, year: state.tab === 'refs' ? state.ry : '' });
+/** the references' search: the reports' Bangla short names (and then the digits) in Latin letters (decisions.md 221) */
+const refQ = () => { const t = latinReports(state.q); return t === state.q ? t : t.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))); };
+const refAsk = () => ({ q: refQ(), div: state.tab === 'refs' ? state.div : '' as const, year: state.tab === 'refs' ? state.ry : '' });
 function drawModes(): void {
   // the advanced panel's "search in" follows the tab
   const where = root.querySelector<HTMLSelectElement>('[data-adv="where"]');
@@ -417,7 +428,7 @@ function drawRefs(): void {
   refsBox.querySelector<HTMLButtonElement>('[data-ref-more]')?.addEventListener('click', () => { state.rShown += 40; draw(); });
   refsBox.querySelector<HTMLSelectElement>('[data-ref-src]')?.addEventListener('change', (e) => { state.rsrc = (e.target as HTMLSelectElement).value as '' | 'scob' | 'own'; draw(); });
   const own = refsBox.querySelector<HTMLElement>('.lb-own');
-  if (OWN && own) { const pq = parseQuery(state.q); void OWN.draw(own, ftsMatch(pq, pq.rest)); }
+  if (OWN && own) { const pq = parseQuery(refQ()); void OWN.draw(own, ftsMatch(pq, pq.rest)); }
 }
 
 // ── inside the laws' own text (decisions.md 206): the Worker searches D1 ─────────────────────────────────────

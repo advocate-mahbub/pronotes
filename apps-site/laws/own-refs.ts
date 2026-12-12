@@ -5,7 +5,7 @@
  * Add: photos, a scan or a PDF (Gemini reads the page and fills the details and a summary in), or pasted text;
  * the owner checks every field before saving. Nothing of a file is kept but the text the owner saved.
  */
-import { sumHtml } from './ai-sum';
+import { sumHtml, sumPdf } from './ai-sum';
 import type { Words } from './refs-view';
 
 export interface Own {
@@ -54,7 +54,7 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
     ${r.bench.length ? `<div class="lb-ref-meta">${L('বিচারপতি', 'Bench')}: ${esc(r.bench.join(', '))}</div>` : ''}
     <div class="lb-ref-tags">${r.secs.slice(0, 4).map((x) => `<span class="lb-ref-sec">${esc(x)}</span>`).join('')}${r.kw.slice(0, 5).map((k) => `<span class="lb-ref-kw">${esc(k)}</span>`).join('')}</div>
     ${r.snip ? `<p class="lb-ref-sum">${esc(r.snip).replace(/«/g, '<mark>').replace(/»/g, '</mark>')}</p>` : ''}
-    <details class="lb-ai"><summary>${L('AI সারাংশ', 'AI summary')}</summary><div class="lb-ai-body">${sumHtml('scob', { found: !!r.sum, data: r.sum as never }, w)}</div></details>
+    <details class="lb-ai" data-own-sum="${r.id}"><summary>${L('AI সারাংশ', 'AI summary')}<span class="lb-ai-m"><span class="lb-ai-mark ${r.sum ? 'ok' : 'no'}">${r.sum ? '✓' : '✗'}</span></span></summary><div class="lb-ai-body"><div class="lb-ai-tools"><button type="button" class="lb-chip-btn" data-own-resum="${r.id}" data-testid="lb-own-resum">${r.sum ? L('আবার লিখুন', 'Write again') : L('এখনই লিখুন', 'Write it now')}</button>${r.sum ? `<button type="button" class="lb-chip-btn" data-own-pdf="${r.id}" data-testid="lb-own-pdf">PDF ↓</button>` : ''}</div><div data-own-sumbody>${sumHtml('scob', { found: !!r.sum, data: r.sum as never }, w)}</div><p class="lb-src" data-own-sumstate></p></div></details>
     <details class="lb-ai" data-own-text="${r.id}" data-testid="lb-own-text" ${texts.has(r.id!) ? 'data-done="1"' : ''} ${opened.has(r.id!) ? 'open' : ''}><summary>${L('পুরো লেখা', 'Full text')}</summary><div class="lb-ai-body lb-own-body">${texts.has(r.id!) ? esc(texts.get(r.id!)!) : L('খুলছে…', 'Opening…')}</div></details>
     <div class="lb-own-acts"><button type="button" class="lb-chip-btn" data-own-edit="${r.id}" data-testid="lb-own-edit">${L('এডিট', 'Edit')}</button>
       <button type="button" class="lb-chip-btn" data-own-del="${r.id}" data-testid="lb-own-del" ${sure.has(r.id!) ? 'data-sure="1"' : ''}>${sure.has(r.id!) ? L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again') : L('মুছুন', 'Delete')}</button></div>
@@ -77,6 +77,27 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
         ${vol && !j.refs.length ? `<p class="lb-count" data-testid="lb-own-vol-empty">${L('এই খণ্ডে এখনো কিছু রাখা হয়নি।', 'Nothing kept in this volume yet.')}</p>` : ''}
         <ul class="lb-ref-list">${j.refs.map(item).join('')}</ul>`;
       box.querySelector('[data-own-add]')!.addEventListener('click', () => form(vol ? { cite: `${vol.v} ${vol.src} `, src: vol.src, title: '', div: '', year: null, date: '', bench: [], secs: [], kw: [], text: '', sum: null } : undefined));
+      // a reference's summary: as a PDF, or written again now from its kept text (decisions.md 221)
+      box.querySelectorAll<HTMLButtonElement>('[data-own-pdf]').forEach((b) => (b.onclick = () => {
+        const r = j.refs.find((x) => x.id === +b.dataset.ownPdf!);
+        if (r) sumPdf(`${r.title || ''} — ${r.cite}`, sumHtml('scob', { found: true, data: r.sum as never }, w), w);
+      }));
+      box.querySelectorAll<HTMLButtonElement>('[data-own-resum]').forEach((b) => (b.onclick = async () => {
+        const d = b.closest('details')!;
+        const say = d.querySelector<HTMLElement>('[data-own-sumstate]')!;
+        b.disabled = true;
+        say.textContent = L('AI লিখছে… (আধা মিনিট পর্যন্ত)', 'AI is writing… (up to half a minute)');
+        try {
+          const out = await call('/refs/own/sum', { method: 'POST', body: JSON.stringify({ id: +b.dataset.ownResum! }) }) as { sum: Own['sum'] };
+          const r = j.refs.find((x) => x.id === +b.dataset.ownResum!);
+          if (r) r.sum = out.sum;
+          d.querySelector('[data-own-sumbody]')!.innerHTML = sumHtml('scob', { found: true, data: out.sum as never }, w);
+          d.querySelector('.lb-ai-mark')!.className = 'lb-ai-mark ok';
+          d.querySelector('.lb-ai-mark')!.textContent = '✓';
+          say.textContent = L('✓ নতুন করে লেখা হলো', '✓ Written again');
+        } catch (e) { say.textContent = L('লেখা গেল না', 'Could not write it') + ` (${(e as Error).message})`; }
+        b.disabled = false;
+      }));
       box.querySelectorAll<HTMLButtonElement>('[data-own-edit]').forEach((b) => (b.onclick = async () => {
         const one = await call(`/refs/own/one?id=${b.dataset.ownEdit}`) as { ref: Own };
         form(one.ref);

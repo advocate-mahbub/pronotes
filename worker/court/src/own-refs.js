@@ -13,8 +13,17 @@
  *   GET    /refs/own?src=DLR&vol=45         → one volume of a report series (the shelf, decisions.md 220)
  *   GET    /refs/own/shelf                  → { shelf: the owner's series list or null, counts: { DLR: { 45: { n, y } } } }
  *   POST   /refs/own/shelf  { shelf }       → the owner's own series list (names, how many volumes)
+ *   GET    /refs/own/secs                   → every reference's citation and sections, for "the judgments on this law" (221)
+ *   POST   /refs/own/sum    { id }          → its AI summary written again now, from its kept text (221)
+ *   GET/POST /refs/own/glossary { pairs }   → the owner's legal words, English ⇄ Bangla, for the research assistant (221)
+ *   POST   /refs/own/ik     { q, daily, on } / POST /refs/own/ik/run → the daily Indian Kanoon fetch (ILR; 221)
  */
 import { MODELS } from './news/stories.js';
+import { volOf, citesOf, latinReports } from './reports.js';
+import { judgmentPrompt, usable } from '../../../tools/summary-prompts.mjs';
+import { ikRun, ikState } from './ik.js';
+
+export { volOf, citesOf };
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS own_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, cite TEXT, title TEXT, div TEXT, year INTEGER, date TEXT,
@@ -26,7 +35,7 @@ const SCHEMA = [
   `CREATE TRIGGER IF NOT EXISTS own_au AFTER UPDATE ON own_refs BEGIN INSERT INTO own_fts(own_fts, rowid, title, cite, kw, secs, text) VALUES ('delete', old.id, old.title, old.cite, old.kw, old.secs, old.text); INSERT INTO own_fts(rowid, title, cite, kw, secs, text) VALUES (new.id, new.title, new.cite, new.kw, new.secs, new.text); END`,
 ];
 const ready = new WeakSet();
-async function ensure(db) {
+export async function ensure(db) {
   if (ready.has(db)) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
   ready.add(db);
@@ -67,27 +76,24 @@ export function clean(b) {
     text: typeof b.text === 'string' ? b.text.slice(0, 400000) : '', sum: b.sum && typeof b.sum === 'object' ? b.sum : null,
   };
 }
-/**
- * The volume a citation names in its series (decisions.md 220): "45 DLR (AD) 123" → 45, "(2019) 19 SCOB [AD] 1" → 19,
- * "DLR Vol. 45" → 45, "BLD 2003 Vol 23" → 23; null when it names none.
- */
-export function volOf(cite, src) {
-  const c = String(cite ?? '').replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
-  const s = String(src ?? '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (!s) return null;
-  const before = new RegExp(`(?:^|[^\\d])(\\d{1,3})\\s*(?:\\(\\w+\\)\\s*)?${s}\\b`, 'i').exec(c);
-  if (before) return +before[1];
-  const vol = new RegExp(`${s}\\b[^\\d]{0,12}?(?:vol(?:ume)?\\.?|খণ্ড)\\s*(\\d{1,3})`, 'i').exec(c);
-  if (vol) return +vol[1];
-  const after = new RegExp(`${s}\\s*(\\d{1,3})(?!\\d)`, 'i').exec(c);
-  return after ? +after[1] : null;
-}
 /** the owner's series list as kept: short names, at most 60 series, volumes 0–400 */
 export function cleanShelf(v) {
   return (Array.isArray(v) ? v : []).slice(0, 60).map((x) => ({
     id: str(x?.id, 20).toUpperCase().replace(/[^A-Z0-9()]/g, ''), bn: str(x?.bn, 80), en: str(x?.en, 80),
     vols: Math.max(0, Math.min(400, Math.trunc(+x?.vols || 0))), from: Math.trunc(+x?.from || 0) || undefined,
   })).filter((x) => x.id);
+}
+
+/** the places a reference is reported in: its citation's parts, or its report column with the volume in it */
+export function placesOf(r) {
+  const all = citesOf(r.cite);
+  const src = latinReports(String(r.src ?? '')).trim().toUpperCase();
+  if (src && !all.some((x) => x.src === src)) { const v = volOf(r.cite, src); if (v != null) all.push({ src, vol: v, page: null }); }
+  return all;
+}
+/** the owner's word pairs as kept: at most 20,000, each { en, bn } short */
+export function cleanPairs(v) {
+  return (Array.isArray(v) ? v : []).slice(0, 20000).map((x) => ({ en: str(x?.en, 120), bn: str(x?.bn, 120) })).filter((x) => x.en && x.bn);
 }
 
 const row = (r, withText = false) => ({
@@ -134,14 +140,14 @@ export async function handle(req, env, url, json, same, get = fetch) {
       const { results } = await db.prepare('SELECT src, cite, year FROM own_refs').all();
       const counts = {};
       for (const r of results ?? []) {
-        const src = String(r.src ?? '').trim().toUpperCase();
-        const v = volOf(r.cite, src);
-        if (!src || v == null) continue;
-        const c = ((counts[src] ??= {})[v] ??= { n: 0, y: null });
-        c.n++;
-        if (r.year && (!c.y || r.year < c.y)) c.y = r.year;
+        // a judgment reported in several books counts in each (decisions.md 221)
+        for (const { src, vol } of placesOf(r)) {
+          const c = ((counts[src] ??= {})[vol] ??= { n: 0, y: null });
+          c.n++;
+          if (r.year && (!c.y || r.year < c.y)) c.y = r.year;
+        }
       }
-      return json({ shelf: kept ? JSON.parse(kept.v) : null, counts });
+      return json({ shelf: kept ? JSON.parse(kept.v) : null, counts, ik: await ikState(db) });
     }
     if (path === '/refs/own/shelf' && req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
@@ -153,11 +159,48 @@ export async function handle(req, env, url, json, same, get = fetch) {
       // one volume of one series: the series' references, the volume read from each citation
       const src = str(url.searchParams.get('src'), 20).toUpperCase();
       const vol = Math.trunc(+(url.searchParams.get('vol') ?? '') || 0);
-      const { results } = await db.prepare('SELECT r.id, r.cite, r.title, r.div, r.year, r.date, r.bench, r.parties, r.secs, r.kw, r.src, r.sum, r.at FROM own_refs r WHERE upper(trim(r.src)) = ?1 ORDER BY r.id').bind(src).all();
-      const refs = (results ?? []).filter((r) => volOf(r.cite, src) === vol).map((r) => row(r));
-      const page = (c) => { const m = /(\d+)\s*$/.exec(String(c ?? '').replace(/[^\d\s]+$/, '')); return m ? +m[1] : 1e9; };
+      const { results } = await db.prepare('SELECT r.id, r.cite, r.title, r.div, r.year, r.date, r.bench, r.parties, r.secs, r.kw, r.src, r.sum, r.at FROM own_refs r ORDER BY r.id').all();
+      const refs = (results ?? []).filter((r) => placesOf(r).some((x) => x.src === src && x.vol === vol)).map((r) => row(r));
+      const page = (c) => citesOf(c).find((x) => x.src === src && x.vol === vol)?.page ?? 1e9;
       refs.sort((a, b) => page(a.cite) - page(b.cite));
       return json({ refs, total: refs.length });
+    }
+    if (path === '/refs/own/secs' && req.method === 'GET') {
+      const { results } = await db.prepare('SELECT id, cite, title, div, year, src, secs FROM own_refs ORDER BY id DESC LIMIT 20000').all();
+      return json({ refs: (results ?? []).map((r) => ({ id: r.id, cite: r.cite, title: r.title, div: r.div, year: r.year, src: r.src, secs: JSON.parse(r.secs || '[]') })) });
+    }
+    if (path === '/refs/own/sum' && req.method === 'POST') {
+      if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY is not set on the Worker' }, 503);
+      const b = await req.json().catch(() => ({}));
+      const r = await db.prepare('SELECT * FROM own_refs WHERE id = ?1').bind(+b.id || 0).first();
+      if (!r) return json({ error: 'not found' }, 404);
+      if (String(r.text ?? '').length < 300) return json({ error: 'this reference has too little text kept to summarise; add its text first' }, 400);
+      const c = { cite: r.cite, title: r.title, div: r.div, bench: JSON.parse(r.bench || '[]'), judge: '', kw: JSON.parse(r.kw || '[]') };
+      const out = await geminiRead(env, [{ text: judgmentPrompt(c, String(r.text)) }], get);
+      const sum = { bn: out.bn, en: out.en };
+      if (!usable('scob', sum)) return json({ error: 'the AI answer was not usable; try again' }, 502);
+      await db.prepare('UPDATE own_refs SET sum = ?1 WHERE id = ?2').bind(JSON.stringify(sum), r.id).run();
+      return json({ sum, model: out.model });
+    }
+    if (path === '/refs/own/glossary') {
+      if (req.method === 'POST') {
+        const b = await req.json().catch(() => ({}));
+        const pairs = cleanPairs(b.pairs);
+        await db.prepare("INSERT INTO own_kv (k, v) VALUES ('glossary', ?1) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(pairs)).run();
+        return json({ n: pairs.length });
+      }
+      const kept = await db.prepare("SELECT v FROM own_kv WHERE k = 'glossary'").first();
+      return json({ pairs: kept ? JSON.parse(kept.v) : [] });
+    }
+    if (path === '/refs/own/ik' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({}));
+      const now = await ikState(db);
+      const next = { ...now, q: str(b.q, 200) || now.q, daily: Math.max(0, Math.min(25, Math.trunc(+b.daily))) || now.daily, on: b.on === undefined ? now.on : !!b.on };
+      await db.prepare("INSERT INTO own_kv (k, v) VALUES ('ik', ?1) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(next)).run();
+      return json({ ik: next });
+    }
+    if (path === '/refs/own/ik/run' && req.method === 'POST') {
+      return json({ ik: await ikRun(env, Date.now(), { get, force: true }) });
     }
     if (path === '/refs/own' && req.method === 'GET') {
       const m = (url.searchParams.get('m') ?? '').trim().slice(0, 400);

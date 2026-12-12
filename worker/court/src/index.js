@@ -11,6 +11,7 @@
  *   GET /law/search?m=…, /law/text?act=11&s=498   → inside the laws' own text, in D1 (law-text.js, decisions.md 206)
  *   GET /law/sum?k=scob|act&id=…                   → the AI summary under a judgment or a law (decisions.md 208)
  *   GET /law/sums?k=scob|act                       → which have one written (decisions.md 220)
+ *   POST /law/sum/now {k,id} (admin)               → a summary written now: a law at once, a judgment by the workflow (221)
  *   /refs/own…                                     → the owner's own references, admin only (own-refs.js, decisions.md 209)
  *   POST /ask, /ask/notes                          → the research assistant and its saved / published notes (ask.js, 210)
  *   /drafts/…                                      → ProNotes Draft Library (drafts.js, 218)
@@ -18,6 +19,9 @@
  *   POST /ask/diary                                → ProNotesAI on the owner's case diary, admin only, nothing kept (ask.js, 211)
  * And, for the owner only (admin key), the advocates' watch list and its evening check (watch.js, decisions.md 135).
  */
+import { sumNow } from './law-now.js';
+import { ikRun } from './ik.js';
+import { ensure as ensureOwn } from './own-refs.js';
 import { parseBenches, parseList } from './parse.js';
 import { handle as watch, scheduled as watchRun, same } from './watch.js';
 import { handle as news, run as newsRun, storiesRun, archiveRun } from './news/index.js';
@@ -87,6 +91,13 @@ export default {
       return lawFull(url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': body?.blocks ? 'public, max-age=86400' : 'no-store' }) }));
     }
     // inside the laws' own text, kept in D1 (decisions.md 206); an hour's cache: the text changes at night
+    // a summary written now, at the owner's press (decisions.md 221)
+    if (url.pathname === '/law/sum/now' && req.method === 'POST') {
+      const out = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': 'no-store' }) });
+      const auth = req.headers.get('Authorization') ?? '';
+      if (!env.ADMIN_KEY || !auth.startsWith('Bearer ') || !(await same(auth.slice(7), env.ADMIN_KEY))) return out({ error: 'admin key needed' }, 401);
+      try { return await sumNow(req, env, out); } catch (e) { return out({ error: String(e?.message ?? e).slice(0, 200) }, 502); }
+    }
     if (url.pathname === '/law/sums') {
       return lawSums(url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 ? 'public, max-age=1800' : 'no-store' }) }), env);
     }
@@ -140,7 +151,13 @@ export default {
   // and every 15 minutes, on a trigger of its own (its own 50 requests), the legal news portal (decisions.md 180)
   async scheduled(event, env, ctx) {
     if (event?.cron === NEWS_CRON) { ctx.waitUntil(newsRun(env)); return; }
-    if (event?.cron === STORY_CRON) { ctx.waitUntil(storiesRun(env)); return; }
+    if (event?.cron === STORY_CRON) {
+      // once a day, at 02:40 Dhaka time, the Indian Kanoon fetch (ILR) after the hour's stories (decisions.md 221)
+      ctx.waitUntil(storiesRun(env).then(async () => {
+        if (new Date().getUTCHours() === 20 && env.LAWS_DB) { await ensureOwn(env.LAWS_DB); await ikRun(env, Date.now()); }
+      }));
+      return;
+    }
     if (event?.cron === ARCHIVE_CRON) { ctx.waitUntil(archiveRun(env)); return; }
     ctx.waitUntil(watchRun(env));
   },

@@ -9,12 +9,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { num, useT } from '../i18n';
 import './dictionary.css';
 import { readZip } from '../../apps-site/zip';
+import { saveFile } from '../storage/download';
 import { geminiGenerate } from '../ai/gemini';
 import {
   addDictionaryEquivalent, addDictionarySense, updateDictionarySense, deleteDictionarySense, addDictionaryTranslation, setDictionaryEquivalentReviewStatus,
   updateDictionaryEquivalent, deleteDictionaryEquivalent, findDictionaryDuplicateGroups, createBanglaDictionaryEntry, getDictionaryLinkedEntries,
   linkDictionaryEquivalent, searchBanglaDictionary, countDictionaryEntries, getDictionaryEquivalents, getDictionarySenses, importOxfordDictionaryJsonl,
-  searchDictionary, importWordList, countWordList, searchWordList,
+  searchDictionary, importWordList, countWordList, searchWordList, dictionaryPairs,
   type DictionaryEntry, type DictionaryEquivalent, type DictionarySense, type WordListItem,
 } from '../storage';
 
@@ -183,6 +184,14 @@ export function LawDictionary({ onClose, onInsert, gemini }: Props) {
       await refreshCount(); setTab('words');
     } catch { setMessage(L('এটা ProNotes-এর Oxford শব্দতালিকার ফাইল নয় (oxford-3000-5000.json)', 'This is not the ProNotes Oxford word-list file (oxford-3000-5000.json)')); }
   };
+  // the English ⇄ Bangla word pairs as a small file, for the law book's research assistant (decisions.md 221)
+  const researchWords = async () => {
+    setMenu(false);
+    const pairs = await dictionaryPairs();
+    const blob = new Blob([JSON.stringify({ kind: 'pronotes-research-words', at: new Date().toISOString(), pairs })], { type: 'application/json' });
+    await saveFile('pronotes-research-words.json', blob);
+    setMessage(L(`${pairs.length}টি শব্দজোড়া নামানো হলো — রিসার্চের রিপোর্ট তাকে “শব্দভান্ডার”-এ দিন।`, `${pairs.length} word pairs downloaded — give the file to “The research assistant’s words” on the research shelf.`));
+  };
   const audit = async () => { setMenu(false); setDups(await findDictionaryDuplicateGroups()); };
 
   const back = () => (sel ? setSel(null) : onClose());
@@ -204,6 +213,7 @@ export function LawDictionary({ onClose, onInsert, gemini }: Props) {
             <button type="button" role="menuitem" data-testid="dict-import-words" onClick={() => wordFile.current?.click()}>{L('Oxford 3000/5000 ইমপোর্ট', 'Import Oxford 3000/5000')}</button>
             <button type="button" role="menuitem" data-testid="dict-new-term" onClick={() => { setMenu(false); setNewTerm(true); setTab('law'); setSel(null); }}>{L('নতুন বাংলা শব্দ', 'New Bangla term')}</button>
             <button type="button" role="menuitem" data-testid="dict-audit" onClick={() => void audit()}>{L('একই শব্দ একাধিকবার আছে কি না', 'Words that appear more than once')}</button>
+            <button type="button" role="menuitem" data-testid="dict-research-words" onClick={() => void researchWords()}>{L('রিসার্চের শব্দ নামান', 'Download research words')}</button>
           </div>
         )}
         <input ref={lawFile} type="file" hidden multiple accept=".zip,.jsonl,application/zip" data-testid="dict-import-file" onChange={(e) => { void importLaw([...(e.target.files ?? [])]); e.currentTarget.value = ''; }} />

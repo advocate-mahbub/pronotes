@@ -158,4 +158,13 @@
 .lb-vol[aria-pressed="true"] b { color: inherit; opacity: 1; }
 @media (prefers-color-scheme: dark) { .lb-vol[aria-pressed="true"] { color: #10192c; } }
 .lb-shelf-text { width: 100%; box-sizing: border-box; font: 14px/1.6 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); padding: 8px; }
+/* the shelf's owner buttons and tools, the judgments on a law (decisions.md 221) */
+.lb-shelf-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.lb-shelf-tools { margin-top: 10px; }
+.lb-ik-on { display: flex; align-items: center; gap: 6px; }
+.lb-bylaw-sec { margin: 0 0 8px; }
+.lb-bylaw-sec ul { margin: 4px 0 0; padding-left: 20px; }
+.lb-bylaw-sec li { margin: 2px 0; line-height: 1.5; }
+.lb-bylaw-sec a { color: var(--accent); }
+@media (prefers-color-scheme: dark) { .lb-bylaw-sec a { color: var(--gold, #c9a45c); } }
 

@@ -77,9 +77,37 @@ export function sumHtml(k: 'scob' | 'act', a: Answer, w: Words): string {
   return body + `<p class="lb-src">${L(`AI দিয়ে লেখা সারাংশ — ভুল থাকতে পারে; ${k === 'scob' ? 'রায়' : 'আইন'}টা মিলিয়ে নিন।`, `Written by AI and may be wrong; check the ${k === 'scob' ? 'judgment' : 'law'} itself.`)}</p>`;
 }
 
+const ownerKey = () => { try { return localStorage.getItem('pn-watch-key') ?? ''; } catch { return ''; } };
+
 /** opening any summary box under `root` reads it once */
 export function wireSums(root: HTMLElement, api: string, w: Words): void {
   const got = new Map<string, Promise<Answer>>();
+  /** the summary into its box: a PDF button when written; for the owner, "write it now" or "write it again" (221) */
+  const fill = (d: HTMLDetailsElement, k: 'scob' | 'act', id: string, a: Answer) => {
+    const body = d.querySelector<HTMLElement>('.lb-ai-body')!;
+    const html = sumHtml(k, a, w);
+    const owner = !!ownerKey() && !!api;
+    body.innerHTML = (a.found || owner ? `<div class="lb-ai-tools">${owner ? `<button type="button" class="lb-chip-btn" data-sum-now data-testid="lb-ai-now">${a.found ? w.L('আবার লিখুন', 'Write again') : w.L('এখনই লিখুন', 'Write it now')}</button>` : ''}${a.found ? `<button type="button" class="lb-chip-btn" data-sum-pdf data-testid="lb-ai-pdf">PDF ↓</button>` : ''}</div>` : '') + html + `<p class="lb-src" data-sum-state data-testid="lb-ai-state"></p>`;
+    body.querySelector<HTMLButtonElement>('[data-sum-pdf]')?.addEventListener('click', () => sumPdf(d.dataset.title ?? '', html, w));
+    body.querySelector<HTMLButtonElement>('[data-sum-now]')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget as HTMLButtonElement;
+      const say = body.querySelector<HTMLElement>('[data-sum-state]')!;
+      b.disabled = true;
+      say.textContent = k === 'act' ? w.L('AI লিখছে… (আধা মিনিট পর্যন্ত)', 'AI is writing… (up to half a minute)') : w.L('অনুরোধ পাঠানো হচ্ছে…', 'Sending the request…');
+      try {
+        const r = await fetch(`${api}/law/sum/now`, { method: 'POST', headers: { Authorization: 'Bearer ' + ownerKey(), 'Content-Type': 'application/json' }, body: JSON.stringify({ k, id }), signal: AbortSignal.timeout(90000) });
+        const j = await r.json() as Answer & { queued?: boolean; error?: string };
+        if (!r.ok) throw new Error(j.error || `Worker ${r.status}`);
+        if (j.queued) { say.textContent = w.L('GitHub-এ সারাংশের কাজ চালু হয়েছে — দুই-তিন মিনিট পর পাতাটা আবার খুলে দেখুন।', 'The summary job has started on GitHub — open the page again in two or three minutes.'); b.disabled = false; return; }
+        done[k]?.add(id);
+        got.set(`${k}:${id}`, Promise.resolve(j));
+        fill(d, k, id, j);
+        const m = d.querySelector('.lb-ai-m');
+        if (m) m.innerHTML = mark(k, id, w);
+      } catch (err) { say.textContent = w.L('লেখা গেল না', 'Could not write it') + ` (${(err as Error).message})`; b.disabled = false; }
+    });
+    d.dataset.done = '1';
+  };
   root.addEventListener('toggle', (e) => {
     const d = e.target as HTMLDetailsElement;
     if (!d.open || !d.dataset.sum || d.dataset.done) return;
@@ -87,12 +115,6 @@ export function wireSums(root: HTMLElement, api: string, w: Words): void {
     const body = d.querySelector<HTMLElement>('.lb-ai-body')!;
     if (!api) { body.innerHTML = sumHtml(k, { found: false, why: 'the laws database is not set' }, w); return; }
     if (!got.has(d.dataset.sum)) got.set(d.dataset.sum, fetch(`${api}/law/sum?k=${k}&id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(15000) }).then((r) => r.json()).catch(() => ({ found: false })));
-    void got.get(d.dataset.sum)!.then((a) => {
-      const html = sumHtml(k, a, w);
-      // a written summary can be kept as a PDF (decisions.md 220)
-      body.innerHTML = (a.found ? `<div class="lb-ai-tools"><button type="button" class="lb-chip-btn" data-sum-pdf data-testid="lb-ai-pdf">PDF ↓</button></div>` : '') + html;
-      body.querySelector<HTMLButtonElement>('[data-sum-pdf]')?.addEventListener('click', () => sumPdf(d.dataset.title ?? '', html, w));
-      d.dataset.done = '1';
-    });
+    void got.get(d.dataset.sum)!.then((a) => fill(d, k, id, a));
   }, true);
 }
