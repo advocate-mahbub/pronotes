@@ -19,6 +19,7 @@
  *   POST /ask/diary                                → ProNotesAI on the owner's case diary, admin only, nothing kept (ask.js, 211)
  * And, for the owner only (admin key), the advocates' watch list and its evening check (watch.js, decisions.md 135).
  */
+import { withHotStore } from './store.js';
 import { sumNow } from './law-now.js';
 import { ikRun } from './ik.js';
 import { ensure as ensureOwn } from './own-refs.js';
@@ -58,6 +59,7 @@ async function page(url) {
 
 export default {
   async fetch(req, env, ctx) {
+    env = withHotStore(env); // the often-written state in D1, not KV (decisions.md 224)
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: { ...headers(req), 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
     // the legal news portal (decisions.md 180): its feed, an item's shareable page, the owner's admin and the inbox
@@ -150,6 +152,7 @@ export default {
   // every 10 minutes in the evening (wrangler.toml): the watch list's check of the next working day's lists
   // and every 15 minutes, on a trigger of its own (its own 50 requests), the legal news portal (decisions.md 180)
   async scheduled(event, env, ctx) {
+    env = withHotStore(env);
     if (event?.cron === NEWS_CRON) { ctx.waitUntil(newsRun(env)); return; }
     if (event?.cron === STORY_CRON) {
       // once a day, at 02:40 Dhaka time, the Indian Kanoon fetch (ILR) after the hour's stories (decisions.md 221)
