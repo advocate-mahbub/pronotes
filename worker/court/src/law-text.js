@@ -64,3 +64,21 @@ export async function handleSum(url, json, env) {
     return json({ found: false, why: 'not written yet' }, 200);
   }
 }
+
+/**
+ * Which laws or judgments have their AI summary written (decisions.md 220): the law book marks each summary line
+ * with a green tick or a red cross before it is opened.  GET /law/sums?k=act|scob → { ids: [...] }
+ */
+export async function handleSums(url, json, env) {
+  const db = env.LAWS_DB;
+  const k = url.searchParams.get('k') ?? '';
+  if (!['scob', 'act'].includes(k)) return json({ error: 'k is scob or act' }, 400);
+  if (!db) return json({ ids: [], why: 'the laws database is not set' }, 200);
+  try {
+    const { results } = await db.prepare('SELECT id FROM sums WHERE k = ?1').bind(k).all();
+    return json({ ids: (results ?? []).map((r) => String(r.id)) }, 200);
+  } catch {
+    return json({ ids: [] }, 200);
+  }
+}
+

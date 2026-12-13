@@ -47,3 +47,15 @@
 .pa-toggle select { font: inherit; font-size: 12px; border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--sheet, #fff); color: inherit; padding: 2px 4px; }
 .pa-acts button.on { background: var(--pa-c); color: #fff; border-color: var(--pa-c); }
 .pa-mic.wait { animation: pa-pulse 1s ease-in-out infinite; }
+/* a phone: the chat is the whole visible screen (decisions.md 220); the page behind it does not scroll */
+.pa-full .pa-win { position: fixed; right: auto; bottom: auto; border-radius: 0; border: 0; box-shadow: none; }
+.pa-full .pa-fab, .pa-full .pa-pill { display: none; }
+.pa-full .pa-head { padding: max(8px, env(safe-area-inset-top)) 10px 8px; }
+.pa-full .pa-who b { font-size: 15px; }
+.pa-full .pa-ask { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.pa-full .pa-me { max-width: 88%; }
+.pa-full .pa-card { font-size: 15.5px; }
+/* hidden: the voice line and the note while the keyboard is up */
+.pa-kb .pa-toggle, .pa-kb .pa-foot { display: none; }
+html.pa-lock, html.pa-lock body { overflow: hidden; overscroll-behavior: none; }
+

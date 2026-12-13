@@ -408,6 +408,26 @@ export async function searchDictionary(query: string, language: 'en' | 'bn' = 'e
   const matches = [...prefixMatches, ...all.filter((entry) => !seen.has(entry.id) && entry.normalizedTitle.includes(q))];
   return matches.sort((a, b) => a.title.localeCompare(b.title)).slice(0, limit);
 }
+/**
+ * Every English legal word with its Bangla equivalents, as word pairs (decisions.md 221): for the research
+ * assistant's searches. Only the words and their equivalents — no definitions, no learner lists.
+ */
+export async function dictionaryPairs(): Promise<{ en: string; bn: string }[]> {
+  const database = await db();
+  const entries = new Map((await database.getAll('dictionaryEntries')).map((e) => [e.id, e]));
+  const out: { en: string; bn: string }[] = [];
+  const seen = new Set<string>();
+  for (const q of await database.getAll('dictionaryEquivalents')) {
+    const e = entries.get(q.entryId);
+    if (!e || !q.text.trim() || e.language === q.language) continue;
+    const pair = e.language === 'en' ? { en: e.title.trim(), bn: q.text.trim() } : { en: q.text.trim(), bn: e.title.trim() };
+    const k = `${pair.en.toLowerCase()}|${pair.bn}`;
+    if (!pair.en || !pair.bn || seen.has(k)) continue;
+    seen.add(k);
+    out.push(pair);
+  }
+  return out;
+}
 export async function getDictionarySenses(entryId: string): Promise<DictionarySense[]> {
   return (await db()).getAllFromIndex('dictionarySenses', 'entryId', entryId);
 }

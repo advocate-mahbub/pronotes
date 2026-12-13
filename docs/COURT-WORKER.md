@@ -335,3 +335,19 @@ Worker's `GEMINI_API_KEY`; nothing new to set up.
 `/drafts/*` on the same Worker: the catalogue in D1 (`DRAFTS_DB`, repository variable `DRAFTS_D1_ID`), the files in a
 private R2 bucket (`DRAFTS`, repository variable `DRAFTS_BUCKET`). Without both the routes answer 503 and the page
 says the library is being set up. Set-up, uploading, security and the research audit: [`DRAFT-LIBRARY.md`](DRAFT-LIBRARY.md).
+
+## Summaries now, ILR from Indian Kanoon, the research words (decisions.md 221)
+
+* **A summary now.** The owner's "Write it now / Write again" under a summary: a law is written by the Worker at
+  once (its text must be in D1 — the "Law text" workflow). A judgment needs the SCOB volume's PDF, so the Worker
+  starts the "AI summaries" workflow for that one case: add a Worker **secret** `GH_ACTIONS_TOKEN` — a GitHub
+  fine-grained token for the pronotes repository with **Actions: Read and write** (nothing else). Without it, the
+  judgment's button says so; laws work without it.
+* **ILR from Indian Kanoon.** Sign up for the API at api.indiankanoon.org (it gives ₹500 to start; then a search
+  ₹0.50, a judgment ₹0.20), make an API token, and add it as the Worker **secret** `IK_API_TOKEN`. On the law
+  book's report shelf (owner) → "ILR from Indian Kanoon": the search words, how many a day (up to 25), on/off,
+  "Fetch now". Each day at 02:40 Dhaka time one search and that many judgments come, each once, as the owner's
+  references (report ILR).
+* **The research words.** ProNotes → Dictionary → ⋯ → "Download research words" gives a JSON file of the owner's
+  English ⇄ Bangla word pairs; the report shelf → "The research assistant's words" takes it (kept in D1, `own_kv`).
+

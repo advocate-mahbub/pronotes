@@ -243,16 +243,34 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $<HTMLFormElement>('[data-form]').requestSubmit(); } });
   q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Math.min(140, q.scrollHeight) + 'px'; });
   // the window fits the screen that is really visible (an iPad's toolbars, the on-screen keyboard; decisions.md 215)
+  // on a phone the window is the whole visible screen, pinned to it even while the keyboard is up or the page is
+  // moved sideways (decisions.md 220)
+  const phone = () => window.matchMedia('(max-width: 600px)').matches;
   const fit = () => {
     const vv = window.visualViewport;
     const h = vv ? vv.height : window.innerHeight;
+    if (phone() && !win.hidden) {
+      root.classList.add('pa-full');
+      // the keyboard is up: the voice line and the note make room for the talk
+      root.classList.toggle('pa-kb', !!vv && vv.height < window.innerHeight * 0.75);
+      Object.assign(win.style, { left: (vv?.offsetLeft ?? 0) + 'px', top: (vv?.offsetTop ?? 0) + 'px', width: (vv?.width ?? window.innerWidth) + 'px', height: h + 'px', maxHeight: 'none' });
+      return;
+    }
+    root.classList.remove('pa-full', 'pa-kb');
+    Object.assign(win.style, { left: '', top: '', width: '', height: '' });
     win.style.maxHeight = Math.max(260, h - 100) + 'px';
   };
   window.visualViewport?.addEventListener('resize', fit);
+  window.visualViewport?.addEventListener('scroll', fit);
   window.addEventListener('resize', fit);
-  const open = (ask?: string) => { win.hidden = false; root.classList.add('pa-open'); fit(); draw(); if (ask) void send(ask); else q.focus(); };
-  $<HTMLButtonElement>('.pa-fab').onclick = () => (win.hidden ? open() : (win.hidden = true, root.classList.remove('pa-open')));
-  $<HTMLButtonElement>('[data-close]').onclick = () => { win.hidden = true; root.classList.remove('pa-open'); };
+  const shut = () => { win.hidden = true; root.classList.remove('pa-open', 'pa-full'); document.documentElement.classList.remove('pa-lock'); fit(); };
+  const open = (ask?: string) => {
+    win.hidden = false; root.classList.add('pa-open');
+    if (phone()) document.documentElement.classList.add('pa-lock');
+    fit(); draw(); if (ask) void send(ask); else q.focus();
+  };
+  $<HTMLButtonElement>('.pa-fab').onclick = () => (win.hidden ? open() : shut());
+  $<HTMLButtonElement>('[data-close]').onclick = shut;
   $<HTMLButtonElement>('[data-new]').onclick = () => { talk = []; keep(); draw(); };
   root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => (b.onclick = () => { lang = b.dataset.lang as 'bn' | 'en'; label(); draw(); }));
   {

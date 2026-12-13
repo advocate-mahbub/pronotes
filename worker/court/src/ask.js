@@ -16,6 +16,7 @@
  *   POST /ask/diary (admin)   ProNotesAI (decisions.md 211): { q, history, lang, diary } — the case diary's table, sent by the
  *                             owner's device for this one question, answered from and never kept → { answer, cases }
  */
+import { expand } from './glossary.js';
 import { MODELS } from './news/stories.js';
 import { PRONOTES_HELP } from './pronotes-help.js';
 
@@ -119,11 +120,17 @@ async function lawsTitles(get) {
   return new Map();
 }
 
+/** the owner's own legal words (the shelf's "Upload words"; decisions.md 221), or none */
+async function ownWords(db) {
+  if (!db) return [];
+  try { const r = await db.prepare("SELECT v FROM own_kv WHERE k = 'glossary'").first(); return r ? JSON.parse(r.v) : []; } catch { return []; }
+}
+
 export const PLAN_PROMPT = (q, history) => `You help a Bangladeshi lawyer search the laws of Bangladesh and reported judgments. From the question (and the talk before it), write up to 4 short searches (2–5 words each) that would find the relevant sections and cases: at least one in Bangla (the words the law itself would use, in standard Bangladeshi Bangla) and one in English (as English statutes and judgments say it). Use legal terms, not chatty words. Answer JSON only: {"searches": ["", ""]}.
 TALK SO FAR: ${history.slice(-4).map((h) => `${h.role}: ${String(h.text).slice(0, 400)}`).join(' | ') || '—'}
 QUESTION: ${q}`;
 
-export const ANSWER_PROMPT = (q, history, blocks, lang) => `You are a careful legal research assistant for a Bangladeshi lawyer. Answer the question ONLY from the numbered extracts below. Every sentence that states law or a holding ends with its source number(s) like [2] or [1][3]. If the extracts do not answer the question, say plainly that the law book's sources do not answer it, and suggest what to search instead — never answer from memory, never invent a section, case or citation. Be concise: 2–6 sentences or a short list. Write in ${lang === 'en' ? 'clear, simple English' : 'standard Bangladeshi Bangla (keep legal terms in English where Bangladeshi lawyers use them: section, decree, writ, appeal)'}.
+export const ANSWER_PROMPT = (q, history, blocks, lang) => `You are a careful legal research assistant for a Bangladeshi lawyer. Answer the question ONLY from the numbered extracts below. Every sentence that states law or a holding ends with its source number(s) like [2] or [1][3]. If the extracts do not answer the question, say plainly that the law book's sources do not answer it, and suggest what to search instead — never answer from memory, never invent a section, case or citation. Be concise: 2–6 sentences or a short list. Write in ${lang === 'en' ? 'clear, simple English' : 'standard Bangladeshi Bangla, even when the question is in English (keep legal terms in English where Bangladeshi lawyers use them: section, decree, writ, appeal)'}.
 Answer JSON only: {"answer": "", "used": [numbers]}.
 TALK SO FAR: ${history.slice(-4).map((h) => `${h.role}: ${String(h.text).slice(0, 300)}`).join(' | ') || '—'}
 QUESTION: ${q}
@@ -204,7 +211,9 @@ export async function handle(req, env, url, json, same, get = fetch) {
       const history = Array.isArray(b.history) ? b.history.slice(-6).map((h) => ({ role: h.role === 'ai' ? 'assistant' : 'user', text: nfc(h.text).slice(0, 800) })) : [];
       const lang = b.lang === 'en' ? 'en' : 'bn';
       const plan = await gemini(env, PLAN_PROMPT(q, history), get);
-      const searches = [...new Set([...(Array.isArray(plan.searches) ? plan.searches : []).map(String), q])].slice(0, 5);
+      // the question's legal words in the other language, and the rule a doctrine sits in (decisions.md 221)
+      const more = expand(q, await ownWords(db));
+      const searches = [...new Set([...(Array.isArray(plan.searches) ? plan.searches : []).map(String), q, ...more])].slice(0, 8);
       const blocks = await gather(env, searches, owner, get);
       const out = await gemini(env, ANSWER_PROMPT(q, history, blocks, lang), get);
       const used = new Set((Array.isArray(out.used) ? out.used : []).map(Number));

@@ -21,8 +21,11 @@ import { sound } from './search';
 import { sectionAsk, type SectionAsk } from './section';
 import { parseQuery, isAdvanced, textPasses, yearPasses, buildQuery, ftsMatch } from './query';
 import { RESULT as RESULTS } from './refs';
-import { sumBox, wireSums } from './ai-sum';
+import { sumBox, wireSums, loadDone } from './ai-sum';
 import { ownRefs, ownerKey } from './own-refs';
+import { shelf } from './shelf';
+import { latinReports } from './reports';
+import { byLawBox, wireByLaw, lawIndex, type OwnSec } from './by-law';
 import { mountAssistant } from '../assistant/assistant';
 import { scob, scobError, findRefs, refItem, indianKanoon, wireEd, type Words } from './refs-view';
 
@@ -87,6 +90,9 @@ const state = {
   ry: P.get('ry') ?? '', rShown: 40,
   /** which references: all, SCOB, or the owner's own (decisions.md 209; the owner's only with the admin key) */
   rsrc: (['scob', 'own'].includes(P.get('src') ?? '') ? P.get('src') : '') as '' | 'scob' | 'own',
+  /** the References as a list, or as the report shelf: reports, volumes, cases (decisions.md 220) */
+  rv: (P.get('rv') === 'shelf' ? 'shelf' : '') as '' | 'shelf',
+  ser: (P.get('ser') ?? 'SCOB').toUpperCase(), vol: +(P.get('vol') ?? 0) || 0, sub: (P.get('sub') ?? '').toUpperCase(),
 };
 
 export function search(q: string, o: { view: View; b: string; s: string; kind: Kind; sort?: Sort }): Law[] {
@@ -203,10 +209,20 @@ const W: Words = { en, L, N, esc };
 const inside = root.querySelector<HTMLElement>('.lb-inside')!;
 // the AI summaries under each law and judgment, read when opened (decisions.md 208)
 wireSums(root, COURT_API, W);
+// a green tick or a red cross on each summary line: written or not yet (decisions.md 220)
+loadDone(COURT_API, W);
 // the law report's own summary and key ratio (decisions.md 212)
 wireEd(root, W);
 // the owner's own references (decisions.md 209)
-const OWN = COURT_API && ownerKey() ? ownRefs(COURT_API, W, () => draw()) : null;
+const OWN = COURT_API && ownerKey() ? ownRefs(COURT_API, W, () => { SHELF.refresh(); draw(); }) : null;
+// the report shelf (decisions.md 220): SCOB for everyone, the owner's reports on the owner's device
+const SHELF = shelf({ api: COURT_API, owner: !!OWN, w: W, scob: () => scob(draw), call: (p, i) => OWN!.call(p, i), drawOwnVol: (box, src, v) => OWN!.draw(box, '', { src, v }), importVolume: (src, v, done) => { void import('./vol-import').then((m) => m.volumeDialog({ call: (p, i) => OWN!.call(p, i), src, vol: v, w: W, done })); }, state, onMove: () => keepUrl() });
+// the judgments on each law, section by section (decisions.md 221)
+let LAW_IX: Map<string, number> | null = null;
+wireByLaw(root, {
+  w: W, scob, ix: () => (LAW_IX ??= lawIndex(LAWS, ALIASES)), isConst: (id) => { const l = BYID.get(id); return !!l && isConstitution(l); },
+  ownSecs: OWN ? () => OWN.call('/refs/own/secs').then((j) => (j as { refs: OwnSec[] }).refs) : null,
+});
 // the research assistant: answers only from the laws, the judgments and the notes, with sources (decisions.md 210)
 if (COURT_API) {
   mountAssistant({
@@ -222,7 +238,8 @@ input.value = state.q;
 function keepUrl(): void {
   const u = new URL(location.href);
   for (const [k, v] of [['view', state.view === 'practice' ? '' : state.view], ['b', state.b], ['cat', state.s], ['q', state.q], ['sort', state.sort === 'new' ? '' : state.sort],
-    ['tab', state.tab === 'laws' ? '' : state.tab], ['src', state.tab === 'refs' ? state.rsrc : ''], ['div', state.tab === 'refs' ? state.div : ''], ['ry', state.tab === 'refs' ? state.ry : '']] as const) {
+    ['tab', state.tab === 'laws' ? '' : state.tab], ['src', state.tab === 'refs' ? state.rsrc : ''], ['div', state.tab === 'refs' ? state.div : ''], ['ry', state.tab === 'refs' ? state.ry : ''],
+    ['rv', state.tab === 'refs' ? state.rv : ''], ['ser', state.tab === 'refs' && state.rv ? state.ser : ''], ['vol', state.tab === 'refs' && state.rv && state.vol ? String(state.vol) : ''], ['sub', state.tab === 'refs' && state.rv ? state.sub : '']] as const) {
     if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
   }
   u.searchParams.delete('go');
@@ -275,7 +292,8 @@ function item(l: Law): string {
         `<li><a href="${link(a)}" target="_blank" rel="noopener">${esc(a.t)}</a></li>`).join('')}</ul></details>` : ''}
       ${am.length ? `<details class="lb-amends"><summary>${L(`সংশোধনী (${N(am.length)}টা)`, `Amendments (${am.length})`)}</summary><ul>${am.map((a) =>
         `<li><a href="${link(a)}" target="_blank" rel="noopener">${esc(a.t)}</a>${a.r ? ` <span class="lb-chip off">${L('রহিত', 'Repealed')}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
-      ${sumBox('act', l.id, W)}
+      ${sumBox('act', l.id, W, l.t)}
+      ${byLawBox(l.id, W)}
     </li>`;
 }
 
@@ -348,7 +366,9 @@ function drawSection(ask: SectionAsk | null): void {
 }
 
 // ── the reported cases (decisions.md 196, 203): the same search, in the Supreme Court Online Bulletin ──────────
-const refAsk = () => ({ q: state.q, div: state.tab === 'refs' ? state.div : '' as const, year: state.tab === 'refs' ? state.ry : '' });
+/** the references' search: the reports' Bangla short names (and then the digits) in Latin letters (decisions.md 221) */
+const refQ = () => { const t = latinReports(state.q); return t === state.q ? t : t.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))); };
+const refAsk = () => ({ q: refQ(), div: state.tab === 'refs' ? state.div : '' as const, year: state.tab === 'refs' ? state.ry : '' });
 function drawModes(): void {
   // the advanced panel's "search in" follows the tab
   const where = root.querySelector<HTMLSelectElement>('[data-adv="where"]');
@@ -373,6 +393,16 @@ function drawPeek(): void {
   peek.querySelector<HTMLButtonElement>('[data-all-refs]')?.addEventListener('click', () => { state.tab = 'refs'; state.rShown = 40; draw(); window.scrollTo({ top: 0 }); });
 }
 function drawRefs(): void {
+  // the list or the shelf (decisions.md 220)
+  const toggle = `<div class="seg lb-rv" role="group" data-testid="lb-rv"><button type="button" data-rv="" aria-pressed="${!state.rv}" data-testid="lb-rv-list">${L('তালিকা', 'List')}</button><button type="button" data-rv="shelf" aria-pressed="${state.rv === 'shelf'}" data-testid="lb-rv-shelf">${L('রিপোর্ট ও খণ্ড', 'Reports & volumes')}</button></div>`;
+  const wireToggle = () => refsBox.querySelectorAll<HTMLButtonElement>('[data-rv]').forEach((b) => (b.onclick = () => { state.rv = b.dataset.rv as '' | 'shelf'; draw(); }));
+  if (state.rv === 'shelf' && !state.q.trim()) {
+    refsBox.innerHTML = toggle + '<div data-shelf-box></div>';
+    wireToggle();
+    SHELF.draw(refsBox.querySelector<HTMLElement>('[data-shelf-box]')!);
+    keepUrl();
+    return;
+  }
   const d = scob(draw);
   const found = d ? findRefs(d, refAsk()) : [];
   const years = d ? [...new Set(d.cases.map((c) => c.year))].sort((a, b) => b - a) : [];
@@ -391,12 +421,14 @@ function drawRefs(): void {
         ${found.length > state.rShown ? `<button type="button" class="lb-more" data-ref-more data-testid="lb-ref-more">${L('আরও দেখুন', 'Show more')}</button>` : ''}`}
     </div>
     <p class="lb-src">${L('তথ্য: supremecourt.gov.bd (SCOB)। শিরোনামে চাপলে রায়ের নিজের পাতা খোলে। খোঁজা যায় আইন ও ধারা (যেমন ৪২, সুনির্দিষ্ট প্রতিকার), বিষয়, পক্ষ, বিচারপতি, সাইটেশন বা সাল দিয়ে।', 'Source: supremecourt.gov.bd (SCOB). The title opens the judgment’s own page. Search by law and section (e.g. 42, Specific Relief Act), subject, party, judge, citation or year.')}</p>`;
+  refsBox.insertAdjacentHTML('afterbegin', toggle);
+  wireToggle();
   refsBox.querySelector<HTMLSelectElement>('[data-ref-div]')!.onchange = (e) => { state.div = (e.target as HTMLSelectElement).value as '' | 'AD' | 'HCD'; state.rShown = 40; draw(); };
   refsBox.querySelector<HTMLSelectElement>('[data-ref-year]')!.onchange = (e) => { state.ry = (e.target as HTMLSelectElement).value; state.rShown = 40; draw(); };
   refsBox.querySelector<HTMLButtonElement>('[data-ref-more]')?.addEventListener('click', () => { state.rShown += 40; draw(); });
   refsBox.querySelector<HTMLSelectElement>('[data-ref-src]')?.addEventListener('change', (e) => { state.rsrc = (e.target as HTMLSelectElement).value as '' | 'scob' | 'own'; draw(); });
   const own = refsBox.querySelector<HTMLElement>('.lb-own');
-  if (OWN && own) { const pq = parseQuery(state.q); void OWN.draw(own, ftsMatch(pq, pq.rest)); }
+  if (OWN && own) { const pq = parseQuery(refQ()); void OWN.draw(own, ftsMatch(pq, pq.rest)); }
 }
 
 // ── inside the laws' own text (decisions.md 206): the Worker searches D1 ─────────────────────────────────────

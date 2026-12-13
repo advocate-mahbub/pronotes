@@ -107,6 +107,20 @@
 
 /* the AI summary under a law or a judgment (decisions.md 208) */
 .lb-ai { margin-top: 6px; }
+/* the item's long parts take its whole width, not the title's column (decisions.md 220) */
+.lb-item > .lb-ai, .lb-item > .lb-repby, .lb-item > .lb-amends { grid-column: 1 / -1; min-width: 0; }
+.lb-ai-m { margin-left: 6px; }
+.lb-ai-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; color: #fff; vertical-align: 1px; }
+.lb-ai-mark.ok { background: #1e8e3e; }
+.lb-ai-mark.no { background: #c5221f; }
+.lb-ai-tools { display: flex; justify-content: flex-end; margin: -2px 0 4px; }
+.lb-ai-tools .lb-chip-btn { padding: 3px 10px; font-size: 13px; }
+@media (max-width: 600px) {
+  .lb { padding: 8px; }
+  .lb-item { padding: 10px; }
+  .lb-ai-body { padding: 8px; font-size: 1em; }
+  .lb-ai-row ul { padding-left: 18px; }
+}
 .lb-ai > summary { cursor: pointer; font-size: .88em; color: var(--accent); width: fit-content; }
 .lb-ai-body { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--sheet); border: 1px solid var(--line); line-height: 1.55; font-size: .95em; }
 .lb-ai-row { margin: 0 0 6px; }
@@ -124,3 +138,66 @@
 .lb-own-pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .lb-own-textl { display: flex; flex-direction: column; gap: 3px; font-size: .88em; color: var(--muted); margin: 8px 0; }
 .lb-own-textl textarea { font: inherit; font-size: 15px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--sheet); color: var(--fg); }
+/* the report shelf (decisions.md 220): reports as tabs, volumes as numbered buttons */
+.lb-rv { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin: 4px 0 8px; }
+.lb-rv button { border: 0; background: var(--sheet); color: var(--fg); font: inherit; font-size: 14px; padding: 6px 14px; cursor: pointer; }
+.lb-rv button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { .lb-rv button[aria-pressed="true"] { color: #10192c; } }
+.lb-shelf { padding: 10px 12px; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; }
+.lb-shelf-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.lb-shelf-tabs { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.lb-shelf-name { margin: 8px 0; color: var(--muted); font-size: 14px; }
+.lb-vols { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; margin-bottom: 12px; }
+.lb-vol { position: relative; display: grid; justify-items: center; gap: 1px; min-height: 48px; padding: 5px 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); font: inherit; cursor: pointer; }
+.lb-vol b { font-size: 15px; color: var(--fg); opacity: .55; }
+.lb-vol small { font-size: 10.5px; }
+.lb-vol i { position: absolute; top: -6px; right: -4px; min-width: 18px; padding: 0 4px; border-radius: 999px; background: var(--gold, #b8913f); color: #fff; font-size: 10.5px; font-style: normal; line-height: 18px; }
+.lb-vol.has { border-color: var(--gold, #b8913f); color: var(--fg); }
+.lb-vol.has b { opacity: 1; }
+.lb-vol[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lb-vol[aria-pressed="true"] b { color: inherit; opacity: 1; }
+@media (prefers-color-scheme: dark) { .lb-vol[aria-pressed="true"] { color: #10192c; } }
+.lb-shelf-text { width: 100%; box-sizing: border-box; font: 14px/1.6 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); padding: 8px; }
+/* the shelf's owner buttons and tools, the judgments on a law (decisions.md 221) */
+.lb-shelf-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.lb-shelf-tools { margin-top: 10px; }
+.lb-ik-on { display: flex; align-items: center; gap: 6px; }
+.lb-bylaw-sec { margin: 0 0 8px; }
+.lb-bylaw-sec ul { margin: 4px 0 0; padding-left: 20px; }
+.lb-bylaw-sec li { margin: 2px 0; line-height: 1.5; }
+.lb-bylaw-sec a { color: var(--accent); }
+@media (prefers-color-scheme: dark) { .lb-bylaw-sec a { color: var(--gold, #c9a45c); } }
+
+/* a whole volume at once, and AIR's and ILR's courts (decisions.md 222) */
+.lb-shelf-subs { margin-top: -2px; padding-bottom: 8px; }
+.lb-vol-tools { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+.lb-vol-bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 10px 0 4px; }
+.lb-vol-bar > div { height: 100%; width: 0; background: var(--gold, #b8913f); transition: width .3s; }
+.lb-vol-log { max-height: 220px; overflow: auto; font-size: 13px; padding-left: 20px; color: var(--muted); }
+.lb-ai-q { font-weight: 600; }
+.lb-ai-ratio { padding: 6px 8px; border-left: 3px solid var(--gold, #b8913f); background: color-mix(in srgb, var(--gold, #b8913f) 10%, transparent); border-radius: 0 6px 6px 0; }
+.lb-ai-obiter { opacity: .9; }
+/* a judgment summary's precedents and practice lessons (decisions.md 223) */
+.lb-ai-case { font-style: italic; }
+.lb-ai-how { display: inline-block; padding: 0 6px; border-radius: 6px; font-size: 12px; border: 1px solid var(--line); }
+.lb-ai-how.h-followed, .lb-ai-how.h-applied { color: #1e8e3e; border-color: currentColor; }
+.lb-ai-how.h-distinguished, .lb-ai-how.h-doubted { color: #b06000; border-color: currentColor; }
+.lb-ai-how.h-overruled { color: #c5221f; border-color: currentColor; }
+.lb-ai-lessons { padding: 6px 8px; border: 1px dashed var(--line); border-radius: 8px; }
+.lb-ai-lessons small { color: var(--muted); font-weight: 400; }
+/* a judgment by its parts, coloured as Indian Kanoon colours them (decisions.md 223) */
+.lb-parts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.lb-part { border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; font: inherit; font-size: 13px; cursor: pointer; background: var(--sheet); color: var(--fg); }
+.lb-part span { opacity: .7; font-size: 12px; }
+.lb-part[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
+.lb-judg { max-height: 70vh; overflow: auto; padding-right: 4px; }
+.lb-para { margin: 0 0 8px; padding: 6px 9px; border-radius: 6px; line-height: 1.75; text-align: justify; }
+.p-F { background: #fdf0b6; } .p-I { background: #f6c3c0; } .p-P { background: #d6f5c4; } .p-R { background: #dedbb0; }
+.p-L { background: #cfe3f5; } .p-C { background: #c6dbe6; } .p-J { background: #f8dfe0; } .p-O { background: #d9d6d2; } .p-X { background: transparent; border: 1px dashed var(--line); }
+.lb-para.p-F, .lb-para.p-I, .lb-para.p-P, .lb-para.p-R, .lb-para.p-L, .lb-para.p-C, .lb-para.p-J, .lb-para.p-O, .lb-part.p-F, .lb-part.p-I, .lb-part.p-P, .lb-part.p-R, .lb-part.p-L, .lb-part.p-C, .lb-part.p-J, .lb-part.p-O { color: #1d2333; }
+@media (prefers-color-scheme: dark) {
+  .p-F { background: #4a4220; } .p-I { background: #4d2b2a; } .p-P { background: #2c4425; } .p-R { background: #3e3d26; }
+  .p-L { background: #22364a; } .p-C { background: #23394a; } .p-J { background: #432e31; } .p-O { background: #3a3835; }
+  .lb-para.p-F, .lb-para.p-I, .lb-para.p-P, .lb-para.p-R, .lb-para.p-L, .lb-para.p-C, .lb-para.p-J, .lb-para.p-O, .lb-part.p-F, .lb-part.p-I, .lb-part.p-P, .lb-part.p-R, .lb-part.p-L, .lb-part.p-C, .lb-part.p-J, .lb-part.p-O { color: #eef1f6; }
+}
+

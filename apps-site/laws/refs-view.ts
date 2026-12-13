@@ -76,7 +76,7 @@ export function refItem(r: Ref, w: Words): string {
     <div class="lb-ref-tags">${res ? `<span class="lb-ref-res" data-res="${esc(r.res)}" data-testid="lb-ref-res">${L(res[0], res[1])}</span>` : ''}${r.secs.slice(0, 4).map((x) => `<span class="lb-ref-sec">${esc(x)}</span>`).join('')}${r.kw.slice(0, 5).map((k) => `<span class="lb-ref-kw">${esc(k)}</span>`).join('')}</div>
     ${r.sum && !en ? `<p class="lb-ref-sum" data-testid="lb-ref-sum">${esc(r.sum)} <span class="lb-ref-ai" title="${L('AI দিয়ে লেখা সারকথা; রায়টা মিলিয়ে নিন', 'A summary written by AI; check the judgment')}">AI</span></p>` : ''}
     ${r.ed ? edBox(r.id, w) : ''}
-    ${sumBox('scob', r.id, w)}
+    ${sumBox('scob', r.id, w, `${r.title} — ${r.cite}`)}
   </li>`;
 }
 
