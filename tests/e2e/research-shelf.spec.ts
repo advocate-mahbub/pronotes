@@ -84,4 +84,39 @@ test.describe('on a phone', () => {
     await page.getByTestId('pa-close').click();
     await expect(page.getByTestId('pa-fab')).toBeVisible();
   });
+  test("research: with the page's text made larger (অ+), the assistant still fits the screen, its buttons and question box on it", async ({ page, context }) => {
+    await context.route('http://court.test/**', (r) => r.fulfill({ headers: H, json: {} }));
+    await page.goto(APPS + '/laws/');
+    await page.evaluate(() => { localStorage.setItem('pn-court-api', 'http://court.test'); localStorage.setItem('pn-apps-size', '1.3'); });
+    await page.reload();
+    await page.getByTestId('pa-fab').click();
+    const vw = page.viewportSize()!;
+    for (const id of ['pa-win', 'pa-close', 'pa-q', 'pa-send']) {
+      const b = (await page.getByTestId(id).boundingBox())!;
+      expect(b.x, id).toBeGreaterThanOrEqual(-1);
+      expect(b.x + b.width, id).toBeLessThanOrEqual(vw.width + 1);
+      expect(b.y + b.height, id).toBeLessThanOrEqual(vw.height + 1);
+    }
+  });
+});
+
+test("research: a law's summary says each section once, and opening a written summary turns its cross into a tick", async ({ page, context }) => {
+  await context.route('http://court.test/**', async (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
+    const u = new URL(r.request().url());
+    // the list was read before tonight's summary was written
+    if (u.pathname === '/law/sums') return r.fulfill({ headers: H, json: { ids: [] } });
+    if (u.pathname === '/law/sum') return r.fulfill({ headers: H, json: { found: true, data: { bn: { purpose: 'পরীক্ষা।', key: [{ s: 'ধারা ৩', t: 'এই আইন প্রাধান্য পাইবে।' }, { s: '৪', t: 'অপরাধ।' }] } } } });
+    return r.fulfill({ headers: H, json: {} });
+  });
+  await page.goto(APPS + '/laws/?q=' + encodeURIComponent('পারিবারিক আদালত'));
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  const box = page.getByTestId('lb-ai').first();
+  await expect(box.getByTestId('lb-ai-no')).toBeVisible();
+  await box.locator('summary').click();
+  await expect(box.getByTestId('lb-ai-body')).toContainText('ধারা ৩ এই আইন');
+  await expect(box.getByTestId('lb-ai-body')).not.toContainText('ধারা ধারা');
+  await expect(box.getByTestId('lb-ai-body')).toContainText('ধারা ৪ অপরাধ');
+  await expect(box.getByTestId('lb-ai-ok')).toBeVisible();
 });

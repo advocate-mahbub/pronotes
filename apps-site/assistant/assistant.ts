@@ -245,19 +245,24 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
   // the window fits the screen that is really visible (an iPad's toolbars, the on-screen keyboard; decisions.md 215)
   // on a phone the window is the whole visible screen, pinned to it even while the keyboard is up or the page is
   // moved sideways (decisions.md 220)
-  const phone = () => window.matchMedia('(max-width: 600px)').matches;
+  const phone = () => window.innerWidth <= 600 || window.matchMedia('(max-width: 600px)').matches;
+  // the page's text size (অ−/অ+) zooms the whole page; sizes set here in screen pixels are zoomed with it, so they
+  // are divided by the zoom first, or the window is wider and lower than the screen (the buttons and the question
+  // box off it)
+  const zoom = () => { const z = parseFloat((document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom || '1'); return z > 0 ? z : 1; };
   const fit = () => {
     const vv = window.visualViewport;
-    const h = vv ? vv.height : window.innerHeight;
+    const z = zoom();
+    const h = (vv ? vv.height : window.innerHeight) / z;
     if (phone() && !win.hidden) {
       root.classList.add('pa-full');
       // the keyboard is up: the voice line and the note make room for the talk
       root.classList.toggle('pa-kb', !!vv && vv.height < window.innerHeight * 0.75);
-      Object.assign(win.style, { left: (vv?.offsetLeft ?? 0) + 'px', top: (vv?.offsetTop ?? 0) + 'px', width: (vv?.width ?? window.innerWidth) + 'px', height: h + 'px', maxHeight: 'none' });
+      Object.assign(win.style, { left: (vv?.offsetLeft ?? 0) / z + 'px', top: (vv?.offsetTop ?? 0) / z + 'px', width: (vv?.width ?? window.innerWidth) / z + 'px', height: h + 'px', maxHeight: 'none' });
       return;
     }
     root.classList.remove('pa-full', 'pa-kb');
-    Object.assign(win.style, { left: '', top: '', width: '', height: '' });
+    Object.assign(win.style, { left: '', top: '', width: z === 1 ? '' : `min(400px, ${(window.innerWidth / z) - 32}px)`, height: '' });
     win.style.maxHeight = Math.max(260, h - 100) + 'px';
   };
   window.visualViewport?.addEventListener('resize', fit);

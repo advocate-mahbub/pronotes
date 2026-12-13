@@ -130,6 +130,14 @@ export const PLAN_PROMPT = (q, history) => `You help a Bangladeshi lawyer search
 TALK SO FAR: ${history.slice(-4).map((h) => `${h.role}: ${String(h.text).slice(0, 400)}`).join(' | ') || '—'}
 QUESTION: ${q}`;
 
+/** at least a third of the letters are Bangla (English legal terms and case names stay in English) */
+export const mostlyBangla = (t) => {
+  const s = String(t ?? '').replace(/\[\d+\]/g, '');
+  const bn = (s.match(/[\u0980-\u09ff]/g) ?? []).length;
+  const en = (s.match(/[A-Za-z]/g) ?? []).length;
+  return bn + en === 0 || bn >= (bn + en) / 3;
+};
+
 export const ANSWER_PROMPT = (q, history, blocks, lang) => `You are a careful legal research assistant for a Bangladeshi lawyer. Answer the question ONLY from the numbered extracts below. Every sentence that states law or a holding ends with its source number(s) like [2] or [1][3]. If the extracts do not answer the question, say plainly that the law book's sources do not answer it, and suggest what to search instead — never answer from memory, never invent a section, case or citation. Be concise: 2–6 sentences or a short list. Write in ${lang === 'en' ? 'clear, simple English' : 'standard Bangladeshi Bangla, even when the question is in English (keep legal terms in English where Bangladeshi lawyers use them: section, decree, writ, appeal)'}.
 Answer JSON only: {"answer": "", "used": [numbers]}.
 TALK SO FAR: ${history.slice(-4).map((h) => `${h.role}: ${String(h.text).slice(0, 300)}`).join(' | ') || '—'}
@@ -215,7 +223,12 @@ export async function handle(req, env, url, json, same, get = fetch) {
       const more = expand(q, await ownWords(db));
       const searches = [...new Set([...(Array.isArray(plan.searches) ? plan.searches : []).map(String), q, ...more])].slice(0, 8);
       const blocks = await gather(env, searches, owner, get);
-      const out = await gemini(env, ANSWER_PROMPT(q, history, blocks, lang), get);
+      let out = await gemini(env, ANSWER_PROMPT(q, history, blocks, lang), get);
+      // the model sometimes answers an English question in English on the Bangla page: asked once more, plainly
+      if (lang === 'bn' && !mostlyBangla(out.answer)) {
+        const again = await gemini(env, ANSWER_PROMPT(q, history, blocks, lang) + '\nIMPORTANT: write the answer in Bangla script (Bangladeshi Bangla), not in English.', get).catch(() => null);
+        if (again && mostlyBangla(again.answer)) out = again;
+      }
       const used = new Set((Array.isArray(out.used) ? out.used : []).map(Number));
       return json({
         answer: String(out.answer ?? '').slice(0, 6000),

@@ -35,7 +35,7 @@ JUDGMENT (end): ${body.length > 14000 ? body.slice(-5000) : ''}`;
 export function lawPrompt(title, text) {
   return `${RULES}
 {"bn": {"purpose": "", "applies": "", "key": [{"s": "", "t": ""}], "penalty": "", "authority": ""}, "en": {"purpose": "", "applies": "", "key": [{"s": "", "t": ""}], "penalty": "", "authority": ""}}
-purpose: why the law was made, 1–2 sentences. applies: to whom or what it applies, one line. key: its main provisions, at most 8, each with its section number in "s" (as written in the law) and one line in "t". penalty: the punishments or remedies it sets, short (empty if none). authority: the authority, court or procedure it sets up, short (empty if none).
+purpose: why the law was made, 1–2 sentences. applies: to whom or what it applies, one line. key: its main provisions, at most 8, each with its section number alone in "s" (the number as written in the law, e.g. "৩" or "12A" — not "ধারা ৩" or "section 12A") and one line in "t". penalty: the punishments or remedies it sets, short (empty if none). authority: the authority, court or procedure it sets up, short (empty if none).
 
 LAW: ${title}
 
