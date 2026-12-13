@@ -30,6 +30,8 @@ jobs:
           # ProNotes Draft Library (decisions.md 218): its own D1 database and private R2 bucket
           DRAFTS_D1_ID: ${{ vars.DRAFTS_D1_ID }}
           DRAFTS_BUCKET: ${{ vars.DRAFTS_BUCKET }}
+          # the free plan's budget (decisions.md 228): R2's cap in GB, 9.5 unless set; above 10 R2 bills
+          R2_LIMIT_GB: ${{ vars.R2_LIMIT_GB }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set; see docs/COURT-WORKER.md"; exit 0
@@ -49,4 +51,7 @@ jobs:
           if [ -n "$LAWS_D1_ID" ] && d1_ok "$LAWS_D1_ID"; then printf '\n[[d1_databases]]\nbinding = "LAWS_DB"\ndatabase_name = "pronotes-laws"\ndatabase_id = "%s"\n' "$LAWS_D1_ID" >> wrangler.toml; fi
           if [ -n "$DRAFTS_D1_ID" ] && d1_ok "$DRAFTS_D1_ID"; then printf '\n[[d1_databases]]\nbinding = "DRAFTS_DB"\ndatabase_name = "pronotes-drafts"\ndatabase_id = "%s"\n' "$DRAFTS_D1_ID" >> wrangler.toml; fi
           if [ -n "$DRAFTS_BUCKET" ] && r2_ok "$DRAFTS_BUCKET"; then printf '\n[[r2_buckets]]\nbinding = "DRAFTS"\nbucket_name = "%s"\n' "$DRAFTS_BUCKET" >> wrangler.toml; fi
+          if [ -n "$R2_LIMIT_GB" ]; then
+            if printf '%s' "$R2_LIMIT_GB" | grep -Eq '^[0-9]+(\.[0-9]+)?$'; then printf '\n[vars]\nR2_LIMIT_GB = "%s"\n' "$R2_LIMIT_GB" >> wrangler.toml; else echo "::warning::R2_LIMIT_GB is not a number; the cap stays 9.5 GB"; fi
+          fi
           npx --yes wrangler@4 deploy

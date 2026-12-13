@@ -152,7 +152,7 @@ export const evening = (now = Date.now()) => { const h = new Date(now + 6 * 3600
  * The scheduled run (every 5 minutes). In the evening: one step for the target day; once the day is read through,
  * a push to the admin's devices. Whenever no list is being read: a share of the bar directory's copy (dir.js).
  */
-export async function scheduled(env, now = Date.now(), { get } = {}) {
+export async function scheduled(env, now = Date.now(), { get, noDir = false } = {}) {
   if (!env.WATCH) return;
   if (evening(now)) {
     const day = targetDay(now);
@@ -181,6 +181,8 @@ export async function scheduled(env, now = Date.now(), { get } = {}) {
       return;
     }
   }
+  // near the free plan's limits the directory's copy waits (decisions.md 228)
+  if (noDir) return;
   await dirRun(env, { now, ...(get ? { get } : {}) }).catch(() => {});
 }
 
