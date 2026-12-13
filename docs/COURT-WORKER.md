@@ -336,6 +336,10 @@ Worker's `GEMINI_API_KEY`; nothing new to set up.
 private R2 bucket (`DRAFTS`, repository variable `DRAFTS_BUCKET`). Without both the routes answer 503 and the page
 says the library is being set up. Set-up, uploading, security and the research audit: [`DRAFT-LIBRARY.md`](DRAFT-LIBRARY.md).
 
+A variable naming a bucket or database that Cloudflare does not have no longer stops the deploy (decisions.md 227):
+the job leaves that one out with a warning such as "R2 bucket 'pronotes-drafts' is not in this Cloudflare account".
+Make it (Cloudflare → R2 → Create bucket, the same name) and run **Court worker** again to bind it.
+
 ## Summaries now, ILR from Indian Kanoon, the research words (decisions.md 221)
 
 * **A summary now.** The owner's "Write it now / Write again" under a summary: a law is written by the Worker at

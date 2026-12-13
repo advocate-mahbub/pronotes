@@ -34,12 +34,19 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set; see docs/COURT-WORKER.md"; exit 0
           fi
+          # decisions.md 227: a bucket or database named here but not (yet) made in Cloudflare stopped the whole
+          # deploy (R2 code 10085), so every Worker fix waited on it. Each optional one is checked first and, if
+          # Cloudflare does not have it, left out with a warning; if the list cannot be read, it is bound as before.
+          R2_LIST=$(npx --yes wrangler@4 r2 bucket list 2>/dev/null) || R2_LIST="?"
+          D1_LIST=$(npx --yes wrangler@4 d1 list --json 2>/dev/null) || D1_LIST="?"
+          r2_ok() { [ "$R2_LIST" = "?" ] && return 0; printf '%s\n' "$R2_LIST" | grep -Eq "(^|[[:space:]])$1([[:space:]]|\$)" && return 0; echo "::warning::R2 bucket '$1' is not in this Cloudflare account; deployed without it (see docs/COURT-WORKER.md)"; return 1; }
+          d1_ok() { [ "$D1_LIST" = "?" ] && return 0; printf '%s' "$D1_LIST" | grep -Fq "$1" && return 0; echo "::warning::D1 database '$1' is not in this Cloudflare account; deployed without it (see docs/COURT-WORKER.md)"; return 1; }
           # the watch list's store (decisions.md 135): a KV namespace id, kept as a repository variable
           if [ -n "$WATCH_KV_ID" ]; then printf '\n[[kv_namespaces]]\nbinding = "WATCH"\nid = "%s"\n' "$WATCH_KV_ID" >> wrangler.toml; fi
           # the legal news archive (decisions.md 187): an R2 bucket made by the owner, its name a repository variable
-          if [ -n "$ARCHIVE_BUCKET" ]; then printf '\n[[r2_buckets]]\nbinding = "ARCHIVE"\nbucket_name = "%s"\n' "$ARCHIVE_BUCKET" >> wrangler.toml; fi
+          if [ -n "$ARCHIVE_BUCKET" ] && r2_ok "$ARCHIVE_BUCKET"; then printf '\n[[r2_buckets]]\nbinding = "ARCHIVE"\nbucket_name = "%s"\n' "$ARCHIVE_BUCKET" >> wrangler.toml; fi
           # the laws' own text (decisions.md 206): a D1 database made by the owner, its id a repository variable
-          if [ -n "$LAWS_D1_ID" ]; then printf '\n[[d1_databases]]\nbinding = "LAWS_DB"\ndatabase_name = "pronotes-laws"\ndatabase_id = "%s"\n' "$LAWS_D1_ID" >> wrangler.toml; fi
-          if [ -n "$DRAFTS_D1_ID" ]; then printf '\n[[d1_databases]]\nbinding = "DRAFTS_DB"\ndatabase_name = "pronotes-drafts"\ndatabase_id = "%s"\n' "$DRAFTS_D1_ID" >> wrangler.toml; fi
-          if [ -n "$DRAFTS_BUCKET" ]; then printf '\n[[r2_buckets]]\nbinding = "DRAFTS"\nbucket_name = "%s"\n' "$DRAFTS_BUCKET" >> wrangler.toml; fi
+          if [ -n "$LAWS_D1_ID" ] && d1_ok "$LAWS_D1_ID"; then printf '\n[[d1_databases]]\nbinding = "LAWS_DB"\ndatabase_name = "pronotes-laws"\ndatabase_id = "%s"\n' "$LAWS_D1_ID" >> wrangler.toml; fi
+          if [ -n "$DRAFTS_D1_ID" ] && d1_ok "$DRAFTS_D1_ID"; then printf '\n[[d1_databases]]\nbinding = "DRAFTS_DB"\ndatabase_name = "pronotes-drafts"\ndatabase_id = "%s"\n' "$DRAFTS_D1_ID" >> wrangler.toml; fi
+          if [ -n "$DRAFTS_BUCKET" ] && r2_ok "$DRAFTS_BUCKET"; then printf '\n[[r2_buckets]]\nbinding = "DRAFTS"\nbucket_name = "%s"\n' "$DRAFTS_BUCKET" >> wrangler.toml; fi
           npx --yes wrangler@4 deploy
