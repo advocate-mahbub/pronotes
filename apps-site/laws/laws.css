@@ -110,9 +110,11 @@
 /* the item's long parts take its whole width, not the title's column (decisions.md 220) */
 .lb-item > .lb-ai, .lb-item > .lb-repby, .lb-item > .lb-amends { grid-column: 1 / -1; min-width: 0; }
 .lb-ai-m { margin-left: 6px; }
-.lb-ai-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; color: #fff; vertical-align: 1px; }
-.lb-ai-mark.ok { background: #1e8e3e; }
-.lb-ai-mark.no { background: #c5221f; }
+/* just the sign, no round badge (the owner's choice): a green tick, a red cross */
+.lb-ai-mark { display: inline-block; font-size: 1.05em; font-weight: 700; line-height: 1; vertical-align: -1px; }
+.lb-ai-mark.ok { color: #1e8e3e; }
+.lb-ai-mark.no { color: #c5221f; }
+@media (prefers-color-scheme: dark) { .lb-ai-mark.ok { color: #5bd17a; } .lb-ai-mark.no { color: #ff6b63; } }
 .lb-ai-tools { display: flex; justify-content: flex-end; margin: -2px 0 4px; }
 .lb-ai-tools .lb-chip-btn { padding: 3px 10px; font-size: 13px; }
 @media (max-width: 600px) {
