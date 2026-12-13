@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 // @ts-expect-error plain JS module of the Worker
-import { handle, matchOf, scobHits } from '../../worker/court/src/ask.js';
+import { handle, matchOf, scobHits, mostlyBangla } from '../../worker/court/src/ask.js';
 
 function d1() {
   const db = new DatabaseSync(':memory:');
@@ -87,5 +87,20 @@ describe('the spoken question (decisions.md 215)', () => {
     expect((await call({ audio: '<script>' }, null)).status).toBe(400);
     expect((await call({ audio: 'AAAA' }, null, {})).status).toBe(503);
     expect((await call({ audio: 'AAAA' }, async () => new Response('{}', { status: 429 }))).status).toBe(429);
+  });
+  it('on the Bangla page an English answer is asked for once more, in Bangla', async () => {
+    expect(mostlyBangla('Land fraud is an offence [6].')).toBe(false);
+    expect(mostlyBangla('ভূমি জালিয়াতি section 6 অনুযায়ী দণ্ডনীয় [6]।')).toBe(true);
+    let n = 0;
+    const get = async (u: string) => {
+      if (u.includes('/laws/')) return new Response(JSON.stringify(u.endsWith('scob-data.json') ? CASES : u.endsWith('laws-data.json') ? { laws: [] } : { notes: {} }));
+      n++;
+      const out = n === 1 ? { searches: ['res judicata'] } : n === 2 ? { answer: 'A former suit bars it [1].', used: [1] } : { answer: 'আগের মামলায় চূড়ান্ত হলে নতুন মামলা চলে না [1]।', used: [1] };
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }));
+    };
+    const req = new Request('https://w.test/ask', { method: 'POST', body: JSON.stringify({ q: 'what is res judicata?', lang: 'bn', history: [] }) });
+    const r = await handle(req, { GEMINI_API_KEY: 'g', LAWS_DB: d1() }, new URL('https://w.test/ask'), json, same, get) as { b: { answer: string } };
+    expect(n).toBe(3);
+    expect(r.b.answer).toContain('আগের মামলায়');
   });
 });

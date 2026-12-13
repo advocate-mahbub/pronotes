@@ -101,7 +101,7 @@ export default {
       try { return await sumNow(req, env, out); } catch (e) { return out({ error: String(e?.message ?? e).slice(0, 200) }, 502); }
     }
     if (url.pathname === '/law/sums') {
-      return lawSums(url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 ? 'public, max-age=1800' : 'no-store' }) }), env);
+      return lawSums(url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 ? 'public, max-age=120' : 'no-store' }) }), env);
     }
     if (url.pathname === '/law/search' || url.pathname === '/law/text' || url.pathname === '/law/sum') {
       const out = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 && !body?.error ? 'public, max-age=3600' : 'no-store' }) });

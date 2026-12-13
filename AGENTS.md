@@ -123,6 +123,7 @@ These rules are critical; seemingly harmless text normalization can corrupt the 
 - Do not change public interfaces, persisted data formats, keyboard layouts, export formats, or API contracts without documenting compatibility implications.
 - For bugs, add a regression test that fails before the fix where practical. For features, add tests for normal, edge, error, offline, and migration behavior as relevant.
 - Do not regenerate golden/reference data merely to make tests pass. First establish whether the behavior change is intentional and obtain approval.
+- Coding behaviour also follows `.claude/skills/karpathy-guidelines/SKILL.md` (think before coding, simplicity first, surgical changes, goal-driven execution with a check for each step). Where it conflicts with this file, this file wins. It does not replace the owner's practice of deciding small things and flagging them.
 
 ## 9. Build, lint, and test commands
 

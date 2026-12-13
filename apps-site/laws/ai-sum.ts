@@ -34,7 +34,7 @@ export const sumBox = (k: 'scob' | 'act', id: string | number, w: Words, title =
 export function loadDone(api: string, w: Words): void {
   if (!api) return;
   for (const k of ['act', 'scob'] as const) {
-    void fetch(`${api}/law/sums?k=${k}`, { signal: AbortSignal.timeout(15000) }).then((r) => r.json()).then((j: { ids?: string[] }) => {
+    void fetch(`${api}/law/sums?k=${k}`, { cache: 'no-cache', signal: AbortSignal.timeout(15000) }).then((r) => r.json()).then((j: { ids?: string[] }) => {
       done[k] = new Set(j.ids ?? []);
       document.querySelectorAll<HTMLElement>(`details.lb-ai[data-sum^="${k}:"]`).forEach((d) => {
         const m = d.querySelector('.lb-ai-m');
@@ -69,6 +69,9 @@ const list = (label: string, v: string[] | undefined, w: Words) => {
   return xs.length ? `<div class="lb-ai-row"><b>${label}</b><ul>${xs.map((x) => `<li>${w.esc(x)}</li>`).join('')}</ul></div>` : '';
 };
 
+/** a section's number as the AI wrote it, without its own "ধারা" / "section" / "s." in front (else "ধারা ধারা ৩") */
+export const secNo = (s: string | undefined) => (s ?? '').trim().replace(/^(?:ধারাসমূহ|ধারা|sections?|ss?\.)\s*/iu, '').trim();
+
 /** the summary's own lines */
 export function sumHtml(k: 'scob' | 'act', a: Answer, w: Words): string {
   const { L, esc } = w;
@@ -96,7 +99,7 @@ export function sumHtml(k: 'scob' | 'act', a: Answer, w: Words): string {
       + row(L('ফলাফল:', 'Result:'), d.result, w) + list(L('আইন ও ধারা:', 'Laws and sections:'), d.laws, w)
       + (d.lessons?.some((x) => x?.trim()) ? `<div class="lb-ai-row lb-ai-lessons" data-testid="lb-ai-lessons"><b>${L('প্র্যাকটিসের শিক্ষা', 'Practice lessons')}</b> <small>${L('(AI-এর পরামর্শ — নিজে যাচাই করুন)', '(AI’s advice — check it yourself)')}</small><ul>${d.lessons.filter((x) => x?.trim()).map((x) => `<li>${esc(x.trim())}</li>`).join('')}</ul></div>` : '')
     : row(L('উদ্দেশ্য:', 'Purpose:'), d.purpose, w) + row(L('প্রযোজ্য:', 'Applies to:'), d.applies, w)
-      + ((d.key ?? []).some((x) => x.t) ? `<div class="lb-ai-row"><b>${L('মূল বিধান:', 'Main provisions:')}</b><ul>${(d.key ?? []).filter((x) => x.t).map((x) => `<li>${x.s ? `<span class="lb-ai-s">${L('ধারা', 's.')} ${esc(x.s)}</span> ` : ''}${esc(x.t!)}</li>`).join('')}</ul></div>` : '')
+      + ((d.key ?? []).some((x) => x.t) ? `<div class="lb-ai-row"><b>${L('মূল বিধান:', 'Main provisions:')}</b><ul>${(d.key ?? []).filter((x) => x.t).map((x) => { const n = secNo(x.s); return `<li>${n ? `<span class="lb-ai-s">${L('ধারা', 's.')} ${esc(n)}</span> ` : ''}${esc(x.t!)}</li>`; }).join('')}</ul></div>` : '')
       + row(L('শাস্তি / প্রতিকার:', 'Penalties / remedies:'), d.penalty, w) + row(L('কর্তৃপক্ষ ও প্রক্রিয়া:', 'Authority and procedure:'), d.authority, w);
   return body + `<p class="lb-src">${L(`AI দিয়ে লেখা সারাংশ — ভুল থাকতে পারে; ${k === 'scob' ? 'রায়' : 'আইন'}টা মিলিয়ে নিন।`, `Written by AI and may be wrong; check the ${k === 'scob' ? 'judgment' : 'law'} itself.`)}</p>`;
 }
@@ -131,6 +134,11 @@ export function wireSums(root: HTMLElement, api: string, w: Words): void {
       } catch (err) { say.textContent = w.L('লেখা গেল না', 'Could not write it') + ` (${(err as Error).message})`; b.disabled = false; }
     });
     d.dataset.done = '1';
+    if (a.found && done[k] && !done[k]!.has(id)) {
+      done[k]!.add(id);
+      const m = d.querySelector('.lb-ai-m');
+      if (m) m.innerHTML = mark(k, id, w);
+    }
   };
   root.addEventListener('toggle', (e) => {
     const d = e.target as HTMLDetailsElement;

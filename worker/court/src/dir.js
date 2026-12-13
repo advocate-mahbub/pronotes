@@ -21,6 +21,7 @@
  *     dir:<bar>:edits → the admin's corrections to the bar's members, and members added: { id: { field: value } }
  *       (decisions.md 147) — kept apart, so the bar's copy read again does not undo them; dir:editcounts → how many.
  */
+import { getMany, putMany, deleteMany } from './store.js';
 import * as dhaka from './bars/dhaka.js';
 import { gazipur } from './bars/dhaka.js';
 import * as raba from './bars/raba.js';
@@ -64,9 +65,10 @@ function shards(kv, bar, waiting = () => false) {
     set(n, v) { have.set(n, v); dirty.add(n); },
     touch(n) { dirty.add(n); },
     async save(index, now) {
+      // all changed shards in one write (D1 answers 50 queries a run, decisions.md 226)
+      await putMany(kv, [...dirty].map((n) => [`dir:${bar}:s:${n}`, JSON.stringify(have.get(n))]));
       for (const n of dirty) {
         const s = have.get(n);
-        await kv.put(`dir:${bar}:s:${n}`, JSON.stringify(s));
         const v = Object.values(s);
         index.shards[n] = { count: v.length, detail: v.filter((m) => m[1]).length, wait: v.filter(waiting).length, updated: now };
       }
@@ -88,7 +90,9 @@ async function replaceAll(kv, barId, index, members, now, today) {
     if (!by.has(n)) by.set(n, {});
     by.get(n)[String(m.id).trim()] = toRow(m, m.statusText ?? '', today);
   }
-  for (const n of Object.keys(index.shards).map(Number)) if (!by.has(n)) { await kv.delete(`dir:${barId}:s:${n}`); delete index.shards[n]; }
+  const gone = Object.keys(index.shards).map(Number).filter((n) => !by.has(n));
+  await deleteMany(kv, gone.map((n) => `dir:${barId}:s:${n}`));
+  for (const n of gone) delete index.shards[n];
   for (const [n, s] of by) sh.set(n, s);
   await sh.save(index, now);
 }
@@ -147,9 +151,12 @@ export async function dirStep(env, barId = 'dba', { get = page, now = Date.now()
       const sh = shards(kv, barId, wants);
       const order = Object.keys(index.shards).map(Number).sort((a, b) => a - b);
       let left = DETAILS;
+      // at most 20 shards looked through in one run (one D1 query each, 50 a run); the next run goes on from there
+      let reads = 0;
       while (left > 0 && job.phase === 'detail') {
         const n = order.find((x) => x >= job.shard);
         if (n === undefined) { Object.assign(job, { phase: 'done', done: today }); break; }
+        if (reads++ >= 20) break;
         const s = await sh.get(n);
         // members read before e-mail and district were kept (decisions.md 143) are read again
         const want = Object.entries(s).filter(([, m]) => wants(m)).slice(0, left);
@@ -192,7 +199,10 @@ export function runOrder(indexes, now) {
 export async function dirRun(env, opts = {}) {
   const now = opts.now ?? Date.now();
   const all = [];
-  for (const id of Object.keys(BARS)) all.push([id, await getJSON(env.WATCH, `dir:${id}:index`, fresh())]);
+  // the 65 bars' indexes in one read (decisions.md 226: one query each was more than D1's 50 a run)
+  const ids = Object.keys(BARS);
+  const got = await getMany(env.WATCH, ids.map((id) => `dir:${id}:index`));
+  ids.forEach((id, k) => all.push([id, got[k] ? JSON.parse(got[k]) : fresh()]));
   for (const [id, i] of runOrder(all, now)) {
     // a bar whose site failed is tried again an hour later; meanwhile the others have their turn
     if (i.job.error && now - (i.updated ?? 0) < 3600e3) continue;
@@ -257,8 +267,10 @@ export async function dirHandle(req, env, url, json) {
   const custom = await customs(kv);
   if (url.pathname === '/dir/bars') {
     const out = [];
-    for (const b of [...Object.values(BARS), ...custom.map((c) => ({ ...c, kind: 'file', STATUSES: [] }))]) {
-      const i = await getJSON(kv, `dir:${b.id}:index`, fresh());
+    const list = [...Object.values(BARS), ...custom.map((c) => ({ ...c, kind: 'file', STATUSES: [] }))];
+    const got = await getMany(kv, list.map((b) => `dir:${b.id}:index`));
+    for (const [k, b] of list.entries()) {
+      const i = got[k] ? JSON.parse(got[k]) : fresh();
       out.push({ id: b.id, name: b.name, site: b.site ?? '', kind: b.kind, detail: !!b.parseDetail, court: b.court ?? 'judge', district: b.district ?? '', statuses: (b.STATUSES ?? []).map(({ n, bn, en }) => ({ n, bn, en })), members: i.members, withDetail: i.withDetail, waiting: i.waiting ?? 0, job: i.job, updated: i.updated ?? 0, shards: i.shards });
     }
     // the order the scheduled runs will serve the bars in (decisions.md 145)
@@ -319,7 +331,7 @@ export async function dirHandle(req, env, url, json) {
   if (url.pathname === '/dir/folder' && req.method === 'DELETE') {
     if (!isCustom) return json({ error: 'only a folder made here can be removed' }, 400);
     const index = await getJSON(kv, `dir:${barId}:index`, fresh());
-    for (const n of Object.keys(index.shards)) await kv.delete(`dir:${barId}:s:${n}`);
+    await deleteMany(kv, Object.keys(index.shards).map((n) => `dir:${barId}:s:${n}`));
     await kv.delete(`dir:${barId}:index`);
     await kv.delete(`dir:${barId}:edits`);
     await kv.put('dir:custom', JSON.stringify(custom.filter((c) => c.id !== barId)));
