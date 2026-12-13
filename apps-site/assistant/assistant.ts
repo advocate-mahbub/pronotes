@@ -96,7 +96,9 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
   /** an answer: [n] marks become small numbered chips that open the source */
   const answerHtml = (t: Turn) => {
     const src = new Map((t.sources ?? []).map((s) => [s.n, s]));
-    const num = (n: number) => (lang === 'en' ? String(n) : String(n).replace(/\d/g, (d) => BN_DIGITS[+d]));
+    // the source numbers in the answer's own script: an English answer on the Bangla page keeps 6, not ৬
+    const bnText = /[\u0980-\u09ff]/.test(t.text) || (lang !== 'en' && !/[A-Za-z]/.test(t.text));
+    const num = (n: number) => (bnText ? String(n).replace(/\d/g, (d) => BN_DIGITS[+d]) : String(n));
     const text = esc(t.text).replace(/\[(\d{1,2})\]/g, (_m, n) => {
       const s = src.get(+n);
       return s ? `<a class="pa-cite" ${s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener"` : `href="#" data-src="${s.n}"`} title="${esc(s.label ?? s.title)}">${num(+n)}</a>` : '';

@@ -270,11 +270,11 @@ function item(l: Law): string {
   const did = REPEALED_BY_IT.get(l.id) ?? [];
   // the law in force now in its place, when that is not the law that repealed it (decisions.md 130)
   const now = l.r ? nowInForce(l.id, REPEAL, BYID) : undefined;
-  const nowLine = now && now.id !== repBy?.id ? `<div class="lb-repby" data-testid="lb-now">${L('বর্তমানে বলবৎ', 'In force now')}: <a href="${link(now)}" target="_blank" rel="noopener">${esc(now.t)} ↗</a></div>` : '';
+  const nowLine = now && now.id !== repBy?.id ? `<div class="lb-repby" data-testid="lb-now">${L('বর্তমানে বলবৎ', 'In force now')}: <a href="${link(now)}" target="_blank" rel="noopener">${esc(now.t)}&nbsp;↗</a></div>` : '';
   const latest = am.length ? am[0] : undefined;
   return `
     <li class="lb-item ${l.r ? 'off' : ''}" data-testid="lb-item">
-      <a class="lb-title" href="${link(l)}" target="_blank" rel="noopener" data-testid="lb-link">${esc(l.t)} <span class="lb-out" aria-hidden="true">↗</span></a>
+      <a class="lb-title" href="${link(l)}" target="_blank" rel="noopener" data-testid="lb-link">${esc(l.t)}&nbsp;<span class="lb-out" aria-hidden="true">↗</span></a>
       <div class="lb-acts">
         <a class="lb-pdf" href="${printPage(l)}" target="_blank" rel="noopener" data-testid="lb-pdf" title="${L('bdlaws-এর প্রিন্ট পাতা: প্রিন্ট → Save as PDF', 'bdlaws’ print page: Print → Save as PDF')}" aria-label="${L('এই আইনের PDF (প্রিন্ট পাতা)', 'This law as PDF (print page)')}">PDF</a>
         <button type="button" class="lb-star" data-star="${l.id}" aria-pressed="${stars.has(l.id)}" aria-label="${L('আমার আইনে রাখুন', 'Keep in my laws')}" data-testid="lb-star">${stars.has(l.id) ? '★' : '☆'}</button>
@@ -284,7 +284,7 @@ function item(l: Law): string {
         <span class="lb-chip ${l.r ? 'off' : 'on'}">${l.r ? L('রহিত', 'Repealed') : L('বলবৎ', 'In force')}</span>
         ${tags.map((t) => `<span class="lb-chip">${esc(t)}</span>`).join('')}
         ${c || l.r || l.k === 'b' ? '' : `<span class="lb-chip">${L('শ্রেণি বাকি', 'Not yet sorted')}</span>`}</div>
-      ${repBy ? `<div class="lb-repby" data-testid="lb-repealed-by">${L('রহিত করেছে', 'Repealed by')}: <a href="${link(repBy)}" target="_blank" rel="noopener">${esc(repBy.t)} ↗</a></div>`
+      ${repBy ? `<div class="lb-repby" data-testid="lb-repealed-by">${L('রহিত করেছে', 'Repealed by')}: <a href="${link(repBy)}" target="_blank" rel="noopener">${esc(repBy.t)}&nbsp;↗</a></div>`
         : rep?.note ? `<div class="lb-repby" data-testid="lb-repealed-by">${esc(rep.note)}</div>` : ''}
       ${nowLine}
       ${latest ? `<div class="lb-repby">${L('সর্বশেষ সংশোধন', 'Last amended')}: ${N(toLatin(latest.y))}</div>` : ''}
@@ -334,7 +334,7 @@ function drawSection(ask: SectionAsk | null): void {
   if (!ask) { secBox.innerHTML = ''; return; }
   const no = (l: Law) => `${isConstitution(l) ? L('অনুচ্ছেদ', 'Article') : L('ধারা', 'Section')} ${en ? ask.section : N(ask.section)}`;
   secBox.innerHTML = laws.length
-    ? laws.map((l, i) => `<a class="lb-sec-go${i ? '' : ' first'}" href="${esc(sectionUrl(l, ask.section))}" target="_blank" rel="noopener" data-testid="lb-section-link">${no(l)} — ${esc(l.t)} ↗</a>`).join('')
+    ? laws.map((l, i) => `<a class="lb-sec-go${i ? '' : ' first'}" href="${esc(sectionUrl(l, ask.section))}" target="_blank" rel="noopener" data-testid="lb-section-link">${no(l)} — ${esc(l.t)}&nbsp;↗</a>`).join('')
       // the reported cases that cite this section, in the case diary's References (decisions.md 196)
       + (COURT_API ? '<p class="lb-src" data-testid="lb-section-state"></p>' : `<p class="lb-src">${L('ধারার পাতায় সরাসরি যাওয়ার সার্ভার যুক্ত নেই; আইনের পাতা খুলবে, সেখানে ধারাটা বেছে নিন।', 'The server that finds a section’s page is not set; the law’s page opens, pick the section there.')}</p>`)
     : `<p class="lb-src" data-testid="lb-section-none">${L(`“${esc(ask.law)}” নামে বলবৎ কোনো মূল আইন পাওয়া যায়নি। আইনের নাম অন্যভাবে লিখে দেখুন।`, `No main law in force named “${esc(ask.law)}”. Try the law’s name another way.`)}</p>`;
@@ -452,7 +452,7 @@ function drawInside(m: string): void {
       const mark = (t: string) => esc(t).replace(/«/g, '<mark>').replace(/»/g, '</mark>');
       const sec = (h: { act: number; no: string }) => { const l = BYID.get(h.act); return `${l && isConstitution(l) ? L('অনুচ্ছেদ', 'Article') : L('ধারা', 'Section')} ${en ? h.no : N(h.no)}`; };
       inside.innerHTML = `<div class="lb-peek-head" data-testid="lb-inside-head">${hits.length ? L(`আইনের ভেতরের লেখায় পাওয়া গেছে${hits.length >= insideShown ? ` (প্রথম ${N(hits.length)}টি)` : ` (${N(hits.length)}টি)`}`, `Found inside the laws’ text${hits.length >= insideShown ? ` (first ${hits.length})` : ` (${hits.length})`}`) : L('আইনের ভেতরের লেখায় পাওয়া যায়নি', 'Not found inside the laws’ text')}</div>
-        <ul class="lb-ref-list">${hits.map((h) => `<li class="lb-ref" data-testid="lb-inside-hit"><a class="lb-ref-t" href="${esc(h.url)}" target="_blank" rel="noopener">${esc(BYID.get(h.act)?.t ?? `#${h.act}`)} — ${sec(h)}${h.head ? `: ${esc(h.head)}` : ''} <span class="lb-out" aria-hidden="true">↗</span></a>
+        <ul class="lb-ref-list">${hits.map((h) => `<li class="lb-ref" data-testid="lb-inside-hit"><a class="lb-ref-t" href="${esc(h.url)}" target="_blank" rel="noopener">${esc(BYID.get(h.act)?.t ?? `#${h.act}`)} — ${sec(h)}${h.head ? `: ${esc(h.head)}` : ''}&nbsp;<span class="lb-out" aria-hidden="true">↗</span></a>
           <p class="lb-ref-sum">${mark(h.snip)}</p></li>`).join('')}</ul>
         ${hits.length >= insideShown && insideShown < 50 ? `<button type="button" class="lb-chip-btn" data-inside-more data-testid="lb-inside-more">${L('আরও দেখুন', 'Show more')}</button>` : ''}
         ${j.laws && j.laws < LAWS.length ? `<p class="lb-src" data-testid="lb-inside-cover">${L(`এখন পর্যন্ত ${N(j.laws)}/${N(LAWS.length)}টি আইনের লেখা আনা হয়েছে; বাকিগুলো প্রতি রাতে আসছে।`, `${j.laws} of ${LAWS.length} laws’ text read so far; the rest come night by night.`)}</p>` : ''}`;

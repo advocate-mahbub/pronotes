@@ -95,7 +95,7 @@ describe('the spoken question (decisions.md 215)', () => {
     const get = async (u: string) => {
       if (u.includes('/laws/')) return new Response(JSON.stringify(u.endsWith('scob-data.json') ? CASES : u.endsWith('laws-data.json') ? { laws: [] } : { notes: {} }));
       n++;
-      const out = n === 1 ? { searches: ['res judicata'] } : n === 2 ? { answer: 'A former suit bars it [1].', used: [1] } : { answer: 'আগের মামলায় চূড়ান্ত হলে নতুন মামলা চলে না [1]।', used: [1] };
+      const out = n === 1 ? { searches: ['res judicata'] } : n === 2 ? { answer: 'A former suit bars it [1].', used: [1] } : { answer: 'আগের মামলায় চূড়ান্ত হলে নতুন মামলা চলে না [1]।', used: [1] };
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }));
     };
     const req = new Request('https://w.test/ask', { method: 'POST', body: JSON.stringify({ q: 'what is res judicata?', lang: 'bn', history: [] }) });
