@@ -33,3 +33,22 @@ export function langButton(): HTMLButtonElement {
   };
   return b;
 }
+
+/**
+ * The Worker's "free allowance nearly used up" answer (decisions.md 228, status 429 with `limit`) carries its text in
+ * both languages; every page's own error line shows `error`, so here it is set to this page's language.
+ */
+declare global { interface Window { __pnLimitText?: boolean } }
+if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.__pnLimitText) {
+  window.__pnLimitText = true;
+  const real = window.fetch.bind(window);
+  window.fetch = async (...a: Parameters<typeof fetch>) => {
+    const r = await real(...a);
+    if (r.status !== 429) return r;
+    try {
+      const j = await r.clone().json() as { limit?: string; bn?: string; en?: string };
+      if (!j?.limit) return r;
+      return new Response(JSON.stringify({ ...j, error: currentLang() === 'en' ? j.en : j.bn }), { status: 429, headers: r.headers });
+    } catch { return r; }
+  };
+}

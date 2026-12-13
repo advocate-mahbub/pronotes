@@ -120,3 +120,23 @@ test("research: a law's summary says each section once, and opening a written su
   await expect(box.getByTestId('lb-ai-body')).toContainText('ধারা ৪ অপরাধ');
   await expect(box.getByTestId('lb-ai-ok')).toBeVisible();
 });
+
+test('the Worker\'s free-limit answer (429) is shown in the page\'s own language', async ({ page, context }) => {
+  const limit = { error: 'আজকের ফ্রি সীমা প্রায় শেষ', bn: 'আজকের ফ্রি সীমা প্রায় শেষ', en: 'Today’s free allowance is nearly used up', limit: 'd1w' };
+  await context.route('http://court.test/**', (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
+    if (new URL(r.request().url()).pathname === '/ask') return r.fulfill({ status: 429, headers: H, json: limit });
+    return r.fulfill({ headers: H, json: {} });
+  });
+  for (const [lang, want, not] of [['en', 'Today’s free allowance', /[ঀ-৿]/], ['bn', 'আজকের ফ্রি সীমা', /allowance/]] as const) {
+    await page.goto(APPS + '/laws/?lang=' + lang);
+    await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+    await page.reload();
+    await page.getByTestId('pa-fab').click();
+    await page.getByTestId('pa-q').fill('res judicata?');
+    await page.getByTestId('pa-q').press('Enter');
+    const ai = page.getByTestId('pa-ai').last();
+    await expect(ai).toContainText(want);
+    expect(await ai.innerText()).not.toMatch(not);
+  }
+});

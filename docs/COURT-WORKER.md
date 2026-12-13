@@ -355,3 +355,18 @@ Make it (Cloudflare → R2 → Create bucket, the same name) and run **Court wor
 * **The research words.** ProNotes → Dictionary → ⋯ → "Download research words" gives a JSON file of the owner's
   English ⇄ Bangla word pairs; the report shelf → "The research assistant's words" takes it (kept in D1, `own_kv`).
 
+## Inside the free plan (decisions.md 228)
+
+`src/budget.js` counts every KV, D1 and R2 call and keeps the counts in D1 (`budget` table, in `LAWS_DB`). Against
+Cloudflare's free allowances (KV 1,000 writes and 100,000 reads a day; D1 100,000 rows written and 5,000,000 read a
+day, 500 MB a database; R2 10 GB stored, 1,000,000 class A and 10,000,000 class B operations a month; 100,000 requests
+a day): past 80% the scheduled jobs wait (the evening's cause lists until 95%); past 95% the routes answer 429
+`{ error, bn, en, limit }` and the apps pages show the text in their language (`apps-site/law/lang.ts`).
+
+R2: before each write the stored total is checked against `R2_LIMIT_GB` (repository variable; 9.5 when unset, in
+10^9 bytes). A file that would pass it is refused; the archive's copies stop at 90% of it. The total is counted again
+each day from the buckets' own lists (the half-hourly archive trigger, ten list pages a run). To allow more, set
+`R2_LIMIT_GB` (above 10, R2 bills the difference) and run **Court worker**.
+
+The owner's view: `GET /budget` with `Authorization: Bearer <ADMIN_KEY>` gives each allowance, used and its share.
+Not held back: requests past 100,000 a day are turned away by Cloudflare before the Worker runs.

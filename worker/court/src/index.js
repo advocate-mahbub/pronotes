@@ -20,6 +20,7 @@
  * And, for the owner only (admin key), the advocates' watch list and its evening check (watch.js, decisions.md 135).
  */
 import { withHotStore } from './store.js';
+import { withBudget, gate, holdBack, flush, recount, report, LimitError } from './budget.js';
 import { sumNow } from './law-now.js';
 import { ikRun } from './ik.js';
 import { ensure as ensureOwn } from './own-refs.js';
@@ -59,9 +60,51 @@ async function page(url) {
 
 export default {
   async fetch(req, env, ctx) {
-    env = withHotStore(env); // the often-written state in D1, not KV (decisions.md 224)
-    const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: { ...headers(req), 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
+    // every KV, D1 and R2 call counted against the free plan (decisions.md 228), then the hot state in D1 (224)
+    env = withHotStore(withBudget(env, 'fetch'));
+    const limited = (e) => new Response(JSON.stringify({ error: e.bn, bn: e.bn, en: e.en, limit: e.kind }), { status: 429, headers: headers(req, { 'Cache-Control': 'no-store', 'Retry-After': '3600' }) });
+    const url = new URL(req.url);
+    if (url.pathname === '/budget') {
+      const auth = req.headers.get('Authorization') ?? '';
+      const ok = env.ADMIN_KEY && auth.startsWith('Bearer ') && (await same(auth.slice(7), env.ADMIN_KEY));
+      return new Response(JSON.stringify(ok ? await report(env) : { error: 'admin key needed' }), { status: ok ? 200 : 401, headers: headers(req, { 'Cache-Control': 'no-store' }) });
+    }
+    const stop = await gate(req, env);
+    if (stop) return limited(stop);
+    try {
+      return await route(req, env, ctx, url);
+    } catch (e) {
+      if (e instanceof LimitError) return limited(e);
+      throw e;
+    } finally {
+      ctx.waitUntil(flush(env));
+    }
+  },
+  async scheduled(event, env, ctx) {
+    env = withHotStore(withBudget(env, 'cron'));
+    const done = (p) => ctx.waitUntil(Promise.resolve(p).catch(() => {}).finally(() => flush(env, Date.now(), true)));
+    // decisions.md 228: past 80% of any free allowance the background jobs wait for the next day (or month);
+    // the evening's cause lists, which advocates wait for, go on until 95%
+    const soft = await holdBack(env);
+    if (event?.cron === NEWS_CRON) { if (!soft) done(newsRun(env)); else done(null); return; }
+    if (event?.cron === STORY_CRON) {
+      if (soft) { done(null); return; }
+      // once a day, at 02:40 Dhaka time, the Indian Kanoon fetch (ILR) after the hour's stories (decisions.md 221)
+      done(storiesRun(env).then(async () => {
+        if (new Date().getUTCHours() === 20 && env.LAWS_DB) { await ensureOwn(env.LAWS_DB); await ikRun(env, Date.now()); }
+      }));
+      return;
+    }
+    // R2's stored bytes counted again from the buckets' own lists, a few pages a run
+    if (event?.cron === ARCHIVE_CRON) { done((soft ? Promise.resolve() : archiveRun(env)).then(() => recount(env))); return; }
+    if (await holdBack(env, Date.now(), 'hard')) { done(null); return; }
+    done(watchRun(env, Date.now(), { noDir: soft }));
+  },
+};
+
+/** the Worker's routes (the budget's gate is passed before, decisions.md 228) */
+async function route(req, env, ctx, url) {
     // the legal news portal (decisions.md 180): its feed, an item's shareable page, the owner's admin and the inbox
     if (url.pathname.startsWith('/news/')) {
       return news(req, env, url,
@@ -148,20 +191,4 @@ export default {
     const res = new Response(JSON.stringify(body), { headers: headers(req, { 'Cache-Control': `public, max-age=${ttl}` }) });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;
-  },
-  // every 10 minutes in the evening (wrangler.toml): the watch list's check of the next working day's lists
-  // and every 15 minutes, on a trigger of its own (its own 50 requests), the legal news portal (decisions.md 180)
-  async scheduled(event, env, ctx) {
-    env = withHotStore(env);
-    if (event?.cron === NEWS_CRON) { ctx.waitUntil(newsRun(env)); return; }
-    if (event?.cron === STORY_CRON) {
-      // once a day, at 02:40 Dhaka time, the Indian Kanoon fetch (ILR) after the hour's stories (decisions.md 221)
-      ctx.waitUntil(storiesRun(env).then(async () => {
-        if (new Date().getUTCHours() === 20 && env.LAWS_DB) { await ensureOwn(env.LAWS_DB); await ikRun(env, Date.now()); }
-      }));
-      return;
-    }
-    if (event?.cron === ARCHIVE_CRON) { ctx.waitUntil(archiveRun(env)); return; }
-    ctx.waitUntil(watchRun(env));
-  },
-};
+}
