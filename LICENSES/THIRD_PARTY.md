@@ -26,6 +26,7 @@ users upload their own licensed copy in the app.
 | vite-plugin-pwa, Workbox | MIT | service worker তৈরি (build-time) ও workbox-window (runtime) |
 | html-to-image | MIT | পাতার ছবি (.png) |
 | JSZip | MIT (dual MIT/GPLv3, MIT বেছে নেওয়া) | একাধিক ছবির .zip, .docx পড়া/লেখা |
+| karpathy-guidelines skill (multica-ai/andrej-karpathy-skills, commit 2c60614) | MIT (SKILL.md frontmatter-এ লেখা) | `.claude/skills/karpathy-guidelines/SKILL.md` — শুধু AI coding agent-এর নির্দেশনা, অ্যাপে যায় না |
 
 ## বাংলা শব্দ-তালিকা (`public/dict/bn-words.txt`)
 
