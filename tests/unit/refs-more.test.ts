@@ -50,10 +50,11 @@ describe('ILR from Indian Kanoon', () => {
     expect(ilrCite('reported in I.L.R. (1918) 45 Cal. 123 and')).toBe('ILR 45 Cal 123');
     const rows: unknown[][] = [];
     const kv = new Map<string, string>([['ik', JSON.stringify({ on: true, q: 'ILR Cal', daily: 2 })]]);
+    // own_kv by its key ('ik' for ILR, 'ik:AIR' for AIR: decisions.md 230)
     const db = { prepare: (sql: string) => ({ bind: (...a: unknown[]) => ({
-      first: async () => (sql.includes('own_kv') && sql.startsWith('SELECT') ? (kv.has('ik') ? { v: kv.get('ik') } : null) : null),
-      run: async () => { if (sql.startsWith('INSERT INTO own_kv')) kv.set('ik', a[0] as string); if (sql.startsWith('INSERT INTO own_refs')) rows.push(a); return {}; },
-    }), first: async () => (kv.has('ik') ? { v: kv.get('ik') } : null) }) };
+      first: async () => (sql.includes('own_kv') && sql.startsWith('SELECT') ? (kv.has(a[0] as string) ? { v: kv.get(a[0] as string) } : null) : null),
+      run: async () => { if (sql.startsWith('INSERT INTO own_kv')) kv.set(a[0] as string, a[1] as string); if (sql.startsWith('INSERT INTO own_refs')) rows.push(a); return {}; },
+    }) }) };
     const asked: string[] = [];
     const get = async (u: string, init: { headers: Record<string, string> }) => {
       asked.push(u.replace('https://api.indiankanoon.org', ''));
@@ -72,6 +73,26 @@ describe('ILR from Indian Kanoon', () => {
     expect(asked).toHaveLength(3);
     await ikRun({ LAWS_DB: db, IK_API_TOKEN: 't' }, now + 86400e3, { get });
     expect(asked.slice(3)).toEqual(['/search/?formInput=ILR%20Cal&pagenum=0', '/doc/13/', '/search/?formInput=ILR%20Cal&pagenum=1']);
+  });
+  it('AIR has its own fetch: its words and number, its own state, and it skips what ILR took', async () => {
+    const rows: unknown[][] = [];
+    const kv = new Map<string, string>([['ik', JSON.stringify({ on: true, q: 'ILR Cal', daily: 2, seen: ['21'] })], ['ik:AIR', JSON.stringify({ on: true, q: 'AIR Cal', daily: 1 })]]);
+    const db = { prepare: (sql: string) => ({ bind: (...a: unknown[]) => ({
+      first: async () => (sql.includes('own_kv') && sql.startsWith('SELECT') ? (kv.has(a[0] as string) ? { v: kv.get(a[0] as string) } : null) : null),
+      run: async () => { if (sql.startsWith('INSERT INTO own_kv')) kv.set(a[0] as string, a[1] as string); if (sql.startsWith('INSERT INTO own_refs')) rows.push(a); return {}; },
+    }) }) };
+    const asked: string[] = [];
+    const get = async (u: string) => {
+      asked.push(u.replace('https://api.indiankanoon.org', ''));
+      if (u.includes('/search/')) return { ok: true, json: async () => ({ docs: [{ tid: 21 }, { tid: 22 }] }) };
+      return { ok: true, json: async () => ({ title: 'X v Y', doc: '<p>AIR 1950 Cal 12 and ILR 45 Cal 9</p>', publishdate: '1950-01-02' }) };
+    };
+    const s = await ikRun({ LAWS_DB: db, IK_API_TOKEN: 't' }, Date.parse('2026-12-13T21:40:00Z'), { get, ser: 'AIR' });
+    expect(s).toMatchObject({ n: 1, q: 'AIR Cal' });
+    expect(asked).toEqual(['/search/?formInput=AIR%20Cal&pagenum=0', '/doc/22/']);
+    expect(rows.map((r) => [r[0], r[9]])).toEqual([['AIR 1950 Cal 12; ILR 45 Cal 9', 'AIR']]);
+    expect(JSON.parse(kv.get('ik')!).seen).toEqual(['21']);
+    expect(JSON.parse(kv.get('ik:AIR')!).seen).toEqual(['22']);
   });
 });
 

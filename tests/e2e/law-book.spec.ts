@@ -200,6 +200,8 @@ test('law book: the assistant reads its answer in the Bangladeshi voice through 
   await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
   await page.reload();
   await page.getByTestId('pa-fab').click();
+  // the voice is in the window's settings (⚙, decisions.md 230)
+  await page.getByTestId('pa-set').click();
   await expect(page.getByTestId('pa-voice')).toHaveValue('f');
   await page.getByTestId('pa-q').fill('res judicata?');
   await page.getByTestId('pa-q').press('Enter');

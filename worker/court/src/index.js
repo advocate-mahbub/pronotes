@@ -92,7 +92,9 @@ export default {
       if (soft) { done(null); return; }
       // once a day, at 02:40 Dhaka time, the Indian Kanoon fetch (ILR) after the hour's stories (decisions.md 221)
       done(storiesRun(env).then(async () => {
-        if (new Date().getUTCHours() === 20 && env.LAWS_DB) { await ensureOwn(env.LAWS_DB); await ikRun(env, Date.now()); }
+        // ILR at 02:40 Dhaka time, AIR an hour later: each in a run of its own (decisions.md 230)
+        const h = new Date().getUTCHours();
+        if ((h === 20 || h === 21) && env.LAWS_DB) { await ensureOwn(env.LAWS_DB); await ikRun(env, Date.now(), { ser: h === 20 ? 'ILR' : 'AIR' }); }
       }));
       return;
     }

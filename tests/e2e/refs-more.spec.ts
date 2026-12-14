@@ -56,12 +56,14 @@ test('research: the owner writes a law’s summary now; a judgment’s goes to t
 });
 
 test('research: the owner adds a report book and a volume; the shelf keeps them', async ({ page, context }) => {
-  let kept: { id: string; vols: number }[] | null = null;
+  let kept: { id: string; vols: number; en?: string }[] | null = null;
+  const ikSaved: unknown[] = [];
   await context.route('http://court.test/**', async (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
     const u = new URL(r.request().url());
     if (u.pathname === '/refs/own/shelf' && r.request().method() === 'POST') { kept = r.request().postDataJSON().shelf; return r.fulfill({ headers: H, json: { shelf: kept } }); }
-    if (u.pathname === '/refs/own/shelf') return r.fulfill({ headers: H, json: { shelf: kept, counts: {}, ik: { on: false, q: 'ILR Cal', daily: 10, day: '', n: 0, total: 0, err: '' } } });
+    if (u.pathname === '/refs/own/ik') { ikSaved.push(r.request().postDataJSON()); return r.fulfill({ headers: H, json: { ik: { ...r.request().postDataJSON(), day: '', n: 0, total: 0, err: '' } } }); }
+    if (u.pathname === '/refs/own/shelf') return r.fulfill({ headers: H, json: { shelf: kept, counts: {}, ik: { on: false, q: 'ILR Cal', daily: 10, day: '', n: 0, total: 0, err: '' }, iks: { ILR: { on: false, q: 'ILR Cal', daily: 10, day: '', n: 0, total: 0, err: '' }, AIR: { on: false, q: 'AIR Cal', daily: 10, day: '', n: 0, total: 0, err: '' } } } });
     return r.fulfill({ headers: H, json: { ids: [], refs: [], total: 0 } });
   });
   await page.goto(APPS + '/laws/');
@@ -80,7 +82,24 @@ test('research: the owner adds a report book and a volume; the shelf keeps them'
   await page.getByTestId('lb-add-vol').click();
   await expect(page.getByTestId('lb-vol-4')).toContainText('১৯৫৩');
   expect(kept!.find((x) => x.id === 'PLD')).toMatchObject({ vols: 4 });
-  // the Indian Kanoon box is there for the owner
+  // the Indian Kanoon fetch is in ILR's and AIR's own settings (⚙), not under every report (decisions.md 230)
+  await expect(page.getByTestId('lb-ik')).toHaveCount(0);
+  await page.getByTestId('lb-ser-set').click();
+  await expect(page.getByTestId('lb-ser-dlg')).toBeVisible();
+  await expect(page.getByTestId('lb-ik')).toHaveCount(0);
+  await page.getByTestId('lb-ser-dlg').locator('[data-cancel]').click();
   await page.getByTestId('lb-shelf-ILR').click();
+  await page.getByTestId('lb-ser-set').click();
   await expect(page.getByTestId('lb-ik-q')).toHaveValue('ILR Cal');
+  await page.getByTestId('lb-ser-dlg').locator('[data-cancel]').click();
+  await page.getByTestId('lb-shelf-AIR').click();
+  await page.getByTestId('lb-ser-set').click();
+  await expect(page.getByTestId('lb-ik-q')).toHaveValue('AIR Cal');
+  await page.getByTestId('lb-ik-daily').fill('৫');
+  await page.getByTestId('lb-ik-on').check();
+  await page.getByTestId('lb-ser-en').fill('All India Reporter (AIR)');
+  await page.getByTestId('lb-ser-save').click();
+  await expect(page.getByTestId('lb-ser-dlg')).toHaveCount(0);
+  expect(ikSaved).toEqual([{ ser: 'AIR', q: 'AIR Cal', daily: 5, on: true }]);
+  expect(kept!.find((x) => x.id === 'AIR')).toMatchObject({ en: 'All India Reporter (AIR)' });
 });

@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 // @ts-expect-error plain JS module of the Worker
-import { handle, matchOf, scobHits, mostlyBangla } from '../../worker/court/src/ask.js';
+import { handle, matchOf, scobHits, mostlyBangla, ANSWER_PROMPT, LENGTHS } from '../../worker/court/src/ask.js';
 
 function d1() {
   const db = new DatabaseSync(':memory:');
@@ -102,5 +102,22 @@ describe('the spoken question (decisions.md 215)', () => {
     const r = await handle(req, { GEMINI_API_KEY: 'g', LAWS_DB: d1() }, new URL('https://w.test/ask'), json, same, get) as { b: { answer: string } };
     expect(n).toBe(3);
     expect(r.b.answer).toContain('আগের মামলায়');
+  });
+  it('the assistant\'s settings: laws only leave the judgments out, a full answer is asked for when chosen (decision 230)', async () => {
+    expect(ANSWER_PROMPT('q', [], [], 'bn', 'long')).toContain(LENGTHS.long);
+    expect(ANSWER_PROMPT('q', [], [], 'bn')).toContain(LENGTHS.short);
+    const urls: string[] = [];
+    let prompt = '';
+    const get = async (u: string, init?: { body?: string }) => {
+      urls.push(u);
+      if (u.includes('/laws/')) return new Response(JSON.stringify(u.endsWith('laws-data.json') ? { laws: [] } : { notes: {} }));
+      if (init?.body) prompt = init.body;
+      const out = urls.filter((x) => x.includes('generativelanguage')).length === 1 ? { searches: ['res judicata'] } : { answer: 'উত্তর।', used: [] };
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }));
+    };
+    const req = new Request('https://w.test/ask', { method: 'POST', body: JSON.stringify({ q: 'res judicata', lang: 'bn', scope: 'laws', length: 'long' }) });
+    await handle(req, { GEMINI_API_KEY: 'g', LAWS_DB: d1() }, new URL('https://w.test/ask'), json, same, get);
+    expect(urls.some((u) => u.endsWith('scob-data.json'))).toBe(false);
+    expect(prompt).toContain('Answer in full');
   });
 });

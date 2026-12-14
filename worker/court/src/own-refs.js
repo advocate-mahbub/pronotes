@@ -24,7 +24,7 @@
 import { MODELS } from './news/stories.js';
 import { volOf, citesOf, latinReports } from './reports.js';
 import { judgmentPrompt, usable, checkCited, JUDG_SHAPE, JUDG_FIELDS } from '../../../tools/summary-prompts.mjs';
-import { ikRun, ikState } from './ik.js';
+import { ikRun, ikState, ikSave, ikSer } from './ik.js';
 
 export { volOf, citesOf };
 
@@ -236,7 +236,7 @@ export async function handle(req, env, url, json, same, get = fetch) {
           if (r.year && (!c.y || r.year < c.y)) c.y = r.year;
         }
       }
-      return json({ shelf: kept ? JSON.parse(kept.v) : null, counts, ik: await ikState(db) });
+      return json({ shelf: kept ? JSON.parse(kept.v) : null, counts, ik: await ikState(db), iks: { ILR: await ikState(db, 'ILR'), AIR: await ikState(db, 'AIR') } });
     }
     if (path === '/refs/own/shelf' && req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
@@ -297,13 +297,18 @@ export async function handle(req, env, url, json, same, get = fetch) {
     }
     if (path === '/refs/own/ik' && req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
-      const now = await ikState(db);
-      const next = { ...now, q: str(b.q, 200) || now.q, daily: Math.max(0, Math.min(25, Math.trunc(+b.daily))) || now.daily, on: b.on === undefined ? now.on : !!b.on };
-      await db.prepare("INSERT INTO own_kv (k, v) VALUES ('ik', ?1) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(next)).run();
-      return json({ ik: next });
+      // each report its own (decisions.md 230): { ser: 'ILR' | 'AIR', q, daily, on }
+      const ser = ikSer(b.ser);
+      const kept = await db.prepare('SELECT v FROM own_kv WHERE k = ?1').bind(ser === 'AIR' ? 'ik:AIR' : 'ik').first();
+      const full = { ...(await ikState(db, ser)), ...(kept ? JSON.parse(kept.v) : {}) };
+      const next = { ...full, q: str(b.q, 200) || full.q, daily: Math.max(0, Math.min(25, Math.trunc(+b.daily))) || full.daily, on: b.on === undefined ? full.on : !!b.on };
+      delete next.seenN;
+      await ikSave(db, ser, next);
+      return json({ ik: { ...next, seen: undefined, seenN: (next.seen ?? []).length }, ser });
     }
     if (path === '/refs/own/ik/run' && req.method === 'POST') {
-      return json({ ik: await ikRun(env, Date.now(), { get, force: true }) });
+      const b = await req.json().catch(() => ({}));
+      return json({ ik: await ikRun(env, Date.now(), { get, force: true, ser: ikSer(b.ser) }), ser: ikSer(b.ser) });
     }
     if (path === '/refs/own' && req.method === 'GET') {
       const m = (url.searchParams.get('m') ?? '').trim().slice(0, 400);

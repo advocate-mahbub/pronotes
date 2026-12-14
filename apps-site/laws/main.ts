@@ -230,9 +230,31 @@ if (COURT_API) {
     name: { bn: 'রিসার্চ সহকারী', en: 'Research Assistant' },
     tagline: { bn: 'আইন ও রায় থেকে উত্তর', en: 'Answers from the laws and judgments' },
     placeholder: { bn: 'যেমন: res judicata কখন প্রযোজ্য?', en: 'e.g. When does res judicata apply?' },
+    // ⚙: where to look, how long; the owner's research words live here now, not on the shelf (decisions.md 230)
+    settings: { scope: true, length: true, owner: OWN ? (box, lang) => researchWords(box, lang) : undefined },
   });
 }
 input.value = state.q;
+
+/** the owner's research words (English ⇄ Bangla) for the assistant's searches, in its settings (decisions.md 221, 230) */
+function researchWords(box: HTMLElement, lang: 'bn' | 'en'): void {
+  const T = (bn: string, e: string) => (lang === 'en' ? e : bn);
+  const n = (x: number) => (lang === 'en' ? String(x) : String(x).replace(/\d/g, (d) => BN[+d]));
+  box.innerHTML = `<div class="pa-own" data-testid="pa-words"><b>${T('শব্দভান্ডার (শুধু আপনার)', 'Research words (yours only)')}</b>
+    <small>${T('ProNotes-এর ডিকশনারিতে “রিসার্চের শব্দ নামান” চাপলে একটা ফাইল নামবে, সেটা এখানে দিন। তখন সহকারী ইংরেজি প্রশ্নে বাংলা শব্দেও খুঁজবে, বাংলায় ইংরেজিতেও (যেমন necessary party ⇄ আবশ্যকীয় পক্ষ)।', 'In ProNotes’ Dictionary, “Download research words” gives a file; give it here. The assistant then searches an English question in Bangla words too, and a Bangla one in English (e.g. necessary party ⇄ আবশ্যকীয় পক্ষ).')}</small>
+    <input type="file" accept="application/json,.json" data-words data-testid="lb-words-file"> <small data-words-state data-testid="lb-words-state"></small></div>`;
+  const st = box.querySelector<HTMLElement>('[data-words-state]')!;
+  void OWN?.call('/refs/own/glossary').then((j) => { const k = (j as { pairs?: unknown[] }).pairs?.length ?? 0; if (k && !st.textContent) st.textContent = T(`এখন ${n(k)}টি শব্দজোড়া রাখা`, `${k} word pairs kept now`); }).catch(() => {});
+  box.querySelector<HTMLInputElement>('[data-words]')!.addEventListener('change', async (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f || !OWN) return;
+    try {
+      const j = JSON.parse(await f.text()) as { pairs?: { en: string; bn: string }[] };
+      const r = await OWN.call('/refs/own/glossary', { method: 'POST', body: JSON.stringify({ pairs: j.pairs ?? [] }) }) as { n: number };
+      st.textContent = T(`✓ ${n(r.n)}টি শব্দজোড়া রাখা হলো`, `✓ ${r.n} word pairs kept`);
+    } catch (err) { st.textContent = T('ফাইলটা পড়া গেল না', 'The file could not be read') + ` (${(err as Error).message})`; }
+  });
+}
 
 /** the address keeps the view, branch, subject and search, so a list can be sent as a link */
 function keepUrl(): void {

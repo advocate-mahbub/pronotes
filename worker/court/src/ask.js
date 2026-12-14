@@ -138,7 +138,12 @@ export const mostlyBangla = (t) => {
   return bn + en === 0 || bn >= (bn + en) / 3;
 };
 
-export const ANSWER_PROMPT = (q, history, blocks, lang) => `You are a careful legal research assistant for a Bangladeshi lawyer. Answer the question ONLY from the numbered extracts below. Every sentence that states law or a holding ends with its source number(s) like [2] or [1][3]. If the extracts do not answer the question, say plainly that the law book's sources do not answer it, and suggest what to search instead — never answer from memory, never invent a section, case or citation. Be concise: 2–6 sentences or a short list. Write in ${lang === 'en' ? 'clear, simple English' : 'standard Bangladeshi Bangla, even when the question is in English (keep legal terms in English where Bangladeshi lawyers use them: section, decree, writ, appeal)'}.
+/** the assistant's settings (decisions.md 230): how long the answer is */
+export const LENGTHS = {
+  short: 'Be concise: 2–6 sentences or a short list.',
+  long: 'Answer in full: the rule, its conditions and exceptions, and what the judgments add, in short paragraphs or a list (up to about 250 words).',
+};
+export const ANSWER_PROMPT = (q, history, blocks, lang, length = 'short') => `You are a careful legal research assistant for a Bangladeshi lawyer. Answer the question ONLY from the numbered extracts below. Every sentence that states law or a holding ends with its source number(s) like [2] or [1][3]. If the extracts do not answer the question, say plainly that the law book's sources do not answer it, and suggest what to search instead — never answer from memory, never invent a section, case or citation. ${LENGTHS[length] ?? LENGTHS.short} Write in ${lang === 'en' ? 'clear, simple English' : 'standard Bangladeshi Bangla, even when the question is in English (keep legal terms in English where Bangladeshi lawyers use them: section, decree, writ, appeal)'}.
 Answer JSON only: {"answer": "", "used": [numbers]}.
 TALK SO FAR: ${history.slice(-4).map((h) => `${h.role}: ${String(h.text).slice(0, 300)}`).join(' | ') || '—'}
 QUESTION: ${q}
@@ -158,13 +163,17 @@ QUESTION: ${q}
 DIARY:
 ${diary || '(the diary is empty)'}`;
 
-async function gather(env, searches, owner, get) {
+/**
+ * The extracts for the answer. scope (the assistant's settings, decisions.md 230): 'all', 'laws' (sections only) or
+ * 'cases' (judgments only: SCOB and the owner's references); the research notes come in every case.
+ */
+async function gather(env, searches, owner, get, scope = 'all') {
   const db = env.LAWS_DB;
   const blocks = [];
   const seen = new Set();
   const push = (key, b) => { if (!seen.has(key) && blocks.length < 14) { seen.add(key); blocks.push(b); } };
-  const titles = await lawsTitles(get);
-  if (db) {
+  const titles = scope === 'cases' ? new Map() : await lawsTitles(get);
+  if (db && scope !== 'cases') {
     for (const s of searches) {
       for (const m of [matchOf(s), anyOf(s)]) {
         if (!m) continue;
@@ -179,7 +188,7 @@ async function gather(env, searches, owner, get) {
       }
     }
   }
-  const sc = scobHits((await scob(get)).cases ?? [], searches);
+  const sc = scope === 'laws' ? [] : scobHits((await scob(get)).cases ?? [], searches);
   const eds = sc.some((c) => c.ed) ? await edNotes(get) : {};
   for (const c of sc) {
     let sum = '';
@@ -195,7 +204,7 @@ async function gather(env, searches, owner, get) {
         const { results } = await db.prepare(`SELECT n.id, n.title, n.answer FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid WHERE notes_fts MATCH ?1 ${owner ? '' : 'AND n.public = 1'} ORDER BY rank LIMIT 2`).bind(m).all();
         for (const r of results ?? []) push(`n${r.id}`, { kind: 'note', label: `Research note: ${r.title}`, text: String(r.answer).slice(0, 1200), title: r.title, url: '' });
       } catch { /* no notes yet */ }
-      if (owner) {
+      if (owner && scope !== 'laws') {
         try {
           const { results } = await db.prepare(`SELECT r.id, r.cite, r.title, r.sum, substr(r.text, 1, 1200) AS t FROM own_fts JOIN own_refs r ON r.id = own_fts.rowid WHERE own_fts MATCH ?1 ORDER BY rank LIMIT 3`).bind(m).all();
           for (const r of results ?? []) { const d = r.sum ? JSON.parse(r.sum).en ?? {} : {}; push(`o${r.id}`, { kind: 'own', label: `${r.cite} — ${r.title} (owner's reference)`, text: [d.held, d.result].filter(Boolean).join(' ') || r.t, title: r.cite || r.title, url: '' }); }
@@ -222,11 +231,13 @@ export async function handle(req, env, url, json, same, get = fetch) {
       // the question's legal words in the other language, and the rule a doctrine sits in (decisions.md 221)
       const more = expand(q, await ownWords(db));
       const searches = [...new Set([...(Array.isArray(plan.searches) ? plan.searches : []).map(String), q, ...more])].slice(0, 8);
-      const blocks = await gather(env, searches, owner, get);
-      let out = await gemini(env, ANSWER_PROMPT(q, history, blocks, lang), get);
+      const scope = ['laws', 'cases'].includes(b.scope) ? b.scope : 'all';
+      const length = b.length === 'long' ? 'long' : 'short';
+      const blocks = await gather(env, searches, owner, get, scope);
+      let out = await gemini(env, ANSWER_PROMPT(q, history, blocks, lang, length), get);
       // the model sometimes answers an English question in English on the Bangla page: asked once more, plainly
       if (lang === 'bn' && !mostlyBangla(out.answer)) {
-        const again = await gemini(env, ANSWER_PROMPT(q, history, blocks, lang) + '\nIMPORTANT: write the answer in Bangla script (Bangladeshi Bangla), not in English.', get).catch(() => null);
+        const again = await gemini(env, ANSWER_PROMPT(q, history, blocks, lang, length) + '\nIMPORTANT: write the answer in Bangla script (Bangladeshi Bangla), not in English.', get).catch(() => null);
         if (again && mostlyBangla(again.answer)) out = again;
       }
       const used = new Set((Array.isArray(out.used) ? out.used : []).map(Number));
