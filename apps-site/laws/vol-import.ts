@@ -21,7 +21,7 @@ const OCR_PAGES = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** a page's words, line by line (the PDF's own text layer) */
-async function pageText(doc: Awaited<ReturnType<typeof openPdf>>, n: number): Promise<string> {
+export async function pageText(doc: Awaited<ReturnType<typeof openPdf>>, n: number): Promise<string> {
   const page = await doc.getPage(n);
   const tc = await page.getTextContent();
   const rows: { y: number; t: string }[] = [];
@@ -35,7 +35,7 @@ async function pageText(doc: Awaited<ReturnType<typeof openPdf>>, n: number): Pr
   return fixBrokenBangla(text).text;
 }
 /** a page as a JPEG for Gemini to read: about 1400 px wide */
-async function pageJpeg(doc: Awaited<ReturnType<typeof openPdf>>, n: number): Promise<string> {
+export async function pageJpeg(doc: Awaited<ReturnType<typeof openPdf>>, n: number): Promise<string> {
   const page = await doc.getPage(n);
   const v1 = page.getViewport({ scale: 1 });
   const vp = page.getViewport({ scale: 1400 / v1.width });

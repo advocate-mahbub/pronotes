@@ -1,4 +1,4 @@
-// decisions.md 232: each judgment a page of its own, its text kept by us, saved as PDF, Word or Markdown
+// decisions.md 232/233: each judgment a page of its own, its text kept by us; Copy, and Download as PDF, Word, Markdown or Text
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
@@ -24,15 +24,30 @@ test('a SCOB judgment\'s page: its text in paragraphs; Markdown, Word and the or
   await expect(paras).toHaveCount(5);
   await expect(paras.nth(3)).toHaveText('1. The appeal is about res judicata under section 11.');
   await expect(page.getByTestId('lb-case-orig')).toHaveAttribute('href', /supremecourt\.gov\.bd/);
+  // two buttons: Copy and Download; Download's menu, each one word
+  await expect(page.getByTestId('lb-case-acts').locator(':scope > button, :scope > details > summary')).toHaveText(['কপি', 'ডাউনলোড']);
+  const pick = async (k: string, timeout = 30000) => {
+    await page.getByTestId('lb-case-dl-btn').click();
+    await expect(page.getByTestId('lb-case-dl').getByRole('menuitem')).toHaveText(['PDF', 'Word', 'Markdown', 'Text']);
+    return (await Promise.all([page.waitForEvent('download', { timeout }), page.getByTestId(`lb-case-${k}`).click()]))[0];
+  };
+  // PDF: a real file
+  const pdf = await pick('pdf');
+  expect(pdf.suggestedFilename()).toMatch(/\.pdf$/);
+  expect(readFileSync((await pdf.path())!).subarray(0, 5).toString()).toBe('%PDF-');
+  // Text
+  const txt = await pick('txt');
+  expect(txt.suggestedFilename()).toMatch(/\.txt$/);
+  expect(readFileSync((await txt.path())!, 'utf8')).toMatch(/^Begum Khaleda Zia[\s\S]*\n\n2\. In the result, the appeal is allowed\.\n/);
   // Markdown
-  const [md] = await Promise.all([page.waitForEvent('download'), page.getByTestId('lb-case-md').click()]);
+  const md = await pick('md');
   expect(md.suggestedFilename()).toMatch(/Khaleda Zia.*\.md$/);
   const mdText = readFileSync((await md.path())!, 'utf8');
   expect(mdText).toMatch(/^# Begum Khaleda Zia/);
   expect(mdText).toContain('**20 SCOB [2025] AD 1**');
   expect(mdText).toContain('\n\n2. In the result, the appeal is allowed.\n');
   // Word: a real .docx (a zip that holds word/document.xml)
-  const [doc] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByTestId('lb-case-docx').click()]);
+  const doc = await pick('docx', 60000);
   expect(doc.suggestedFilename()).toMatch(/\.docx$/);
   const bytes = readFileSync((await doc.path())!);
   expect(bytes.subarray(0, 2).toString()).toBe('PK');
@@ -45,7 +60,7 @@ test('a judgment whose text is not kept yet says so and links the PDF', async ({
   await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
   await page.goto(APPS + '/laws/case/?id=20-AD-1&lang=en');
   await expect(page.getByTestId('lb-case-notext')).toContainText('not kept yet');
-  await expect(page.getByTestId('lb-case-pdf')).toHaveCount(0);
+  await expect(page.getByTestId('lb-case-dl')).toHaveCount(0);
   await expect(page.getByTestId('lb-case-orig')).toBeVisible();
   expect(await page.locator('main').innerText()).not.toMatch(/[ঀ-৿]/);
 });

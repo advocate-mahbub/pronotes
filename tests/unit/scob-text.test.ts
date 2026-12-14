@@ -1,7 +1,6 @@
 // decisions.md 232: each SCOB judgment's own text, kept in D1 for a page of its own
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-// @ts-expect-error plain JS module of the tools
 import { textsOf, tidyJudgment } from '../../tools/scob-text.mjs';
 // @ts-expect-error plain JS module of the Worker
 import { handleCase } from '../../worker/court/src/law-text.js';

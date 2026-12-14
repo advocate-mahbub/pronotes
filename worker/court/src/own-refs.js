@@ -7,6 +7,8 @@
  * the admin key. No file is kept, only the text the owner saved.
  *   POST   /refs/own/read   { files: [{ mime, data(base64) }] } or { text }   → a draft to check (nothing is saved)
  *   POST   /refs/own        { id?, cite, title, div, year, date, bench, parties, secs, kw, src, text, sum }  → { id }
+ *                                (a new one that is the same judgment as a kept one joins it: { id, merged, cite }; 233)
+ *   POST   /refs/own/same   { cite, title, date, text } → { id, cite, title }: kept already? (adding many, 233)
  *   GET    /refs/own?m=<FTS match>&limit=  → the list (newest first without m), without the full text
  *   GET    /refs/own/one?id=               → one, with its text
  *   DELETE /refs/own?id=
@@ -24,7 +26,7 @@
  *   POST   /refs/own/vol/ocr   { files: [{ mime, data }] }          → each page picture's words (a scanned volume; 222)
  */
 import { MODELS } from './news/stories.js';
-import { volOf, citesOf, latinReports } from './reports.js';
+import { volOf, citesOf, latinReports, citeParts } from './reports.js';
 import { judgmentPrompt, usable, checkCited, JUDG_SHAPE, JUDG_FIELDS } from '../../../tools/summary-prompts.mjs';
 import { ikRun, ikState, ikSave, ikSer } from './ik.js';
 
@@ -131,7 +133,7 @@ const str = (v, n = 400) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 export function clean(b) {
   const y = Number(b.year);
   return {
-    cite: str(b.cite, 120), title: str(b.title, 400), div: ['AD', 'HCD'].includes(b.div) ? b.div : '', year: y >= 1800 && y <= 2100 ? Math.trunc(y) : null,
+    cite: joinCites(str(b.cite, 600)).slice(0, 400), title: str(b.title, 400), div: ['AD', 'HCD'].includes(b.div) ? b.div : '', year: y >= 1800 && y <= 2100 ? Math.trunc(y) : null,
     date: str(b.date, 60), bench: arr(b.bench), parties: str(b.parties, 400), secs: arr(b.secs), kw: arr(b.kw), src: str(b.src, 30),
     text: typeof b.text === 'string' ? b.text.slice(0, 400000) : '', sum: b.sum && typeof b.sum === 'object' ? b.sum : null,
   };
@@ -145,6 +147,58 @@ export function cleanShelf(v) {
     ...(Array.isArray(x?.subs) && x.subs.length ? { subs: x.subs.slice(0, 30).map((y) => ({ id: str(y?.id ?? y, 8).toUpperCase().replace(/[^A-Z]/g, ''), bn: str(y?.bn, 40), en: str(y?.en, 40) })).filter((y) => y.id) } : {}),
     ...(x?.byYear ? { byYear: true } : {}),
   })).filter((x) => x.id);
+}
+
+/**
+ * Citations put together, each place once (decisions.md 233): "AIR1965AP81, AIR 1965 ANDHRA PRADESH 81" → one;
+ * "Unreported …" goes once the judgment has a report.
+ */
+export function joinCites(...cites) {
+  const parts = cites.flatMap((c) => (/^\s*unreported\b/i.test(String(c ?? '')) ? [String(c).trim()] : citeParts(c ?? ''))).filter(Boolean);
+  const seen = new Set();
+  const out = [];
+  for (const p of parts) {
+    const at = citesOf(p);
+    const key = at.length ? at.map((x) => `${x.src}|${x.vol}|${x.page ?? ''}`).join(',') : p.toLowerCase();
+    if (seen.has(key)) continue;
+    // a later part that only repeats places already named (one comma list holding several) is left out
+    if (at.length && at.every((x) => [...seen].some((k) => k.split(',').includes(`${x.src}|${x.vol}|${x.page ?? ''}`)))) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  const reported = out.filter((p) => !/^\s*unreported\b/i.test(p));
+  return (reported.length ? reported : out).join('; ');
+}
+/** a case's numbers as written: "Civil Appeal No. 65-D of 1970" → "civil appeal 65-d 1970" */
+export function caseNosOf(t) {
+  const out = new Set();
+  const re = /\b((?:civil|criminal|crl\.?|writ|admiralty|company|jail|first|second|miscellaneous|misc\.?)?\s*(?:appeal|petition|revision|suit|reference|rule|case|matter)s?)\s*(?:no\.?|nos\.?|number)\s*([0-9][0-9A-Za-z-]*)\s*(?:,\s*[0-9][0-9A-Za-z-]*\s*)*of\s*((?:1[89]|20)\d\d)/gi;
+  for (const m of String(t ?? '').matchAll(re)) out.add(`${m[1].toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim()} ${m[2].toLowerCase()} ${m[3]}`);
+  return [...out];
+}
+const dayOf = (d) => { const m = /(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d\d)/.exec(d ?? '') ?? null; if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; const t = Date.parse(String(d ?? '').replace(/(\d+)(st|nd|rd|th)/, '$1')); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : ''; };
+/**
+ * The same judgment kept already (decisions.md 233): a reported place in common, or (a judgment in no report yet)
+ * the same case number with the same date. Then the new citations join the kept one, and its text stays once.
+ */
+export async function sameAs(db, c) {
+  const mine = citesOf(c.cite).filter((x) => x.page != null && x.src !== 'UNREPORTED');
+  const nos = caseNosOf(`${c.cite} ${c.title} ${String(c.text ?? '').slice(0, 4000)}`);
+  const day = dayOf(c.date);
+  const { results } = await db.prepare('SELECT id, cite, src, date, title, substr(text, 1, 4000) AS head FROM own_refs').all();
+  for (const r of results ?? []) {
+    const theirs = placesOf(r);
+    if (mine.some((x) => theirs.some((y) => y.src === x.src && y.vol === x.vol && y.page === x.page))) return r.id;
+  }
+  if (!nos.length) return 0;
+  for (const r of results ?? []) {
+    const unrep = /^\s*unreported\b/i.test(r.cite ?? '') || /^\s*unreported\b/i.test(c.cite ?? '');
+    if (!unrep) continue;
+    const theirs = caseNosOf(`${r.cite} ${r.title} ${r.head ?? ''}`);
+    const d2 = dayOf(r.date);
+    if (theirs.some((n) => nos.includes(n)) && (!day || !d2 || day === d2)) return r.id;
+  }
+  return 0;
 }
 
 /** the places a reference is reported in: its citation's parts, or its report column with the volume in it */
@@ -211,6 +265,13 @@ export async function handle(req, env, url, json, same, get = fetch) {
     }
     if (!db) return json({ error: 'the laws database is not set (LAWS_D1_ID)' }, 503);
     await ensure(db);
+    // adding many at once (decisions.md 233): is this one kept already? and its citations as they will be kept
+    if (path === '/refs/own/same' && req.method === 'POST') {
+      const c = clean(await req.json().catch(() => ({})));
+      const id = await sameAs(db, c);
+      const was = id ? await db.prepare('SELECT cite, title FROM own_refs WHERE id = ?1').bind(id).first() : null;
+      return json({ id, cite: was ? joinCites(was.cite, c.cite) : c.cite, title: was?.title ?? '' });
+    }
     if (path === '/refs/own' && req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
       const c = clean(b);
@@ -222,6 +283,20 @@ export async function handle(req, env, url, json, same, get = fetch) {
         await db.prepare("DELETE FROM own_roles WHERE id = ?1 AND EXISTS (SELECT 1 FROM own_refs WHERE id = ?1 AND IFNULL(text, '') <> ?2)").bind(id, vals[10] ?? '').run();
         await db.prepare('UPDATE own_refs SET cite=?1, title=?2, div=?3, year=?4, date=?5, bench=?6, parties=?7, secs=?8, kw=?9, src=?10, text=?11, sum=?12, at=?13 WHERE id=?14').bind(...vals, id).run();
         return json({ id });
+      }
+      // the same judgment kept already (another report's citation, or "Unreported" with the same case number and
+      // date): its citations joined, its text kept once, the empty fields filled (decisions.md 233)
+      const was = b.merge === false ? 0 : await sameAs(db, c);
+      if (was) {
+        const o = await db.prepare('SELECT * FROM own_refs WHERE id = ?1').bind(was).first();
+        const pick = (a, z) => (a && String(a).length ? a : z);
+        const cite = joinCites(o.cite, c.cite);
+        const text = String(o.text ?? '').length >= String(c.text ?? '').length * 0.6 ? o.text : c.text;
+        await db.prepare('UPDATE own_refs SET cite=?1, title=?2, div=?3, year=?4, date=?5, bench=?6, parties=?7, secs=?8, kw=?9, src=?10, text=?11, sum=?12, at=?13 WHERE id=?14').bind(
+          cite, pick(o.title, c.title), pick(o.div, c.div), o.year ?? c.year, pick(o.date, c.date), o.bench && o.bench !== '[]' ? o.bench : JSON.stringify(c.bench),
+          pick(o.parties, c.parties), o.secs && o.secs !== '[]' ? o.secs : JSON.stringify(c.secs), o.kw && o.kw !== '[]' ? o.kw : JSON.stringify(c.kw),
+          pick(o.src, c.src), text, o.sum ?? (c.sum ? JSON.stringify(c.sum) : null), new Date().toISOString(), was).run();
+        return json({ id: was, merged: true, cite });
       }
       const r = await db.prepare('INSERT INTO own_refs (cite, title, div, year, date, bench, parties, secs, kw, src, text, sum, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) RETURNING id').bind(...vals).first();
       return json({ id: r.id });

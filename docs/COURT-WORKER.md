@@ -279,6 +279,14 @@ or a PDF (or pasted text) to Gemini, which returns a draft — the page's text, 
 key words and a summary — and saves nothing; `POST /refs/own` saves what the owner checked; `GET /refs/own?m=…`
 searches; `GET /refs/own/one?id=` gives one with its text; `DELETE /refs/own?id=` removes one. No file is kept.
 
+Many judgments at once (decisions.md 233): the owner picks many PDFs on the report shelf ("+ অনেক রায়"); each file is
+one judgment. The device reads each PDF's own text (a scanned one goes to `POST /refs/own/vol/ocr`), and rules find
+its citation, parties, court, date and bench (`apps-site/laws/ref-parse.ts`: Indian Kanoon, BD Law Reference, the
+Supreme Court's own PDFs). `POST /refs/own/same` says whether the judgment is kept already. `POST /refs/own` with a
+new judgment that is the same as a kept one (a shared report place, or an "Unreported" one with the same case number
+and date) joins it: the citations are put together (`joinCites`), the text kept once, `{ id, merged: true }` back;
+`merge: false` keeps it as new. No summary is written while adding many; each has its own "write it now".
+
 Nothing to set up beyond what is already there: the Worker's `GEMINI_API_KEY` secret and the D1 binding
 (`LAWS_D1_ID`). On the law book the "Your references" part appears only on a device with the admin key
 (the case diary's key, `pn-watch-key`).

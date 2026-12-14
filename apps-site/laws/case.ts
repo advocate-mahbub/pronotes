@@ -3,7 +3,7 @@
  * (?id=19-AD-125) reads its text from the Worker (kept in D1 from the volume's PDF; the PDF stays on the Supreme
  * Court's site, linked); one of the owner's own references (?own=12: DLR, BLD, ILR, AIR …) from the owner's store, on
  * the owner's device only. Either way the same page: the citation, the court and the bench, the summary, the text in
- * paragraphs, and the text saved as PDF (print), Word (.docx), Markdown (.md) or copied.
+ * paragraphs, and the text copied or downloaded as PDF, Word (.docx), Markdown (.md) or plain text (233).
  */
 import { currentLang } from '../law/lang';
 import { drawTitleBar } from '../law/nav';
@@ -29,7 +29,7 @@ const root = document.getElementById('lb')!;
 const q = new URLSearchParams(location.search);
 
 /** what the page shows, whichever store it came from */
-interface Shown { kind: 'scob' | 'own'; id: string; title: string; cite: string; court: string; no: string; date: string; bench: string; text: string; url: string; sum?: unknown }
+interface Shown { kind: 'scob' | 'own'; id: string; title: string; cite: string; court: string; div: string; no: string; date: string; bench: string; text: string; url: string; sum?: unknown }
 
 const court = (div: string) => (div === 'AD' ? L('আপিল বিভাগ', 'Appellate Division') : div === 'HCD' ? L('হাইকোর্ট বিভাগ', 'High Court Division') : div);
 const paras = (t: string) => t.split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
@@ -43,7 +43,7 @@ async function load(): Promise<Shown | string> {
     const j = await r.json().catch(() => ({})) as { ref?: Own; error?: string };
     if (!r.ok || !j.ref) return j.error || L('রেফারেন্সটা পাওয়া গেল না।', 'The reference was not found.');
     const x = j.ref;
-    return { kind: 'own', id: own, title: x.title || x.cite, cite: x.cite, court: court(x.div ?? ''), no: '', date: x.date ?? '', bench: (x.bench ?? []).join(', '), text: x.text ?? '', url: '', sum: x.sum };
+    return { kind: 'own', id: own, title: x.title || x.cite, cite: x.cite, court: court(x.div ?? ''), div: x.div ?? '', no: '', date: x.date ?? '', bench: (x.bench ?? []).join(', '), text: x.text ?? '', url: '', sum: x.sum };
   }
   if (!/^\d{1,3}-(AD|HCD)-\d{1,5}$/.test(id)) return L('কোন রায়? ঠিকানায় ?id=19-AD-125 এর মতো থাকতে হয়।', 'Which judgment? The address needs ?id=19-AD-125 or the like.');
   const d = (await import('./scob-data.json')).default as unknown as RefData;
@@ -54,7 +54,7 @@ async function load(): Promise<Shown | string> {
     const r = await fetch(`${API}/law/case?id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(30000) }).then((x) => x.json()).catch(() => ({})) as { found?: boolean; text?: string };
     text = r.found ? r.text ?? '' : '';
   }
-  return { kind: 'scob', id, title: c.title || c.cite, cite: c.cite, court: court(c.div), no: c.no, date: c.date, bench: c.bench.join(', ') || c.judge, text, url: c.url };
+  return { kind: 'scob', id, title: c.title || c.cite, cite: c.cite, court: court(c.div), div: c.div, no: c.no, date: c.date, bench: c.bench.join(', ') || c.judge, text, url: c.url };
 }
 
 /** the text as Markdown: the heading, the details, the source, then the paragraphs */
@@ -72,6 +72,11 @@ function save(name: string, blob: Blob): void {
   document.body.append(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+/** plain text: the heading, the details, then the paragraphs (decisions.md 233) */
+export function asText(s: Pick<Shown, 'title' | 'cite' | 'court' | 'no' | 'date' | 'bench' | 'url' | 'text'>): string {
+  return [s.title, [s.cite, s.court, s.no, s.date].filter(Boolean).join(' · '), s.bench ? `Bench: ${s.bench}` : '', '', ...paras(s.text).flatMap((p) => [p, '']), s.url ? `Source: ${s.url}` : ''].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n').trim() + '\n';
 }
 
 /** PDF: the page's own text in a clean print view ("Save as PDF") */
@@ -119,10 +124,9 @@ function draw(s: Shown | string): void {
     <div class="lb-ref-meta"><b>${esc(s.cite)}</b>${s.court ? ' · ' + esc(s.court) : ''}${s.no ? ' · ' + esc(s.no) : ''}${s.date ? ' · ' + esc(s.date) : ''}</div>
     ${s.bench ? `<div class="lb-ref-meta">${L('বিচারপতি', 'Bench')}: ${esc(s.bench)}</div>` : ''}
     <div class="lb-case-acts" data-testid="lb-case-acts">
-      ${has ? `<button type="button" class="lb-chip-btn" data-save="pdf" data-testid="lb-case-pdf">PDF ↓</button>
-      <button type="button" class="lb-chip-btn" data-save="docx" data-testid="lb-case-docx">Word ↓</button>
-      <button type="button" class="lb-chip-btn" data-save="md" data-testid="lb-case-md">Markdown ↓</button>
-      <button type="button" class="lb-chip-btn" data-save="copy" data-testid="lb-case-copy">${L('কপি', 'Copy')}</button>` : ''}
+      ${has ? `<button type="button" class="lb-chip-btn" data-save="copy" data-testid="lb-case-copy">${L('কপি', 'Copy')}</button>
+      <details class="lb-dl" data-testid="lb-case-dl"><summary class="lb-chip-btn" data-testid="lb-case-dl-btn">${L('ডাউনলোড', 'Download')}</summary>
+        <div class="lb-dl-menu" role="menu">${(['pdf', 'docx', 'md', 'txt'] as const).map((k) => `<button type="button" role="menuitem" data-save="${k}" data-testid="lb-case-${k}">${{ pdf: 'PDF', docx: 'Word', md: 'Markdown', txt: 'Text' }[k]}</button>`).join('')}</div></details>` : ''}
       ${s.url ? `<a class="lb-chip-btn" href="${esc(s.url)}" target="_blank" rel="noopener" data-testid="lb-case-orig">${L('মূল PDF', 'Original PDF')}&nbsp;↗</a>` : ''}
       <span class="lb-src" data-said></span></div>
     ${s.kind === 'scob' ? sumBox('scob', s.id, W, `${s.title} — ${s.cite}`) : s.sum ? `<details class="lb-ai"><summary>${L('সারাংশ', 'Summary')}</summary><div class="lb-ai-body">${sumHtml('scob', { found: true, data: s.sum as never }, W)}</div></details>` : ''}
@@ -135,7 +139,15 @@ function draw(s: Shown | string): void {
   root.querySelectorAll<HTMLButtonElement>('[data-save]').forEach((b) => (b.onclick = async () => {
     const k = b.dataset.save;
     try {
-      if (k === 'pdf') printPdf(s);
+      root.querySelector<HTMLDetailsElement>('.lb-dl')?.removeAttribute('open');
+      if (k === 'pdf') {
+        said.textContent = L('PDF বানাচ্ছে…', 'Making the PDF…');
+        const { judgmentPdf } = await import('./case-pdf');
+        const blob = await judgmentPdf({ title: s.title, head: [s.cite, s.div === 'AD' ? 'Appellate Division' : s.div === 'HCD' ? 'High Court Division' : s.court, s.no, s.date].filter(Boolean).join(' · '), bench: s.bench ? `Bench: ${s.bench}` : '', paras: paras(s.text), foot: `ProNotes Research. A copy of the text; the original judgment is authoritative.${s.url ? ' ' + s.url : ''}` });
+        said.textContent = '';
+        // a text with Bangla: the print view, where the device's own fonts join the letters
+        if (blob) save(docxFileName(s.title, '.pdf'), blob); else printPdf(s);
+      } else if (k === 'txt') save(docxFileName(s.title, '.txt'), new Blob([asText(s)], { type: 'text/plain;charset=utf-8' }));
       else if (k === 'md') save(docxFileName(s.title, '.md'), new Blob([asMarkdown(s, en ? 'en' : 'bn')], { type: 'text/markdown;charset=utf-8' }));
       else if (k === 'copy') { await navigator.clipboard.writeText(asMarkdown(s, en ? 'en' : 'bn')); said.textContent = L('✓ কপি হলো', '✓ Copied'); }
       else if (k === 'docx') { b.disabled = true; said.textContent = L('Word বানাচ্ছে…', 'Making the Word file…'); await word(s); said.textContent = ''; b.disabled = false; }

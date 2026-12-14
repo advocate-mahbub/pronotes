@@ -42,10 +42,18 @@ export const SERIES: Series[] = [
   { id: 'CLR', bn: 'সিএলআর', en: 'CLR', vols: 0 },
   { id: 'LM', bn: 'এলএম', en: 'LM', vols: 0 },
   { id: 'BCR', bn: 'বিসিআর', en: 'BCR', vols: 0 },
-  { id: 'BLR', bn: 'বিএলআর', en: 'BLR', vols: 0 },
+  // BLR is cited by its year ("BLR 1975 (AD) 79"), so its volumes are its years (decisions.md 233)
+  { id: 'BLR', bn: 'বিএলআর', en: 'BLR', vols: 0, byYear: true },
   { id: 'AIR', bn: 'অল ইন্ডিয়া রিপোর্টার', en: 'All India Reporter', vols: 0, from: 1914, byYear: true, subs: ['SC', 'PC', 'CAL', 'BOM', 'MAD', 'ALL', 'LAH', 'PAT', 'NAG', 'ORI', 'DAC'].map((x) => COURT[x]) },
   { id: 'ILR', bn: 'ইন্ডিয়ান ল রিপোর্টস', en: 'Indian Law Reports', vols: 0, subs: ['CAL', 'BOM', 'MAD', 'ALL', 'LAH', 'PAT', 'RANG', 'NAG'].map((x) => COURT[x]) },
+  // India's Supreme Court reports, and the judgments no report has (yet), by year (decisions.md 233)
+  { id: 'SCR', bn: 'সুপ্রিম কোর্ট রিপোর্টস', en: 'Supreme Court Reports', vols: 0, byYear: true },
+  { id: 'SCJ', bn: 'সুপ্রিম কোর্ট জার্নাল', en: 'Supreme Court Journal', vols: 0, byYear: true },
+  { id: 'SCC', bn: 'সুপ্রিম কোর্ট কেসেস', en: 'Supreme Court Cases', vols: 0 },
+  { id: 'UNREPORTED', bn: 'আনরিপোর্টেড', en: 'Unreported', vols: 0, byYear: true },
 ];
+/** added to the list since an owner saved theirs: these are put in too (decisions.md 233) */
+const LATER = ['BLR', 'ILR', 'AIR', 'SCR', 'SCJ', 'SCC', 'UNREPORTED'];
 
 export interface ShelfState { ser: string; vol: number; sub?: string }
 
@@ -63,7 +71,7 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     try {
       const j = await o.call('/refs/own/shelf') as { shelf: Series[] | null; counts: Counts; ik?: Ik; iks?: Record<string, Ik> };
       // the owner's own list, with the reports added to the starting list since (BLR, ILR) put in
-      series = j.shelf?.length ? [...j.shelf.map((x) => (x.id === 'ILR' && !x.subs ? { ...x, subs: SERIES.find((y) => y.id === 'ILR')!.subs } : x)), ...SERIES.filter((x) => !j.shelf!.some((y) => y.id === x.id) && ['BLR', 'ILR', 'AIR'].includes(x.id))] : SERIES;
+      series = j.shelf?.length ? [...j.shelf.map((x) => (x.id === 'ILR' && !x.subs ? { ...x, subs: SERIES.find((y) => y.id === 'ILR')!.subs } : x.id === 'BLR' && !x.byYear ? { ...x, byYear: true } : x)), ...SERIES.filter((x) => !j.shelf!.some((y) => y.id === x.id) && LATER.includes(x.id))] : SERIES;
       counts = j.counts ?? {};
       iks = j.iks ?? (j.ik ? { ILR: j.ik } : {});
     } catch { series = SERIES; }
@@ -129,7 +137,7 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
 
     box.innerHTML = `<div class="lb-shelf" data-testid="lb-shelf">
       <div class="lb-shelf-head"><b>${L('রিপোর্ট তাক', 'Report shelf')}</b>
-        ${o.owner ? `<span class="lb-shelf-btns"><button type="button" class="lb-chip-btn" data-add-book data-testid="lb-add-book">+ ${L('রেফারেন্স বুক', 'Report book')}</button>${cur.id !== 'SCOB' && !cur.byYear ? `<button type="button" class="lb-chip-btn" data-add-vol data-testid="lb-add-vol">+ ${L('খণ্ড', 'Volume')}</button>` : ''}<button type="button" class="lb-chip-btn" data-shelf-edit data-testid="lb-shelf-edit">${L('তাক সাজান', 'Arrange the shelf')}</button>${cur.id !== 'SCOB' ? `<button type="button" class="lb-chip-btn" data-ser-set data-testid="lb-ser-set" title="${esc(L(`${cur.id}-এর সেটিংস`, `${cur.id} settings`))}" aria-label="${esc(L(`${cur.id}-এর সেটিংস`, `${cur.id} settings`))}">⚙ ${esc(cur.id)}</button>` : ''}</span>` : ''}</div>
+        ${o.owner ? `<span class="lb-shelf-btns"><button type="button" class="lb-chip-btn" data-add-book data-testid="lb-add-book">+ ${L('রেফারেন্স বুক', 'Report book')}</button>${cur.id !== 'SCOB' && !cur.byYear ? `<button type="button" class="lb-chip-btn" data-add-vol data-testid="lb-add-vol">+ ${L('খণ্ড', 'Volume')}</button>` : ''}<button type="button" class="lb-chip-btn" data-bulk data-testid="lb-bulk-open">+ ${L('অনেক রায়', 'Many judgments')}</button><button type="button" class="lb-chip-btn" data-shelf-edit data-testid="lb-shelf-edit">${L('তাক সাজান', 'Arrange the shelf')}</button>${cur.id !== 'SCOB' ? `<button type="button" class="lb-chip-btn" data-ser-set data-testid="lb-ser-set" title="${esc(L(`${cur.id}-এর সেটিংস`, `${cur.id} settings`))}" aria-label="${esc(L(`${cur.id}-এর সেটিংস`, `${cur.id} settings`))}">⚙ ${esc(cur.id)}</button>` : ''}</span>` : ''}</div>
       ${tabs}
       <p class="lb-shelf-name" data-testid="lb-shelf-name">${esc(name(cur))}${cur.id === 'SCOB' ? '' : ` · ${L(`${N(total(cur.id))}টি রেফারেন্স রাখা`, `${total(cur.id)} references kept`)}`}</p>
       ${subTabs}
@@ -143,6 +151,7 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     box.querySelector('[data-shelf-edit]')?.addEventListener('click', () => arrange(box));
     box.querySelector('[data-ser-set]')?.addEventListener('click', () => settings(box, cur));
     box.querySelector('[data-add-book]')?.addEventListener('click', () => addBook(box));
+    box.querySelector('[data-bulk]')?.addEventListener('click', () => { void import('./bulk-refs').then((m) => m.bulkRefs({ call: o.call, w: o.w, done: () => { refresh(); void loadOwner(() => { if (lastBox?.isConnected) draw(lastBox); }); } })); });
     box.querySelector('[data-add-vol]')?.addEventListener('click', () => { void save(list.filter((x) => x.id !== 'SCOB').map((x) => (x.id === cur.id ? { ...x, vols: Math.max(x.vols, ...Object.keys(counts[key] ?? {}).map(Number), 0) + 1 } : x)), box); });
 
     const out = box.querySelector<HTMLElement>('.lb-vol-list')!;
