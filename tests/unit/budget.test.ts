@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 // @ts-expect-error plain JS module of the Worker
 import { withBudget, gate, holdBack, flush, recount, report, state, r2Cap, _reset, LimitError, FREE } from '../../worker/court/src/budget.js';
@@ -41,7 +41,10 @@ function r2(start: Record<string, number> = {}) {
 const set = (db: ReturnType<typeof d1>, k: string, n: number) => db.db.prepare('INSERT INTO budget (k, n) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET n = excluded.n').run(k, n);
 const today = () => new Date().toISOString().slice(0, 10);
 
-beforeEach(() => _reset());
+// the clock held at midday UTC: the daily counts start again at 00:00 UTC, and a test that ran across midnight
+// (CI at 23:58) read today's count under tomorrow's key
+beforeEach(() => { _reset(); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.parse('2026-12-14T12:00:00Z')); });
+afterEach(() => vi.useRealTimers());
 
 describe('R2 stays under its cap (10 GB free; 9.5 GB unless the owner says otherwise)', () => {
   it('refuses a file that would pass the cap, takes one that fits, and gives the room back on delete', async () => {
@@ -153,5 +156,16 @@ describe('the owner\'s report', () => {
     const r = await report(env);
     expect(r.r2Cap).toBe(9.5e9);
     expect(Object.keys(r.share)).toEqual(expect.arrayContaining(['req', 'kvw', 'kvr', 'd1w', 'd1r', 'r2a', 'r2b', 'r2', 'db']));
+  });
+});
+
+describe('the day\'s counts start again at 00:00 UTC (06:00 in Dhaka)', () => {
+  it('yesterday\'s 96% does not stop today\'s writes', async () => {
+    const db = d1();
+    const env = withBudget({ LAWS_DB: db });
+    await state(env);
+    set(db, 'd:2026-12-14:kvw', 960);
+    expect(await gate(new Request('https://w.test/x', { method: 'POST' }), env, Date.parse('2026-12-14T23:59:00Z'))).toBeInstanceOf(LimitError);
+    expect(await gate(new Request('https://w.test/x', { method: 'POST' }), env, Date.parse('2026-12-15T00:01:00Z'))).toBe(null);
   });
 });
