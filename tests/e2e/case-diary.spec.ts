@@ -878,7 +878,7 @@ test('law book: AI summaries under a judgment and a law', async ({ page, context
   await box.locator('summary').click();
   await expect(box.getByTestId('lb-ai-body')).toContainText('আগের রায় চূড়ান্ত');
   await expect(box.getByTestId('lb-ai-body')).toContainText('CPC s. 11');
-  await expect(box.getByTestId('lb-ai-body')).toContainText('মিলিয়ে নিন');
+  await expect(box.getByTestId('lb-ai-body')).toContainText('আদালতে ব্যবহারের আগে মূল রায় যাচাই করুন');
   expect(asked).toEqual(['scob:19-AD-1']);
   // a law not yet summarised says so
   await page.getByTestId('lb-tab-laws').click();
