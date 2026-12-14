@@ -10,6 +10,8 @@
  *   GET    /refs/own?m=<FTS match>&limit=  → the list (newest first without m), without the full text
  *   GET    /refs/own/one?id=               → one, with its text
  *   DELETE /refs/own?id=
+ *   POST   /refs/own/bulk { src, vol?, dry } → a whole report's (or one volume's) references removed; one also kept
+ *                                          in another report stays, and is counted (decisions.md 231)
  *   GET    /refs/own?src=DLR&vol=45         → one volume of a report series (the shelf, decisions.md 220)
  *   GET    /refs/own/shelf                  → { shelf: the owner's series list or null, counts: { DLR: { 45: { n, y } } } }
  *   POST   /refs/own/shelf  { shelf }       → the owner's own series list (names, how many volumes)
@@ -323,6 +325,36 @@ export async function handle(req, env, url, json, same, get = fetch) {
     if (path === '/refs/own/one' && req.method === 'GET') {
       const r = await db.prepare('SELECT * FROM own_refs WHERE id = ?1').bind(+(url.searchParams.get('id') ?? 0)).first();
       return r ? json({ ref: row(r, true) }) : json({ error: 'not found' }, 404);
+    }
+    if (path === '/refs/own/bulk' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({}));
+      const src = str(b.src, 20).toUpperCase();
+      const vol = b.vol == null || b.vol === '' ? null : Math.trunc(+b.vol);
+      if (!src || src === 'SCOB') return json({ error: 'which report?' }, 400);
+      // "AIR" takes its courts too ("AIR:CAL"); "AIR:CAL" only that court
+      const inSrc = (x) => x.src === src || (!src.includes(':') && x.src.startsWith(src + ':'));
+      const here = (x) => inSrc(x) && (vol === null || x.vol === vol);
+      const { results } = await db.prepare('SELECT id, cite, src FROM own_refs').all();
+      const only = [];
+      let shared = 0;
+      for (const r of results ?? []) {
+        const places = placesOf(r);
+        if (!places.some(here)) continue;
+        // the same judgment reported in another book too: it stays there (and here, by its citation)
+        if (places.every(here)) only.push(r.id); else shared++;
+      }
+      if (!b.dry && only.length) {
+        // up to 90 a statement, all in one batch (D1 answers 50 queries a run)
+        const list = [];
+        for (let i = 0; i < only.length; i += 90) {
+          const part = only.slice(i, i + 90);
+          const marks = part.map((_, k) => '?' + (k + 1)).join(', ');
+          list.push(db.prepare(`DELETE FROM own_refs WHERE id IN (${marks})`).bind(...part));
+          list.push(db.prepare(`DELETE FROM own_roles WHERE id IN (${marks})`).bind(...part));
+        }
+        await db.batch(list);
+      }
+      return json({ n: only.length, shared, done: !b.dry });
     }
     if (path === '/refs/own' && req.method === 'DELETE') {
       await db.prepare('DELETE FROM own_refs WHERE id = ?1').bind(+(url.searchParams.get('id') ?? 0)).run();

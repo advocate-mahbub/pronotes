@@ -165,7 +165,8 @@ function storyCard(x: Item): HTMLLIElement {
     el('a', { className: 'nw-title', href: shareUrl(x), target: '_blank', rel: 'noopener', textContent: x.t, testid: 'nw-title' }),
     el('p', { className: 'nw-note', textContent: plain(x.body?.[0] ?? '').slice(0, 220) + ((x.body?.[0] ?? '').length > 220 || (x.body?.length ?? 0) > 1 ? '…' : '') }));
   li.append(head);
-  if (x.i) { const img = el('img', { className: 'nw-img', src: x.i, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }); img.onerror = () => { img.remove(); li.classList.add('noimg'); }; li.append(img); }
+  // the picture sits in the top corner and the words flow round it, then use the full width (decisions.md 231)
+  if (x.i) { const img = el('img', { className: 'nw-img', src: x.i, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }); img.onerror = () => { img.remove(); li.classList.add('noimg'); }; head.prepend(img); }
   const srcs = x.src ?? [];
   li.append(el('div', { className: 'nw-meta' },
     el('span', { textContent: L(`${N(srcs.length)}টি সূত্র: `, `${srcs.length} sources: `) + [...new Set(srcs.map((y) => sourceName(y.s)))].join(', ') }),
@@ -230,14 +231,17 @@ function card(x: Item): HTMLLIElement {
     ? el('a', { className: 'nw-title', href: x.u, target: '_blank', rel: 'noopener noreferrer', textContent: x.t, testid: 'nw-title' })
     : el('span', { className: 'nw-title', textContent: x.t, testid: 'nw-title' });
   // under the headline: the publisher's own short summary, or the owner's note (decisions.md 183)
-  li.append(el('div', {}, title,
+  const head = el('div', { className: 'nw-head' }, title,
     briefBox(x),
     x.ds && !(x.b?.s || x.b?.se) ? el('p', { className: 'nw-sum', textContent: x.ds, testid: 'nw-sum' }) : null,
-    x.x ? el('p', { className: 'nw-note', textContent: x.x }) : null));
+    x.x ? el('p', { className: 'nw-note', textContent: x.x }) : null);
+  li.append(head);
+  // the picture sits in the top corner and the words flow round it, then use the full width: beside it in a column of
+  // its own, the headline, the summary and the facts were squeezed into a narrow strip (decisions.md 231)
   if (x.i) {
     const img = el('img', { className: 'nw-img', src: x.i, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
     img.onerror = () => { img.remove(); li.classList.add('noimg'); };
-    li.append(img);
+    head.prepend(img);
   }
   li.append(el('div', { className: 'nw-meta' },
     x.cc ? el('span', { className: 'nw-country', textContent: `${flag(x.cc)} ${countryName(x.cc)}`, testid: 'nw-country' }) : null,

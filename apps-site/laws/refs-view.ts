@@ -75,10 +75,17 @@ export function refItem(r: Ref, w: Words): string {
     ${bench ? `<div class="lb-ref-meta" data-testid="lb-ref-bench">${L('বিচারপতি', 'Bench')}: ${esc(bench)}</div>` : ''}
     <div class="lb-ref-tags">${res ? `<span class="lb-ref-res" data-res="${esc(r.res)}" data-testid="lb-ref-res">${L(res[0], res[1])}</span>` : ''}${r.secs.slice(0, 4).map((x) => `<span class="lb-ref-sec">${esc(x)}</span>`).join('')}${r.kw.slice(0, 5).map((k) => `<span class="lb-ref-kw">${esc(k)}</span>`).join('')}</div>
     ${r.sum && !en ? `<p class="lb-ref-sum" data-testid="lb-ref-sum">${esc(r.sum)} <span class="lb-ref-ai" title="${L('সারকথা শুধু দ্রুত ধারণার জন্য; ভুল বা বাদ পড়া থাকতে পারে। আদালতে ব্যবহারের আগে মূল রায় যাচাই করুন।', 'The gist may contain errors or omissions. Please verify it against the original judgment.')}">ⓘ</span></p>` : ''}
+    <div class="lb-ref-tags"><a class="lb-chip-btn" href="${esc(casePage('id=' + encodeURIComponent(r.id), w.en))}" data-testid="lb-ref-full">${L('পুরো রায় (লেখা)', 'Full judgment (text)')}</a></div>
     ${r.ed ? edBox(r.id, w) : ''}
     ${sumBox('scob', r.id, w, `${r.title} — ${r.cite}`)}
   </li>`;
 }
+
+/**
+ * a judgment's own page (decisions.md 232): its text in paragraphs, saved as PDF, Word or Markdown. In the Android
+ * app pages are named in full (decisions.md 117).
+ */
+export const casePage = (q: string, en: boolean) => `case/${'Capacitor' in window ? 'index.html' : ''}?${q}&lang=${en ? 'en' : 'bn'}`;
 
 /** Indian Kanoon for the same words, when SCOB has too little */
 export const indianKanoon = (q: string, w: Words) => q.trim()

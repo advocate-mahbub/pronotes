@@ -7,7 +7,7 @@
  */
 import { sumHtml, sumPdf } from './ai-sum';
 import { rolesHtml, type Para } from './roles-view';
-import type { Words } from './refs-view';
+import { casePage, type Words } from './refs-view';
 
 export interface Own {
   id?: number; cite: string; title: string; div: string; year: number | null; date: string; src: string; parties?: string;
@@ -58,7 +58,7 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
     <details class="lb-ai" data-own-sum="${r.id}"><summary>${L('সারাংশ', 'Summary')}<span class="lb-ai-m"><span class="lb-ai-mark ${r.sum ? 'ok' : 'no'}">${r.sum ? '✓' : '✗'}</span></span></summary><div class="lb-ai-body"><div class="lb-ai-tools"><button type="button" class="lb-chip-btn" data-own-resum="${r.id}" data-testid="lb-own-resum">${r.sum ? L('আবার লিখুন', 'Write again') : L('এখনই লিখুন', 'Write it now')}</button>${r.sum ? `<button type="button" class="lb-chip-btn" data-own-pdf="${r.id}" data-testid="lb-own-pdf">PDF ↓</button>` : ''}</div><div data-own-sumbody>${sumHtml('scob', { found: !!r.sum, data: r.sum as never }, w)}</div><p class="lb-src" data-own-sumstate></p></div></details>
     <details class="lb-ai lb-roles" data-own-roles="${r.id}" data-testid="lb-own-roles"><summary>${L('রায়ের লেখা — অংশ ধরে', 'The judgment, by its parts')}</summary><div class="lb-ai-body">${L('খুলছে…', 'Opening…')}</div></details>
     <details class="lb-ai" data-own-text="${r.id}" data-testid="lb-own-text" ${texts.has(r.id!) ? 'data-done="1"' : ''} ${opened.has(r.id!) ? 'open' : ''}><summary>${L('পুরো লেখা', 'Full text')}</summary><div class="lb-ai-body lb-own-body">${texts.has(r.id!) ? esc(texts.get(r.id!)!) : L('খুলছে…', 'Opening…')}</div></details>
-    <div class="lb-own-acts"><button type="button" class="lb-chip-btn" data-own-edit="${r.id}" data-testid="lb-own-edit">${L('এডিট', 'Edit')}</button>
+    <div class="lb-own-acts"><a class="lb-chip-btn" href="${esc(casePage('own=' + r.id, w.en))}" data-testid="lb-own-full">${L('পুরো রায় (লেখা)', 'Full judgment (text)')}</a><button type="button" class="lb-chip-btn" data-own-edit="${r.id}" data-testid="lb-own-edit">${L('এডিট', 'Edit')}</button>
       <button type="button" class="lb-chip-btn" data-own-del="${r.id}" data-testid="lb-own-del" ${sure.has(r.id!) ? 'data-sure="1"' : ''}>${sure.has(r.id!) ? L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again') : L('মুছুন', 'Delete')}</button></div>
   </li>`;
 
@@ -78,7 +78,7 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
       const head = vol ? L(`${label} ${vs === 'AIR' ? 'সাল' : 'খণ্ড'} ${N(vol.v)}: ${N(j.refs.length)}টি রেফারেন্স`, `${label} ${vs === 'AIR' ? 'year' : 'volume'} ${vol.v}: ${j.refs.length} references`)
         : m ? L(`নিজের রেফারেন্সে ${N(j.refs.length)}টি`, `${j.refs.length} in your references`) : L(`নিজের রেফারেন্স (${N(j.total)}টি)`, `Your references (${j.total})`);
       box.innerHTML = `<div class="lb-peek-head"><span data-testid="lb-own-count">${head}</span>
-          <button type="button" class="lb-chip-btn" data-own-add data-testid="lb-own-add">+ ${vol ? L('এই খণ্ডে যোগ করুন', 'Add to this volume') : L('রেফারেন্স যোগ করুন', 'Add a reference')}</button></div>
+          <button type="button" class="lb-chip-btn" data-own-add data-testid="lb-own-add">+ ${vol ? L('এই খণ্ডে যোগ করুন', 'Add to this volume') : L('রেফারেন্স যোগ করুন', 'Add a reference')}</button>${vol && j.refs.length ? `<button type="button" class="lb-chip-btn lb-danger" data-own-delvol data-testid="lb-own-delvol">${L('এই খণ্ডের সব মুছুন', 'Remove this volume’s all')}</button>` : ''}</div>
         ${vol && !j.refs.length ? `<p class="lb-count" data-testid="lb-own-vol-empty">${L('এই খণ্ডে এখনো কিছু রাখা হয়নি।', 'Nothing kept in this volume yet.')}</p>` : ''}
         <ul class="lb-ref-list">${j.refs.map(item).join('')}</ul>`;
       box.querySelector('[data-own-add]')!.addEventListener('click', () => form(vol ? { cite: vc ? `${vs} ${vol.v} ${vc[0]}${vc.slice(1).toLowerCase()} ` : `${vol.v} ${vs} `, src: vs, title: '', div: '', year: null, date: '', bench: [], secs: [], kw: [], text: '', sum: null } : undefined));
@@ -109,6 +109,27 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
         const one = await call(`/refs/own/one?id=${b.dataset.ownEdit}`) as { ref: Own };
         form(one.ref);
       }));
+      // a whole volume at once (decisions.md 231): the first tap counts, the second removes; a judgment also
+      // reported in another book stays
+      const dv = box.querySelector<HTMLButtonElement>('[data-own-delvol]');
+      if (dv && vol) {
+        let counted = false;
+        dv.onclick = async () => {
+          dv.disabled = true;
+          try {
+            if (!counted) {
+              const c = await call('/refs/own/bulk', { method: 'POST', body: JSON.stringify({ src: vol.src, vol: vol.v, dry: true }) }) as { n: number; shared: number };
+              counted = true;
+              dv.dataset.sure = '1';
+              dv.textContent = L(`${N(c.n)}টি মুছবে${c.shared ? `, ${N(c.shared)}টি অন্য রিপোর্টেও আছে বলে থাকবে` : ''}। নিশ্চিত? আবার চাপুন`, `${c.n} will go${c.shared ? `; ${c.shared} also in another report stay` : ''}. Sure? Tap again`);
+            } else {
+              await call('/refs/own/bulk', { method: 'POST', body: JSON.stringify({ src: vol.src, vol: vol.v }) });
+              onChange();
+            }
+          } catch (e) { dv.textContent = (e as Error).message; }
+          dv.disabled = false;
+        };
+      }
       box.querySelectorAll<HTMLButtonElement>('[data-own-del]').forEach((b) => (b.onclick = async () => {
         // two taps: the first asks
         const id = +b.dataset.ownDel!;

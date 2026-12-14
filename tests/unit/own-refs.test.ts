@@ -17,7 +17,8 @@ function d1() {
     };
     return st;
   };
-  return { prepare, batch: async (sts: { sql: string }[]) => { for (const s of sts) db.exec(s.sql); } };
+  // a statement with its values bound runs with them (the bulk removal's IN lists); one without, as it is
+  return { prepare, batch: async (sts: { run: () => Promise<unknown> }[]) => { for (const s of sts) await s.run(); } };
 }
 const json = (b: unknown, status = 200) => ({ b, status });
 const same = async (a: string, b: string) => a === b;
@@ -64,5 +65,24 @@ describe('own references', () => {
   });
   it('keeps only clean fields', () => {
     expect(clean({ div: 'X', year: 'abc', bench: 'A', title: 1 })).toMatchObject({ div: '', year: null, bench: [], title: '' });
+  });
+  it('a whole report, or one volume, is removed at once; a judgment also in another report stays (decision 231)', async () => {
+    const add = async (cite: string, src: string) => ((await call('POST', '/refs/own', { cite, src, title: cite, text: 'x' })).b.id as number);
+    const a = await add('45 DLR (AD) 1', 'DLR');
+    await add('45 DLR (AD) 9', 'DLR');
+    await add('46 DLR 3', 'DLR');
+    const both = await add('45 DLR 7; 13 BLD 4', 'DLR');
+    // a look first: how many would go
+    const look = await call('POST', '/refs/own/bulk', { src: 'DLR', vol: 45, dry: true });
+    expect(look.b).toMatchObject({ n: 2, shared: 1, done: false });
+    expect(((await call('GET', '/refs/own?src=DLR&vol=45')).b.refs as unknown[]).length).toBe(3);
+    const gone = await call('POST', '/refs/own/bulk', { src: 'DLR', vol: 45 });
+    expect(gone.b).toMatchObject({ n: 2, shared: 1, done: true });
+    const left = (await call('GET', '/refs/own?src=DLR&vol=45')).b.refs as { id: number }[];
+    expect(left.map((r) => r.id)).toEqual([both]);
+    expect((await call('GET', '/refs/own/one?id=' + a)).status).toBe(404);
+    // the whole report: volume 46 goes too; the shared one stays
+    expect((await call('POST', '/refs/own/bulk', { src: 'DLR' })).b).toMatchObject({ n: 1, shared: 1 });
+    expect((await call('POST', '/refs/own/bulk', { src: 'SCOB' })).status).toBe(400);
   });
 });

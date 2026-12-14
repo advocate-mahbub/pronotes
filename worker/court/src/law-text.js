@@ -82,3 +82,21 @@ export async function handleSums(url, json, env) {
   }
 }
 
+/**
+ * A SCOB judgment's own text (decisions.md 232): the volume's PDF read once (pdftotext) by tools/build-scob-text.mjs
+ * and kept as text in D1 (table scob_text), so each judgment has a page of its own that can be read, searched and
+ * saved as PDF, Word or Markdown. The PDF itself stays on the Supreme Court's site; only this copy of its text is ours.
+ *   GET /law/case?id=19-AD-125 → { found, id, text, chars, at }
+ */
+export async function handleCase(url, json, env) {
+  const db = env.LAWS_DB;
+  const id = url.searchParams.get('id') ?? '';
+  if (!/^\d{1,3}-(AD|HCD)-\d{1,5}$/.test(id)) return json({ error: 'id is a SCOB case, as 19-AD-125' }, 400);
+  if (!db) return json({ found: false, why: 'the laws database is not set' }, 200);
+  try {
+    const r = await db.prepare('SELECT id, text, chars, at FROM scob_text WHERE id = ?1').bind(id).first();
+    return json(r ? { found: true, ...r } : { found: false, why: 'this judgment’s text is not kept yet' }, 200);
+  } catch {
+    return json({ found: false, why: 'no judgment’s text is kept yet' }, 200);
+  }
+}
