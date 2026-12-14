@@ -62,6 +62,8 @@
 /* the laws or the reported cases on them, one search box (decisions.md 203) */
 .lb-modes { display: flex; gap: 4px; flex: none; }
 .lb-bar-tab { flex: none; padding: 8px 14px; border-radius: 999px; color: var(--muted); background: none; border: 0; font: inherit; font-size: 15px; white-space: nowrap; cursor: pointer; }
+/* a phone with larger text (অ+): the three tabs keep to the screen, the last one no longer cut off */
+@media (max-width: 600px) { .lb-modes { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; } .lb-bar-tab { padding: 7px 10px; font-size: 14px; } }
 .lb-bar-tab[aria-current="page"] { background: var(--accent); color: #fff; }
 @media (prefers-color-scheme: dark) { .lb-bar-tab[aria-current="page"] { color: #10192c; } }
 .lb-tab-n { font-size: 12px; opacity: .8; }
@@ -150,10 +152,13 @@
 .lb-shelf-tabs { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .lb-shelf-name { margin: 8px 0; color: var(--muted); font-size: 14px; }
 .lb-vols { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; margin-bottom: 12px; }
-.lb-vol { position: relative; display: grid; justify-items: center; gap: 1px; min-height: 48px; padding: 5px 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); font: inherit; cursor: pointer; }
+.lb-vol { position: relative; display: grid; justify-items: center; gap: 1px; min-height: 52px; padding: 13px 2px 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); font: inherit; cursor: pointer; }
 .lb-vol b { font-size: 15px; color: var(--fg); opacity: .55; }
 .lb-vol small { font-size: 10.5px; }
-.lb-vol i { position: absolute; top: -6px; right: -4px; min-width: 18px; padding: 0 4px; border-radius: 999px; background: var(--gold, #b8913f); color: #fff; font-size: 10.5px; font-style: normal; line-height: 18px; }
+/* the count sits inside the tile's corner as plain gold figures (a pill on the corner hid the border, ran past the
+   tile and vanished on the chosen, gold, tile) */
+.lb-vol i { position: absolute; top: 3px; right: 6px; color: var(--gold, #b8913f); font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1.2; }
+.lb-vol[aria-pressed="true"] i { color: inherit; opacity: .8; }
 .lb-vol.has { border-color: var(--gold, #b8913f); color: var(--fg); }
 .lb-vol.has b { opacity: 1; }
 .lb-vol[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }

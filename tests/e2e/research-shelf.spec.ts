@@ -140,3 +140,20 @@ test('the Worker\'s free-limit answer (429) is shown in the page\'s own language
     expect(await ai.innerText()).not.toMatch(not);
   }
 });
+
+test('research: a volume\'s count stays inside its tile, and the three tabs fit a phone at larger text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto(APPS + '/laws/?tab=refs&rv=shelf&lang=en');
+  await page.evaluate(() => localStorage.setItem('pn-apps-size', '1.3'));
+  await page.reload();
+  const tile = page.getByTestId('lb-vols').locator('.lb-vol').first();
+  await tile.click();
+  const t = (await tile.boundingBox())!;
+  const n = (await tile.locator('i').boundingBox())!;
+  expect(n.x).toBeGreaterThanOrEqual(t.x);
+  expect(n.y).toBeGreaterThanOrEqual(t.y);
+  expect(n.x + n.width).toBeLessThanOrEqual(t.x + t.width);
+  const tabs = page.locator('.lb-bar-tab');
+  const last = (await tabs.last().boundingBox())!;
+  expect(last.x + last.width).toBeLessThanOrEqual(391);
+});

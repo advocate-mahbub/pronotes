@@ -28,7 +28,7 @@ const mark = (k: 'scob' | 'act', id: string, w: Words) => {
 
 /** the folded box, closed; `k` is scob or act; `title` names the law or case in the summary's PDF */
 export const sumBox = (k: 'scob' | 'act', id: string | number, w: Words, title = '') =>
-  `<details class="lb-ai" data-sum="${k}:${w.esc(String(id))}" data-title="${w.esc(title)}" data-testid="lb-ai"><summary>${w.L('AI সারাংশ', 'AI summary')}<span class="lb-ai-m">${mark(k, String(id), w)}</span></summary><div class="lb-ai-body" data-testid="lb-ai-body">${w.L('খুলছে…', 'Opening…')}</div></details>`;
+  `<details class="lb-ai" data-sum="${k}:${w.esc(String(id))}" data-title="${w.esc(title)}" data-testid="lb-ai"><summary>${w.L('সারাংশ', 'Summary')}<span class="lb-ai-m">${mark(k, String(id), w)}</span></summary><div class="lb-ai-body" data-testid="lb-ai-body">${w.L('খুলছে…', 'Opening…')}</div></details>`;
 
 /** reads which summaries are written and marks every box already on the page (later boxes are drawn marked) */
 export function loadDone(api: string, w: Words): void {
@@ -49,7 +49,7 @@ export function sumPdf(title: string, html: string, w: Words): void {
   const win = window.open('', '_blank');
   if (!win) return;
   const clean = html.replace(/<button[^>]*>.*?<\/button>/g, '');
-  win.document.write(`<!doctype html><html lang="${w.en ? 'en' : 'bn'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${w.esc(title || w.L('AI সারাংশ', 'AI summary'))}</title><style>
+  win.document.write(`<!doctype html><html lang="${w.en ? 'en' : 'bn'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${w.esc(title || w.L('সারাংশ', 'Summary'))}</title><style>
 @page { size: A4; margin: 18mm 16mm; }
 body { font-family: Kalpurush, "Noto Sans Bengali", "Noto Serif", serif; font-size: 12.5pt; line-height: 1.65; max-width: 820px; margin: 0 auto; padding: 16px; color: #000; }
 h1 { font-size: 16pt; margin: 0 0 4px; } .k { color: #555; font-size: 10pt; margin: 0 0 14px; } ul { margin: 2px 0 6px; padding-left: 22px; } .lb-ai-row { margin: 0 0 8px; }
@@ -57,7 +57,7 @@ h1 { font-size: 16pt; margin: 0 0 4px; } .k { color: #555; font-size: 10pt; marg
 @media print { .noprint { display: none; } }
 </style></head><body>
 <p class="noprint" style="font-family:sans-serif;font-size:14px;background:#eef;padding:8px 10px;border-radius:8px">${w.L('PDF সেভ: প্রিন্ট → “Save as PDF” (iPhone/iPad-এ প্রিন্ট → শেয়ার → Save to Files)।', 'To save a PDF: Print → “Save as PDF” (on iPhone/iPad: Print → share → Save to Files).')} <button onclick="print()">${w.L('প্রিন্ট', 'Print')}</button></p>
-<h1>${w.esc(title || w.L('AI সারাংশ', 'AI summary'))}</h1><p class="k">${w.L('AI সারাংশ', 'AI summary')} · ProNotes ${w.L('রিসার্চ', 'Research')} · ${new Date().toLocaleDateString(w.en ? 'en-GB' : 'bn-BD')}</p>
+<h1>${w.esc(title || w.L('সারাংশ', 'Summary'))}</h1><p class="k">${w.L('সারাংশ', 'Summary')} · ProNotes ${w.L('রিসার্চ', 'Research')} · ${new Date().toLocaleDateString(w.en ? 'en-GB' : 'bn-BD')}</p>
 ${clean}</body></html>`);
   win.document.close();
   setTimeout(() => { try { win.focus(); win.print(); } catch { /* the button is there */ } }, 400);
@@ -101,7 +101,8 @@ export function sumHtml(k: 'scob' | 'act', a: Answer, w: Words): string {
     : row(L('উদ্দেশ্য:', 'Purpose:'), d.purpose, w) + row(L('প্রযোজ্য:', 'Applies to:'), d.applies, w)
       + ((d.key ?? []).some((x) => x.t) ? `<div class="lb-ai-row"><b>${L('মূল বিধান:', 'Main provisions:')}</b><ul>${(d.key ?? []).filter((x) => x.t).map((x) => { const n = secNo(x.s); return `<li>${n ? `<span class="lb-ai-s">${L('ধারা', 's.')} ${esc(n)}</span> ` : ''}${esc(x.t!)}</li>`; }).join('')}</ul></div>` : '')
       + row(L('শাস্তি / প্রতিকার:', 'Penalties / remedies:'), d.penalty, w) + row(L('কর্তৃপক্ষ ও প্রক্রিয়া:', 'Authority and procedure:'), d.authority, w);
-  return body + `<p class="lb-src">${L(`AI দিয়ে লেখা সারাংশ — ভুল থাকতে পারে; ${k === 'scob' ? 'রায়' : 'আইন'}টা মিলিয়ে নিন।`, `Written by AI and may be wrong; check the ${k === 'scob' ? 'judgment' : 'law'} itself.`)}</p>`;
+  // the owner's wording (decisions.md 229): for quick reading only; check the original before court
+  return body + `<p class="lb-src">${L(`সারাংশ শুধু দ্রুত ধারণার জন্য; ভুল বা বাদ পড়া থাকতে পারে। আদালতে ব্যবহারের আগে মূল ${k === 'scob' ? 'রায়' : 'আইন'} যাচাই করুন।`, `The summary may contain errors or omissions. Please verify all information against the original ${k === 'scob' ? 'judgment' : 'law'}.`)}</p>`;
 }
 
 const ownerKey = () => { try { return localStorage.getItem('pn-watch-key') ?? ''; } catch { return ''; } };
