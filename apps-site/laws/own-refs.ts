@@ -7,7 +7,7 @@
  */
 import { sumHtml, sumPdf } from './ai-sum';
 import { rolesHtml, type Para } from './roles-view';
-import type { Words } from './refs-view';
+import { casePage, type Words } from './refs-view';
 
 export interface Own {
   id?: number; cite: string; title: string; div: string; year: number | null; date: string; src: string; parties?: string;
@@ -58,7 +58,7 @@ export function ownRefs(api: string, w: Words, onChange: () => void) {
     <details class="lb-ai" data-own-sum="${r.id}"><summary>${L('সারাংশ', 'Summary')}<span class="lb-ai-m"><span class="lb-ai-mark ${r.sum ? 'ok' : 'no'}">${r.sum ? '✓' : '✗'}</span></span></summary><div class="lb-ai-body"><div class="lb-ai-tools"><button type="button" class="lb-chip-btn" data-own-resum="${r.id}" data-testid="lb-own-resum">${r.sum ? L('আবার লিখুন', 'Write again') : L('এখনই লিখুন', 'Write it now')}</button>${r.sum ? `<button type="button" class="lb-chip-btn" data-own-pdf="${r.id}" data-testid="lb-own-pdf">PDF ↓</button>` : ''}</div><div data-own-sumbody>${sumHtml('scob', { found: !!r.sum, data: r.sum as never }, w)}</div><p class="lb-src" data-own-sumstate></p></div></details>
     <details class="lb-ai lb-roles" data-own-roles="${r.id}" data-testid="lb-own-roles"><summary>${L('রায়ের লেখা — অংশ ধরে', 'The judgment, by its parts')}</summary><div class="lb-ai-body">${L('খুলছে…', 'Opening…')}</div></details>
     <details class="lb-ai" data-own-text="${r.id}" data-testid="lb-own-text" ${texts.has(r.id!) ? 'data-done="1"' : ''} ${opened.has(r.id!) ? 'open' : ''}><summary>${L('পুরো লেখা', 'Full text')}</summary><div class="lb-ai-body lb-own-body">${texts.has(r.id!) ? esc(texts.get(r.id!)!) : L('খুলছে…', 'Opening…')}</div></details>
-    <div class="lb-own-acts"><button type="button" class="lb-chip-btn" data-own-edit="${r.id}" data-testid="lb-own-edit">${L('এডিট', 'Edit')}</button>
+    <div class="lb-own-acts"><a class="lb-chip-btn" href="${esc(casePage('own=' + r.id, w.en))}" data-testid="lb-own-full">${L('পুরো রায় (লেখা)', 'Full judgment (text)')}</a><button type="button" class="lb-chip-btn" data-own-edit="${r.id}" data-testid="lb-own-edit">${L('এডিট', 'Edit')}</button>
       <button type="button" class="lb-chip-btn" data-own-del="${r.id}" data-testid="lb-own-del" ${sure.has(r.id!) ? 'data-sure="1"' : ''}>${sure.has(r.id!) ? L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again') : L('মুছুন', 'Delete')}</button></div>
   </li>`;
 

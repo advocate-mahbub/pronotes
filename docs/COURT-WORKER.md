@@ -377,3 +377,11 @@ Not held back: requests past 100,000 a day are turned away by Cloudflare before 
 report in `own_kv` (`ik` for ILR, as before; `ik:AIR`), and `GET /refs/own/shelf` gives both as `iks`. ILR runs at
 20:40 UTC, AIR at 21:40, each in its own run. A judgment one report took is skipped by the other. `POST /ask` takes
 `scope` (`all` | `laws` | `cases`) and `length` (`short` | `long`) from the assistant's ⚙ settings.
+
+## Each judgment's own page (decisions.md 232)
+
+`GET /law/case?id=19-AD-125` → `{ found, id, text, chars, at }`, from the `scob_text` table in `LAWS_DB`, cached a day.
+The table is filled by `tools/build-scob-text.mjs`, the first step of the **AI summaries** workflow (the same D1
+settings): only judgments not kept yet, a volume's PDF downloaded only when one of its judgments is missing. Run it
+alone with `node tools/build-scob-text.mjs [--ids 19-AD-1] [--redo]`. The page is `apps-site/laws/case.ts`
+(`/laws/case/?id=…`, or `?own=ID` for the owner's own references, which needs the admin key on the device).
