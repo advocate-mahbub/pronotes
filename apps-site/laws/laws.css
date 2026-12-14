@@ -208,3 +208,9 @@
   .lb-para.p-F, .lb-para.p-I, .lb-para.p-P, .lb-para.p-R, .lb-para.p-L, .lb-para.p-C, .lb-para.p-J, .lb-para.p-O, .lb-part.p-F, .lb-part.p-I, .lb-part.p-P, .lb-part.p-R, .lb-part.p-L, .lb-part.p-C, .lb-part.p-J, .lb-part.p-O { color: #eef1f6; }
 }
 
+/* removing many references at once (decisions.md 231): red, and two steps */
+.lb-chip-btn.lb-danger { color: #c5221f; border-color: color-mix(in srgb, #c5221f 45%, var(--line)); }
+@media (prefers-color-scheme: dark) { .lb-chip-btn.lb-danger { color: #ff6b63; } }
+.lb-danger-zone { margin-top: 10px; border: 1px dashed color-mix(in srgb, #c5221f 45%, var(--line)); border-radius: 10px; padding: 6px 10px; }
+.lb-danger-zone summary { cursor: pointer; color: #c5221f; }
+@media (prefers-color-scheme: dark) { .lb-danger-zone summary { color: #ff6b63; } }

@@ -211,6 +211,11 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
           <label class="lb-ik-on"><input type="checkbox" data-ik="on" data-testid="lb-ik-on" ${k?.on ? 'checked' : ''}> ${L('প্রতিদিন আনবে', 'Fetch every day')}</label></div>
         <p class="lb-src" data-ik-state data-testid="lb-ik-state">${ikState(k)}</p>
         <div class="lb-adv-go"><button type="button" class="lb-chip-btn" data-ik-run data-testid="lb-ik-run">${L('এখনই আনুন', 'Fetch now')}</button></div></fieldset>` : ''}
+      <details class="lb-danger-zone" data-testid="lb-ser-danger"><summary>${L('এই রিপোর্টের সব রেফারেন্স মুছুন', 'Remove all of this report’s references')}</summary>
+        <p class="lb-src">${L(`নিশ্চিত করতে নিচে “${cur.id}” লিখুন। যে রায় অন্য রিপোর্টেও আছে (একসাথে কয়েক বইয়ে ছাপা), সেটা থাকবে। ট্যাব থাকবে; সরাতে “তাক সাজান”।`, `Type “${cur.id}” below to confirm. A judgment also in another report (reported in several books) stays. The tab stays; to take it away, “Arrange the shelf”.`)}</p>
+        <div class="lb-adv-grid"><label>${L('রিপোর্টের সংক্ষেপ', 'The report’s short name')}<input data-wipe-name data-testid="lb-ser-wipe-name" autocomplete="off"></label></div>
+        <p class="lb-src" data-wipe-state data-testid="lb-ser-wipe-state"></p>
+        <div class="lb-adv-go"><button type="button" class="lb-chip-btn lb-danger" data-wipe data-testid="lb-ser-wipe" disabled>${L('সব মুছুন', 'Remove all')}</button></div></details>
       <p class="lb-src" data-state></p>
       <div class="lb-adv-go"><button type="button" class="lb-chip-btn" data-cancel>${L('বন্ধ', 'Close')}</button><button type="button" class="lb-chip-btn" data-save data-testid="lb-ser-save">${L('সংরক্ষণ', 'Save')}</button></div></form>`;
     document.body.append(dlg);
@@ -229,6 +234,29 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
         await save(now, box);
         dlg.remove();
       } catch (e) { say((e as Error).message); }
+    });
+    // the whole report's references (decisions.md 231): its short name typed, the count shown, then removed
+    const wipe = dlg.querySelector<HTMLButtonElement>('[data-wipe]')!;
+    const wst = dlg.querySelector<HTMLElement>('[data-wipe-state]')!;
+    const name = dlg.querySelector<HTMLInputElement>('[data-wipe-name]')!;
+    dlg.querySelector<HTMLDetailsElement>('[data-testid="lb-ser-danger"]')!.addEventListener('toggle', async (e) => {
+      if (!(e.target as HTMLDetailsElement).open || wst.dataset.n) return;
+      try {
+        const c = await o.call('/refs/own/bulk', { method: 'POST', body: JSON.stringify({ src: cur.id, dry: true }) }) as { n: number; shared: number };
+        wst.dataset.n = String(c.n);
+        wst.textContent = L(`${N(c.n)}টি মুছবে${c.shared ? `; ${N(c.shared)}টি অন্য রিপোর্টেও আছে বলে থাকবে` : ''}।`, `${c.n} will go${c.shared ? `; ${c.shared} also in another report stay` : ''}.`);
+      } catch (err) { wst.textContent = (err as Error).message; }
+    });
+    name.addEventListener('input', () => { wipe.disabled = name.value.trim().toUpperCase() !== cur.id || !+(wst.dataset.n ?? 0); });
+    wipe.addEventListener('click', async () => {
+      wipe.disabled = true;
+      try {
+        const r = await o.call('/refs/own/bulk', { method: 'POST', body: JSON.stringify({ src: cur.id }) }) as { n: number };
+        wst.textContent = L(`✓ ${N(r.n)}টি মুছে ফেলা হলো`, `✓ ${r.n} removed`);
+        // the counts read again, the shelf drawn again
+        asked = false;
+        draw(box);
+      } catch (err) { wst.textContent = (err as Error).message; wipe.disabled = false; }
     });
     dlg.querySelector('[data-ik-run]')?.addEventListener('click', async (e) => {
       const b = e.currentTarget as HTMLButtonElement;

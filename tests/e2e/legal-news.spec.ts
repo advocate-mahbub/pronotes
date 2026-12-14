@@ -331,3 +331,18 @@ test('legal news: the brief shows where, when and who; an old or foreign event i
   await expect(page.getByTestId('nw-item')).toHaveCount(1);
   await expect(page.getByTestId('nw-item')).toContainText('ভাইরাল ভিডিওটি');
 });
+
+test('legal news: a picture sits in the corner; the facts under the headline use the card\'s full width (decisions.md 231)', async ({ page }) => {
+  const img = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#888"/></svg>');
+  const item = { id: 'p1', t: 'জুলাই গণহত্যা মামলায় ১৯ জনের বিচার শুরু আজ, আন্তর্জাতিক অপরাধ ট্রাইব্যুনালে সূচনা বক্তব্য', u: 'https://news.test/p1', s: 'prothomalo', d: now, g: 'news', l: 'bn', k: ['hc'], i: img,
+    b: { w: 'সাভার', t: '২০২৪ সালের ১৮ জুলাই', p: [{ r: 'আসামি', n: 'ক' }, { r: 'আদালত', n: 'আন্তর্জাতিক অপরাধ ট্রাইব্যুনাল-২' }], s: 'উনিশ জনের বিচার শুরু হলো।' } };
+  await page.route('http://court.test/**', (route) => route.fulfill({ json: { ...FEED, items: [item] }, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.reload();
+  const card = (await page.getByTestId('nw-item').boundingBox())!;
+  const pic = (await page.getByTestId('nw-item').locator('.nw-img').boundingBox())!;
+  const facts = (await page.getByTestId('nw-brief').boundingBox())!;
+  // the picture in the top right corner, the facts box below it across the card
+  expect(pic.x + pic.width).toBeGreaterThan(card.x + card.width - 30);
+  expect(facts.width).toBeGreaterThan(card.width * 0.8);
+});

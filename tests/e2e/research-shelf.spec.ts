@@ -204,3 +204,39 @@ test('research: a reader sees the settings, but not the owner\'s words', async (
   await expect(page.getByTestId('pa-scope')).toBeVisible();
   await expect(page.getByTestId('pa-words')).toHaveCount(0);
 });
+
+test('research: the owner removes a whole volume, or a whole report after typing its name (decisions.md 231)', async ({ page, context }) => {
+  const bulk: Record<string, unknown>[] = [];
+  await context.route('http://court.test/**', async (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
+    const u = new URL(r.request().url());
+    if (u.pathname === '/refs/own/bulk') { const b = r.request().postDataJSON(); bulk.push(b); return r.fulfill({ headers: H, json: { n: b.vol ? 2 : 5, shared: 1, done: !b.dry } }); }
+    if (u.pathname === '/refs/own/shelf') return r.fulfill({ headers: H, json: { shelf: null, counts: { DLR: { 45: { n: 2, y: 1993 } } } } });
+    if (u.pathname === '/refs/own' && u.searchParams.get('src') === 'DLR') return r.fulfill({ headers: H, json: { total: 2, refs: [3, 4].map((id) => ({ id, cite: `45 DLR ${id}`, title: 'Karim Vs. Rahim', div: 'AD', year: 1993, date: '', src: 'DLR', bench: [], parties: '', secs: [], kw: [], at: '' })) } });
+    return r.fulfill({ headers: H, json: { ids: [], refs: [], total: 0 } });
+  });
+  await page.goto(APPS + '/laws/');
+  await page.evaluate(() => { localStorage.setItem('pn-court-api', 'http://court.test'); localStorage.setItem('pn-watch-key', 'k'); });
+  await page.goto(APPS + '/laws/?tab=refs&rv=shelf');
+  await page.getByTestId('lb-shelf-DLR').click();
+  await page.getByTestId('lb-vol-45').click();
+  // a volume: the first tap counts, the second removes
+  await page.getByTestId('lb-own-delvol').click();
+  await expect(page.getByTestId('lb-own-delvol')).toContainText('২টি মুছবে');
+  await expect(page.getByTestId('lb-own-delvol')).toContainText('থাকবে');
+  expect(bulk).toEqual([{ src: 'DLR', vol: 45, dry: true }]);
+  await page.getByTestId('lb-own-delvol').click();
+  await expect.poll(() => bulk.length).toBe(2);
+  expect(bulk[1]).toEqual({ src: 'DLR', vol: 45 });
+  // the whole report: only after its name is typed
+  await page.getByTestId('lb-ser-set').click();
+  await page.getByTestId('lb-ser-danger').locator('summary').click();
+  await expect(page.getByTestId('lb-ser-wipe-state')).toContainText('৫টি মুছবে');
+  await expect(page.getByTestId('lb-ser-wipe')).toBeDisabled();
+  await page.getByTestId('lb-ser-wipe-name').fill('BLD');
+  await expect(page.getByTestId('lb-ser-wipe')).toBeDisabled();
+  await page.getByTestId('lb-ser-wipe-name').fill('dlr');
+  await page.getByTestId('lb-ser-wipe').click();
+  await expect(page.getByTestId('lb-ser-wipe-state')).toContainText('৫টি মুছে ফেলা হলো');
+  expect(bulk.at(-1)).toEqual({ src: 'DLR' });
+});
