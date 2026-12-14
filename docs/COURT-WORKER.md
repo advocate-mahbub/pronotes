@@ -370,3 +370,10 @@ each day from the buckets' own lists (the half-hourly archive trigger, ten list 
 
 The owner's view: `GET /budget` with `Authorization: Bearer <ADMIN_KEY>` gives each allowance, used and its share.
 Not held back: requests past 100,000 a day are turned away by Cloudflare before the Worker runs.
+
+## Each report's own Indian Kanoon fetch; the assistant's settings (decisions.md 230)
+
+`POST /refs/own/ik { ser: 'ILR' | 'AIR', q, daily, on }` and `POST /refs/own/ik/run { ser }`; the state is kept per
+report in `own_kv` (`ik` for ILR, as before; `ik:AIR`), and `GET /refs/own/shelf` gives both as `iks`. ILR runs at
+20:40 UTC, AIR at 21:40, each in its own run. A judgment one report took is skipped by the other. `POST /ask` takes
+`scope` (`all` | `laws` | `cases`) and `length` (`short` | `long`) from the assistant's ⚙ settings.

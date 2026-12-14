@@ -157,3 +157,50 @@ test('research: a volume\'s count stays inside its tile, and the three tabs fit 
   const last = (await tabs.last().boundingBox())!;
   expect(last.x + last.width).toBeLessThanOrEqual(391);
 });
+
+test('research: the assistant\'s settings (⚙) — where to look and how long go with the question; the owner\'s words are there', async ({ page, context }) => {
+  let sent: Record<string, unknown> | null = null;
+  let words: unknown = null;
+  await context.route('http://court.test/**', async (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
+    const u = new URL(r.request().url());
+    if (u.pathname === '/ask') { sent = r.request().postDataJSON(); return r.fulfill({ headers: H, json: { answer: 'উত্তর [1]।', sources: [{ n: 1, kind: 'law', title: 'CPC 11', url: 'https://x', used: true }] } }); }
+    if (u.pathname === '/refs/own/glossary' && r.request().method() === 'POST') { words = r.request().postDataJSON(); return r.fulfill({ headers: H, json: { n: 1 } }); }
+    if (u.pathname === '/refs/own/glossary') return r.fulfill({ headers: H, json: { pairs: [] } });
+    return r.fulfill({ headers: H, json: { ids: [], refs: [], total: 0, shelf: null, counts: {} } });
+  });
+  await page.goto(APPS + '/laws/');
+  await page.evaluate(() => { localStorage.setItem('pn-court-api', 'http://court.test'); localStorage.setItem('pn-watch-key', 'k'); });
+  await page.reload();
+  // the shelf no longer carries the words
+  await page.goto(APPS + '/laws/?tab=refs&rv=shelf');
+  await expect(page.getByTestId('lb-shelf')).toBeVisible();
+  await expect(page.getByTestId('lb-shelf').getByTestId('lb-words-file')).toHaveCount(0);
+  await page.getByTestId('pa-fab').click();
+  await expect(page.getByTestId('pa-settings')).toBeHidden();
+  await page.getByTestId('pa-set').click();
+  await page.getByTestId('pa-scope').selectOption('laws');
+  await page.getByTestId('pa-length').selectOption('long');
+  await page.getByTestId('lb-words-file').setInputFiles({ name: 'words.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ pairs: [{ en: 'necessary party', bn: 'আবশ্যকীয় পক্ষ' }] })) });
+  await expect(page.getByTestId('lb-words-state')).toContainText('১');
+  expect(words).toEqual({ pairs: [{ en: 'necessary party', bn: 'আবশ্যকীয় পক্ষ' }] });
+  await page.getByTestId('pa-q').fill('res judicata?');
+  await page.getByTestId('pa-q').press('Enter');
+  await expect(page.getByTestId('pa-ai')).toContainText('উত্তর');
+  expect(sent).toMatchObject({ scope: 'laws', length: 'long' });
+  // kept on this device
+  await page.reload();
+  await page.getByTestId('pa-fab').click();
+  await page.getByTestId('pa-set').click();
+  await expect(page.getByTestId('pa-scope')).toHaveValue('laws');
+});
+
+test('research: a reader sees the settings, but not the owner\'s words', async ({ page }) => {
+  await page.goto(APPS + '/laws/');
+  await page.evaluate(() => localStorage.setItem('pn-court-api', 'http://court.test'));
+  await page.reload();
+  await page.getByTestId('pa-fab').click();
+  await page.getByTestId('pa-set').click();
+  await expect(page.getByTestId('pa-scope')).toBeVisible();
+  await expect(page.getByTestId('pa-words')).toHaveCount(0);
+});

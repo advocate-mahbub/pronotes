@@ -982,6 +982,8 @@ test('case diary: ProNotesAI answers from the diary, names hidden on the way and
   await expect(page.getByTestId('dy-row')).toHaveCount(1);
 
   await page.getByTestId('pa-fab').click();
+  // sending names is in the window's settings (⚙, decisions.md 230)
+  await page.getByTestId('pa-set').click();
   await expect(page.getByTestId('pa-toggle')).not.toBeChecked();
   await page.getByTestId('pa-q').fill('কাল কোন মামলা?');
   await page.getByTestId('pa-q').press('Enter');

@@ -54,17 +54,18 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
   const { L, N, esc, en } = o.w;
   let series: Series[] | null = o.owner ? null : [];
   let counts: Counts = {};
-  let ik: Ik | null = null;
+  // each report's own Indian Kanoon fetch (decisions.md 230)
+  let iks: Record<string, Ik> = {};
   let asked = false;
   const loadOwner = async (redraw: () => void) => {
     if (!o.owner || asked) return;
     asked = true;
     try {
-      const j = await o.call('/refs/own/shelf') as { shelf: Series[] | null; counts: Counts; ik?: Ik };
+      const j = await o.call('/refs/own/shelf') as { shelf: Series[] | null; counts: Counts; ik?: Ik; iks?: Record<string, Ik> };
       // the owner's own list, with the reports added to the starting list since (BLR, ILR) put in
       series = j.shelf?.length ? [...j.shelf.map((x) => (x.id === 'ILR' && !x.subs ? { ...x, subs: SERIES.find((y) => y.id === 'ILR')!.subs } : x)), ...SERIES.filter((x) => !j.shelf!.some((y) => y.id === x.id) && ['BLR', 'ILR', 'AIR'].includes(x.id))] : SERIES;
       counts = j.counts ?? {};
-      ik = j.ik ?? null;
+      iks = j.iks ?? (j.ik ? { ILR: j.ik } : {});
     } catch { series = SERIES; }
     redraw();
   };
@@ -128,22 +129,21 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
 
     box.innerHTML = `<div class="lb-shelf" data-testid="lb-shelf">
       <div class="lb-shelf-head"><b>${L('রিপোর্ট তাক', 'Report shelf')}</b>
-        ${o.owner ? `<span class="lb-shelf-btns"><button type="button" class="lb-chip-btn" data-add-book data-testid="lb-add-book">+ ${L('রেফারেন্স বুক', 'Report book')}</button>${cur.id !== 'SCOB' && !cur.byYear ? `<button type="button" class="lb-chip-btn" data-add-vol data-testid="lb-add-vol">+ ${L('খণ্ড', 'Volume')}</button>` : ''}<button type="button" class="lb-chip-btn" data-shelf-edit data-testid="lb-shelf-edit">${L('তাক সাজান', 'Arrange the shelf')}</button></span>` : ''}</div>
+        ${o.owner ? `<span class="lb-shelf-btns"><button type="button" class="lb-chip-btn" data-add-book data-testid="lb-add-book">+ ${L('রেফারেন্স বুক', 'Report book')}</button>${cur.id !== 'SCOB' && !cur.byYear ? `<button type="button" class="lb-chip-btn" data-add-vol data-testid="lb-add-vol">+ ${L('খণ্ড', 'Volume')}</button>` : ''}<button type="button" class="lb-chip-btn" data-shelf-edit data-testid="lb-shelf-edit">${L('তাক সাজান', 'Arrange the shelf')}</button>${cur.id !== 'SCOB' ? `<button type="button" class="lb-chip-btn" data-ser-set data-testid="lb-ser-set" title="${esc(L(`${cur.id}-এর সেটিংস`, `${cur.id} settings`))}" aria-label="${esc(L(`${cur.id}-এর সেটিংস`, `${cur.id} settings`))}">⚙ ${esc(cur.id)}</button>` : ''}</span>` : ''}</div>
       ${tabs}
       <p class="lb-shelf-name" data-testid="lb-shelf-name">${esc(name(cur))}${cur.id === 'SCOB' ? '' : ` · ${L(`${N(total(cur.id))}টি রেফারেন্স রাখা`, `${total(cur.id)} references kept`)}`}</p>
       ${subTabs}
       ${volBtns}
       <div class="lb-vol-list" data-testid="lb-vol-list"></div>
-      ${o.owner ? tools(cur.id) : ''}
       ${o.owner ? '' : `<p class="lb-src">${L('DLR, BLD, BLC-সহ অন্য রিপোর্টের খণ্ডগুলো মালিকের নিজের সংগ্রহ — শুধু মালিকের ডিভাইসে দেখা যায়।', 'DLR, BLD, BLC and the other reports are the owner’s own collection — seen only on the owner’s device.')}</p>`}
     </div>`;
     box.querySelectorAll<HTMLButtonElement>('[data-ser]').forEach((b) => (b.onclick = () => { o.state.ser = b.dataset.ser!; o.state.vol = 0; o.onMove(); draw(box); }));
     box.querySelectorAll<HTMLButtonElement>('[data-sub]').forEach((b) => (b.onclick = () => { o.state.sub = b.dataset.sub!; o.state.vol = 0; o.onMove(); draw(box); }));
     box.querySelectorAll<HTMLButtonElement>('[data-vol]').forEach((b) => (b.onclick = () => { o.state.vol = +b.dataset.vol! === o.state.vol ? 0 : +b.dataset.vol!; o.onMove(); draw(box); }));
     box.querySelector('[data-shelf-edit]')?.addEventListener('click', () => arrange(box));
+    box.querySelector('[data-ser-set]')?.addEventListener('click', () => settings(box, cur));
     box.querySelector('[data-add-book]')?.addEventListener('click', () => addBook(box));
     box.querySelector('[data-add-vol]')?.addEventListener('click', () => { void save(list.filter((x) => x.id !== 'SCOB').map((x) => (x.id === cur.id ? { ...x, vols: Math.max(x.vols, ...Object.keys(counts[key] ?? {}).map(Number), 0) + 1 } : x)), box); });
-    wireTools(box);
 
     const out = box.querySelector<HTMLElement>('.lb-vol-list')!;
     if (!sel) return;
@@ -189,44 +189,61 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     dlg.showModal();
   }
 
-  /** the owner's tools under the shelf: the Indian Kanoon fetch (ILR) and the research words */
-  function tools(cur: string): string {
-    const k = ik;
-    return `<details class="lb-ai lb-shelf-tools" ${cur === 'ILR' ? 'open' : ''} data-testid="lb-ik"><summary>${L('ইন্ডিয়ান কানুন থেকে ILR (প্রতিদিন কিছু করে)', 'ILR from Indian Kanoon (a few a day)')}</summary><div class="lb-ai-body">
-      <p class="lb-src">${L('Indian Kanoon-এর নিজের API দিয়ে (ওয়েবসাইট পড়ে নয়)। দাম: একটা সার্চ ৳/₹০.৫০, একটা রায় ₹০.২০ — দিনে ১০টা ≈ ₹২.৫০। Worker-এ IK_API_TOKEN secret লাগবে।', 'Through Indian Kanoon’s own API (not its web pages). A search ₹0.50, a judgment ₹0.20 — ten a day ≈ ₹2.50. Needs the IK_API_TOKEN secret on the Worker.')}</p>
-      <div class="lb-adv-grid"><label>${L('খোঁজার শব্দ', 'Search words')}<input data-ik="q" data-testid="lb-ik-q" value="${esc(k?.q ?? 'ILR Cal')}"></label>
-        <label>${L('দিনে কয়টা (২৫ পর্যন্ত)', 'How many a day (up to 25)')}<input data-ik="daily" data-testid="lb-ik-daily" inputmode="numeric" value="${k?.daily ?? 10}"></label>
-        <label class="lb-ik-on"><input type="checkbox" data-ik="on" data-testid="lb-ik-on" ${k?.on ? 'checked' : ''}> ${L('প্রতিদিন আনবে (রাত ২:৪০)', 'Fetch every day (02:40)')}</label></div>
-      <p class="lb-src" data-ik-state data-testid="lb-ik-state">${k ? L(`শেষবার: ${k.day || '—'} · সেদিন ${N(k.n)}টি · মোট ${N(k.total)}টি`, `Last: ${k.day || '—'} · ${k.n} that day · ${k.total} in all`) + (k.err ? ` · ⚠ ${esc(k.err)}` : '') : ''}</p>
-      <div class="lb-adv-go"><button type="button" class="lb-chip-btn" data-ik-save data-testid="lb-ik-save">${L('সংরক্ষণ', 'Save')}</button><button type="button" class="lb-chip-btn" data-ik-run data-testid="lb-ik-run">${L('এখনই আনুন', 'Fetch now')}</button></div>
-    </div></details>
-    <details class="lb-ai lb-shelf-tools" data-testid="lb-words"><summary>${L('রিসার্চ সহকারীর শব্দভান্ডার', 'The research assistant’s words')}</summary><div class="lb-ai-body">
-      <p class="lb-src">${L('ProNotes-এর ডিকশনারিতে “রিসার্চের শব্দ নামান” চাপলে একটা ফাইল নামবে — সেটা এখানে দিন। তখন সহকারী ইংরেজি প্রশ্নে বাংলা শব্দেও খুঁজবে, বাংলায় ইংরেজিতেও (যেমন necessary party ⇄ আবশ্যকীয় পক্ষ)। শুরুর একটা তালিকা আগে থেকেই আছে।', 'In ProNotes’ Dictionary, “Download research words” gives a file — give it here. The assistant then searches an English question in Bangla words too, and a Bangla one in English (e.g. necessary party ⇄ আবশ্যকীয় পক্ষ). A starting list is there already.')}</p>
-      <input type="file" accept="application/json,.json" data-words data-testid="lb-words-file"> <span class="lb-src" data-words-state data-testid="lb-words-state"></span>
-    </div></details>`;
-  }
-  function wireTools(box: HTMLElement): void {
-    const get = (k: string) => box.querySelector<HTMLInputElement>(`[data-ik="${k}"]`);
-    const say = box.querySelector<HTMLElement>('[data-ik-state]');
-    box.querySelector('[data-ik-save]')?.addEventListener('click', async () => {
-      try { const j = await o.call('/refs/own/ik', { method: 'POST', body: JSON.stringify({ q: get('q')!.value, daily: +get('daily')!.value.replace(/[০-৯]/g, (c) => String('০১২৩৪৫৬৭৮৯'.indexOf(c))), on: get('on')!.checked }) }) as { ik: Ik }; ik = j.ik; say!.textContent = L('✓ সংরক্ষণ হলো', '✓ Saved'); } catch (e) { say!.textContent = (e as Error).message; }
+  /**
+   * A report's own settings (decisions.md 230), behind its ⚙ on the shelf: its names, how many volumes and the year
+   * of volume 1; for ILR and AIR also its Indian Kanoon fetch (words, how many a day, on/off, fetch now).
+   */
+  function settings(box: HTMLElement, cur: Series): void {
+    document.querySelector('.lb-shelf-dlg')?.remove();
+    const dlg = document.createElement('dialog');
+    dlg.className = 'lb-own-dlg lb-shelf-dlg';
+    dlg.dataset.testid = 'lb-ser-dlg';
+    const k = iks[cur.id];
+    const ikOn = cur.id === 'ILR' || cur.id === 'AIR';
+    const f = (key: string, label: string, v: string | number | undefined, ph = '') => `<label>${label}<input data-f="${key}" data-testid="lb-ser-${key}" value="${esc(String(v ?? ''))}" placeholder="${esc(ph)}"></label>`;
+    const ikState = (x?: Ik) => (x ? L(`শেষবার: ${x.day || '—'} · সেদিন ${N(x.n)}টি · মোট ${N(x.total)}টি`, `Last: ${x.day || '—'} · ${x.n} that day · ${x.total} in all`) + (x.err ? ` · ⚠ ${esc(x.err)}` : '') : '');
+    dlg.innerHTML = `<form method="dialog" class="lb-own-form"><h3>${esc(L(`${cur.id}-এর সেটিংস`, `${cur.id} settings`))}</h3>
+      <div class="lb-adv-grid">${f('bn', L('বাংলা নাম', 'Bangla name'), cur.bn)}${f('en', L('ইংরেজি নাম', 'English name'), cur.en)}${cur.byYear ? '' : f('vols', L('কয়টা খণ্ড', 'How many volumes'), N(cur.vols), '0')}${f('from', cur.byYear ? L('প্রথম সাল', 'First year') : L('প্রথম খণ্ডের সাল', 'Year of volume 1'), cur.from ? N(cur.from) : '', '1950')}</div>
+      ${ikOn ? `<fieldset class="lb-ik" data-testid="lb-ik"><legend>${L('Indian Kanoon থেকে আনা (প্রতিদিন কিছু করে)', 'From Indian Kanoon (a few a day)')}</legend>
+        <p class="lb-src">${L(`Indian Kanoon-এর নিজের API দিয়ে (ওয়েবসাইট পড়ে নয়)। দাম: একটা সার্চ ₹০.৫০, একটা রায় ₹০.২০। ${cur.id === 'ILR' ? 'রাত ২:৪০-এ' : 'রাত ৩:৪০-এ'} চলে; ILR আর AIR আলাদা, একটায় আনা রায় অন্যটায় আর আনা হয় না।`, `Through Indian Kanoon’s own API (not its web pages). A search ₹0.50, a judgment ₹0.20. Runs at ${cur.id === 'ILR' ? '02:40' : '03:40'}; ILR and AIR are separate, and a judgment one has taken is not taken again by the other.`)}</p>
+        <div class="lb-adv-grid"><label>${L('খোঁজার শব্দ', 'Search words')}<input data-ik="q" data-testid="lb-ik-q" value="${esc(k?.q ?? (cur.id === 'AIR' ? 'AIR Cal' : 'ILR Cal'))}"></label>
+          <label>${L('দিনে কয়টা (২৫ পর্যন্ত)', 'How many a day (up to 25)')}<input data-ik="daily" data-testid="lb-ik-daily" inputmode="numeric" value="${N(k?.daily ?? 10)}"></label>
+          <label class="lb-ik-on"><input type="checkbox" data-ik="on" data-testid="lb-ik-on" ${k?.on ? 'checked' : ''}> ${L('প্রতিদিন আনবে', 'Fetch every day')}</label></div>
+        <p class="lb-src" data-ik-state data-testid="lb-ik-state">${ikState(k)}</p>
+        <div class="lb-adv-go"><button type="button" class="lb-chip-btn" data-ik-run data-testid="lb-ik-run">${L('এখনই আনুন', 'Fetch now')}</button></div></fieldset>` : ''}
+      <p class="lb-src" data-state></p>
+      <div class="lb-adv-go"><button type="button" class="lb-chip-btn" data-cancel>${L('বন্ধ', 'Close')}</button><button type="button" class="lb-chip-btn" data-save data-testid="lb-ser-save">${L('সংরক্ষণ', 'Save')}</button></div></form>`;
+    document.body.append(dlg);
+    const v = (key: string) => (dlg.querySelector<HTMLInputElement>(`[data-f="${key}"]`)?.value ?? '').trim();
+    const g = (key: string) => dlg.querySelector<HTMLInputElement>(`[data-ik="${key}"]`);
+    const digits = (x: string) => +x.replace(/[০-৯]/g, (c) => String('০১২৩৪৫৬৭৮৯'.indexOf(c))) || 0;
+    const say = (t: string) => { dlg.querySelector('[data-state]')!.textContent = t; };
+    dlg.querySelector('[data-cancel]')!.addEventListener('click', () => dlg.remove());
+    dlg.querySelector('[data-save]')!.addEventListener('click', async () => {
+      try {
+        const now = (series ?? SERIES).map((x) => (x.id === cur.id ? { ...x, bn: v('bn') || x.bn, en: v('en') || x.en, ...(cur.byYear ? {} : { vols: digits(v('vols')) }), from: digits(v('from')) || undefined } : x));
+        if (ikOn) {
+          const j = await o.call('/refs/own/ik', { method: 'POST', body: JSON.stringify({ ser: cur.id, q: g('q')!.value, daily: digits(g('daily')!.value), on: g('on')!.checked }) }) as { ik: Ik };
+          iks = { ...iks, [cur.id]: j.ik };
+        }
+        await save(now, box);
+        dlg.remove();
+      } catch (e) { say((e as Error).message); }
     });
-    box.querySelector('[data-ik-run]')?.addEventListener('click', async (e) => {
+    dlg.querySelector('[data-ik-run]')?.addEventListener('click', async (e) => {
       const b = e.currentTarget as HTMLButtonElement;
-      b.disabled = true; say!.textContent = L('আনা হচ্ছে… (এক মিনিট পর্যন্ত)', 'Fetching… (up to a minute)');
-      try { const j = await o.call('/refs/own/ik/run', { method: 'POST', body: '{}' }) as { ik: Ik }; ik = j.ik; refresh(); say!.textContent = L(`${N(j.ik.n ?? 0)}টি এলো`, `${j.ik.n ?? 0} came`) + (j.ik.err ? ` · ⚠ ${j.ik.err}` : ''); } catch (err) { say!.textContent = (err as Error).message; }
+      const st = dlg.querySelector<HTMLElement>('[data-ik-state]')!;
+      b.disabled = true;
+      st.textContent = L('আনছে… (এক মিনিট পর্যন্ত)', 'Fetching… (up to a minute)');
+      try {
+        const j = await o.call('/refs/own/ik/run', { method: 'POST', body: JSON.stringify({ ser: cur.id }) }) as { ik: Ik };
+        iks = { ...iks, [cur.id]: j.ik };
+        st.textContent = L(`${N(j.ik.n ?? 0)}টি এলো`, `${j.ik.n ?? 0} came`) + (j.ik.err ? ` · ⚠ ${j.ik.err}` : '');
+        refresh();
+      } catch (err) { st.textContent = (err as Error).message; }
       b.disabled = false;
     });
-    box.querySelector<HTMLInputElement>('[data-words]')?.addEventListener('change', async (e) => {
-      const f = (e.target as HTMLInputElement).files?.[0];
-      const st = box.querySelector<HTMLElement>('[data-words-state]')!;
-      if (!f) return;
-      try {
-        const j = JSON.parse(await f.text()) as { pairs?: { en: string; bn: string }[] };
-        const r = await o.call('/refs/own/glossary', { method: 'POST', body: JSON.stringify({ pairs: j.pairs ?? [] }) }) as { n: number };
-        st.textContent = L(`✓ ${N(r.n)}টি শব্দজোড়া রাখা হলো`, `✓ ${r.n} word pairs kept`);
-      } catch (err) { st.textContent = L('ফাইলটা পড়া গেল না', 'The file could not be read') + ` (${(err as Error).message})`; }
-    });
+    dlg.showModal();
   }
 
   /** the owner's list of reports: one line each, "DLR | ঢাকা ল রিপোর্টস | Dhaka Law Reports | 78 | 1949" */

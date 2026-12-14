@@ -36,8 +36,13 @@ export interface AssistantOptions {
   onSource?: (s: Source) => void;
   hello?: { bn: string; en: string };
   foot?: { bn: string; en: string };
-  /** a setting in the window's foot, e.g. sending names */
+  /** a setting in the window's settings (⚙), e.g. sending names */
   toggle?: { label: { bn: string; en: string }; get(): boolean; set(v: boolean): void };
+  /**
+   * the window's ⚙ settings (decisions.md 230): where to look (laws, judgments or both) and how long the answer is,
+   * sent with each question; `owner` draws the owner's own part (the research words) when the admin key is set
+   */
+  settings?: { scope?: boolean; length?: boolean; owner?: (box: HTMLElement, lang: 'bn' | 'en') => void };
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -49,6 +54,11 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
   let playing = '';
   let lang = o.lang;
   const L = (bn: string, en: string) => (lang === 'en' ? en : bn);
+  // the settings kept on this device (decisions.md 230)
+  const SET = o.store + '-set';
+  const set: { scope: 'all' | 'laws' | 'cases'; length: 'short' | 'long' } = { scope: 'all', length: 'short' };
+  try { Object.assign(set, JSON.parse(localStorage.getItem(SET) ?? '{}')); } catch { /* storage off */ }
+  const keepSet = () => { try { localStorage.setItem(SET, JSON.stringify(set)); } catch { /* storage off */ } };
   let talk: Turn[] = [];
   try { talk = JSON.parse(localStorage.getItem(o.store) ?? '[]'); } catch { talk = []; }
   const keep = () => { try { localStorage.setItem(o.store, JSON.stringify(talk.slice(-40))); } catch { /* storage off */ } };
@@ -62,17 +72,24 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
       <header class="pa-head"><span class="pa-logo" aria-hidden="true">✦</span>
         <div class="pa-who"><b data-name></b><small><span class="pa-dot"></span> <span data-tag></span></small></div>
         <div class="pa-lang" role="group"><button type="button" data-lang="en">EN</button><button type="button" data-lang="bn">বাং</button></div>
+        <button type="button" class="pa-icon" data-set data-testid="pa-set" aria-label="settings" aria-expanded="false">⚙</button>
         <button type="button" class="pa-icon" data-new data-testid="pa-new" aria-label="new">↺</button>
         <button type="button" class="pa-icon" data-close data-testid="pa-close" aria-label="close">✕</button></header>
+      <div class="pa-settings" data-settings data-testid="pa-settings" hidden>
+        <b data-set-title></b>
+        <label class="pa-row"><span data-vlabel></span> <select data-voice data-testid="pa-voice"><option value="f"></option><option value="m"></option><option value="device"></option></select></label>
+        ${o.settings?.scope ? '<label class="pa-row"><span data-slabel></span> <select data-scope data-testid="pa-scope"><option value="all"></option><option value="laws"></option><option value="cases"></option></select></label>' : ''}
+        ${o.settings?.length ? '<label class="pa-row"><span data-llabel></span> <select data-length data-testid="pa-length"><option value="short"></option><option value="long"></option></select></label>' : ''}
+        ${o.toggle ? '<label class="pa-row"><input type="checkbox" data-toggle data-testid="pa-toggle"> <span data-tlabel></span></label>' : ''}
+        <div data-owner-set></div>
+      </div>
       <div class="pa-body" data-body data-testid="pa-body"></div>
       <form class="pa-ask" data-form>
         <textarea rows="1" data-q data-testid="pa-q"></textarea>
         <button type="button" class="pa-icon pa-mic" data-mic data-testid="pa-mic" hidden aria-label="mic">🎙</button>
         <button type="submit" class="pa-send" data-testid="pa-send" aria-label="send">↑</button>
       </form>
-      <label class="pa-toggle"><span data-vlabel></span> <select data-voice data-testid="pa-voice"><option value="f"></option><option value="m"></option><option value="device"></option></select></label>
       <p class="pa-foot" data-foot></p>
-      ${o.toggle ? '<label class="pa-toggle"><input type="checkbox" data-toggle data-testid="pa-toggle"> <span data-tlabel></span></label>' : ''}
     </section>`;
   document.body.append(root);
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
@@ -91,6 +108,21 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
     const opts = root.querySelectorAll<HTMLOptionElement>('[data-voice] option');
     [L('অনলাইন কণ্ঠ — নারী', 'Online voice — woman'), L('অনলাইন কণ্ঠ — পুরুষ', 'Online voice — man'), L('ডিভাইসের কণ্ঠ', 'Device voice')].forEach((x, i) => (opts[i].textContent = x));
     root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+    $('[data-set-title]').textContent = L('সেটিংস', 'Settings');
+    $('[data-set]').setAttribute('aria-label', L('সেটিংস', 'Settings'));
+    if (o.settings?.scope) {
+      $('[data-slabel]').textContent = L('কোথায় খুঁজবে:', 'Look in:');
+      const so = root.querySelectorAll<HTMLOptionElement>('[data-scope] option');
+      [L('আইন ও রায়', 'Laws and judgments'), L('শুধু আইন', 'Laws only'), L('শুধু রায়', 'Judgments only')].forEach((x, i) => (so[i].textContent = x));
+    }
+    if (o.settings?.length) {
+      $('[data-llabel]').textContent = L('উত্তর:', 'Answer:');
+      const lo = root.querySelectorAll<HTMLOptionElement>('[data-length] option');
+      [L('ছোট', 'Short'), L('বিস্তারিত', 'In full')].forEach((x, i) => (lo[i].textContent = x));
+    }
+    const own = $('[data-owner-set]');
+    own.innerHTML = '';
+    if (o.settings?.owner && o.ownerKey?.()) o.settings.owner(own, lang);
   };
 
   /** an answer: [n] marks become small numbered chips that open the source */
@@ -133,7 +165,7 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
     busy(true);
     try {
       const key = o.ownerKey?.();
-      const r = await fetch(o.api + o.path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify({ ...(await o.request?.(text)), q: text, history, lang }), signal: AbortSignal.timeout(90000) });
+      const r = await fetch(o.api + o.path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify({ ...(await o.request?.(text)), q: text, history, lang, ...(o.settings?.scope ? { scope: set.scope } : {}), ...(o.settings?.length ? { length: set.length } : {}) }), signal: AbortSignal.timeout(90000) });
       const j = await r.json().catch(() => ({})) as { answer?: string; sources?: Source[]; error?: string };
       if (!r.ok || !j.answer) throw new Error(j.error || `${r.status}`);
       const a = o.answer ? o.answer(j as Record<string, unknown>) : { text: j.answer, sources: j.sources ?? [] };
@@ -284,6 +316,15 @@ export function mountAssistant(o: AssistantOptions): { open: (q?: string) => voi
     const sel = $<HTMLSelectElement>('[data-voice]');
     sel.value = voiceChoice(VOICE, 'f');
     sel.onchange = () => setVoiceChoice(VOICE, sel.value as VoiceChoice);
+  }
+  {
+    const b = $<HTMLButtonElement>('[data-set]');
+    const panel = $<HTMLElement>('[data-settings]');
+    b.onclick = () => { panel.hidden = !panel.hidden; b.setAttribute('aria-expanded', String(!panel.hidden)); };
+    const sc = root.querySelector<HTMLSelectElement>('[data-scope]');
+    if (sc) { sc.value = set.scope; sc.onchange = () => { set.scope = sc.value as typeof set.scope; keepSet(); }; }
+    const ln = root.querySelector<HTMLSelectElement>('[data-length]');
+    if (ln) { ln.value = set.length; ln.onchange = () => { set.length = ln.value as typeof set.length; keepSet(); }; }
   }
   if (o.toggle) {
     const t = $<HTMLInputElement>('[data-toggle]');

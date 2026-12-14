@@ -8,20 +8,29 @@
  * about ₹2.50. The owner turns it on and off, and changes the words and the number, on the shelf.
  */
 const API = 'https://api.indiankanoon.org';
+/**
+ * Each report its own fetch (decisions.md 230): ILR (kept under 'ik', as before) and AIR ('ik:AIR'), each with its
+ * words, its number a day and its on/off, set in that report's settings on the shelf. ILR runs at 02:40 Dhaka time,
+ * AIR an hour later (each in a run of its own, inside the free plan's 50 requests).
+ */
+export const IK_SERIES = ['ILR', 'AIR'];
+const keyOf = (ser) => (ser === 'AIR' ? 'ik:AIR' : 'ik');
 const DEF = { on: false, q: 'ILR Cal', daily: 10, page: 0, seen: [], day: '', n: 0, total: 0, err: '' };
+const defOf = (ser) => ({ ...DEF, q: ser === 'AIR' ? 'AIR Cal' : 'ILR Cal' });
+export const ikSer = (s) => (s === 'AIR' ? 'AIR' : 'ILR');
 
-export async function ikState(db) {
+export async function ikState(db, ser = 'ILR') {
   try {
-    const r = await db.prepare("SELECT v FROM own_kv WHERE k = 'ik'").first();
+    const r = await db.prepare('SELECT v FROM own_kv WHERE k = ?1').bind(keyOf(ser)).first();
     const v = r ? JSON.parse(r.v) : {};
-    return { ...DEF, ...v, seen: undefined, seenN: (v.seen ?? []).length };
-  } catch { return { ...DEF, seen: undefined, seenN: 0 }; }
+    return { ...defOf(ser), ...v, seen: undefined, seenN: (v.seen ?? []).length };
+  } catch { return { ...defOf(ser), seen: undefined, seenN: 0 }; }
 }
-async function load(db) {
-  const r = await db.prepare("SELECT v FROM own_kv WHERE k = 'ik'").first().catch(() => null);
-  return { ...DEF, ...(r ? JSON.parse(r.v) : {}) };
+async function load(db, ser) {
+  const r = await db.prepare('SELECT v FROM own_kv WHERE k = ?1').bind(keyOf(ser)).first().catch(() => null);
+  return { ...defOf(ser), ...(r ? JSON.parse(r.v) : {}) };
 }
-const save = (db, s) => db.prepare("INSERT INTO own_kv (k, v) VALUES ('ik', ?1) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(s)).run();
+export const ikSave = (db, ser, s) => db.prepare('INSERT INTO own_kv (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(keyOf(ser), JSON.stringify(s)).run();
 
 /** the text of Indian Kanoon's judgment HTML: paragraphs kept, tags and entities gone */
 export function ikText(html) {
@@ -45,10 +54,12 @@ export function airCite(text) {
  * The day's fetch. Runs when the fetch is on, the token is set and today has not run yet (or `force`). Returns the
  * state as kept: how many came today, in all, and the last error.
  */
-export async function ikRun(env, now, { get = fetch, force = false } = {}) {
+export async function ikRun(env, now, { get = fetch, force = false, ser = 'ILR' } = {}) {
+  ser = ikSer(ser);
   const db = env.LAWS_DB;
   if (!db) return { err: 'the laws database is not set' };
-  const s = await load(db);
+  const s = await load(db, ser);
+  const save = (d, x) => ikSave(d, ser, x);
   const day = new Date(now).toISOString().slice(0, 10);
   if (!env.IK_API_TOKEN) { s.err = 'IK_API_TOKEN is not set on the Worker'; await save(db, s); return { ...s, seen: undefined }; }
   if (!force && (!s.on || s.day === day)) return { ...s, seen: undefined };
@@ -58,6 +69,9 @@ export async function ikRun(env, now, { get = fetch, force = false } = {}) {
     return r.json();
   };
   const seen = new Set(s.seen ?? []);
+  // a judgment the other report's fetch took already is not taken (or paid for) again
+  const other = await load(db, ser === 'AIR' ? 'ILR' : 'AIR');
+  const taken = new Set(other.seen ?? []);
   let n = 0;
   s.err = '';
   try {
@@ -67,22 +81,24 @@ export async function ikRun(env, now, { get = fetch, force = false } = {}) {
       for (const d of docs) {
         if (n >= s.daily) break;
         const tid = String(d.tid ?? '');
-        if (!tid || seen.has(tid)) continue;
+        if (!tid || seen.has(tid) || taken.has(tid)) continue;
         const doc = await call(`/doc/${tid}/`);
         const text = ikText(doc.doc);
         const title = ikText(doc.title ?? d.title).slice(0, 400);
         const date = String(doc.publishdate ?? d.publishdate ?? '').slice(0, 10);
         const year = +date.slice(0, 4) || null;
         // both citations when the judgment names both: it then shows under AIR and under ILR
-        const cite = [ilrCite(text) || ilrCite(d.headline), airCite(text) || airCite(d.headline)].filter(Boolean).join('; ') || `ILR (Indian Kanoon ${tid})`;
+        const ilr = ilrCite(text) || ilrCite(d.headline);
+        const air = airCite(text) || airCite(d.headline);
+        const cite = (ser === 'AIR' ? [air, ilr] : [ilr, air]).filter(Boolean).join('; ') || `${ser} (Indian Kanoon ${tid})`;
         await db.prepare('INSERT INTO own_refs (cite, title, div, year, date, bench, parties, secs, kw, src, text, sum, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)')
-          .bind(cite, title, '', year, date, '[]', '', '[]', '["Indian Kanoon"]', cite.startsWith('AIR') ? 'AIR' : 'ILR',
+          .bind(cite, title, '', year, date, '[]', '', '[]', '["Indian Kanoon"]', cite.startsWith('AIR') ? 'AIR' : cite.startsWith('ILR') ? 'ILR' : ser,
             `Source: Indian Kanoon (indiankanoon.org/doc/${tid}/), ${String(doc.docsource ?? d.docsource ?? '').slice(0, 120)}\n\n${text}`.slice(0, 400000), null, new Date(now).toISOString()).run();
         seen.add(tid);
         n++;
       }
       // this page is used up: the next one next time
-      if (docs.every((d) => seen.has(String(d.tid ?? ''))) || !docs.length) s.page++;
+      if (docs.every((d) => seen.has(String(d.tid ?? '')) || taken.has(String(d.tid ?? ''))) || !docs.length) s.page++;
       if (!docs.length) break;
     }
   } catch (e) { s.err = String(e?.message ?? e).slice(0, 200); }
