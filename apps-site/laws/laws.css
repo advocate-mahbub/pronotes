@@ -198,6 +198,8 @@
 .lb-part span { opacity: .7; font-size: 12px; }
 .lb-part[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
 .lb-judg { max-height: 70vh; overflow: auto; padding-right: 4px; }
+.lb-case-roles .lb-judg { max-height: none; overflow: visible; padding-right: 0; }
+.lb-case-roles .lb-parts { position: sticky; top: 0; z-index: 5; padding: 6px 0; background: var(--bg, #fff); }
 .lb-para { margin: 0 0 8px; padding: 6px 9px; border-radius: 6px; line-height: 1.75; text-align: justify; }
 .p-F { background: #fdf0b6; } .p-I { background: #f6c3c0; } .p-P { background: #d6f5c4; } .p-R { background: #dedbb0; }
 .p-L { background: #cfe3f5; } .p-C { background: #c6dbe6; } .p-J { background: #f8dfe0; } .p-O { background: #d9d6d2; } .p-X { background: transparent; border: 1px dashed var(--line); }

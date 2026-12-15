@@ -366,6 +366,15 @@ Make it (Cloudflare → R2 → Create bucket, the same name) and run **Court wor
 * **The research words.** ProNotes → Dictionary → ⋯ → "Download research words" gives a JSON file of the owner's
   English ⇄ Bangla word pairs; the report shelf → "The research assistant's words" takes it (kept in D1, `own_kv`).
 
+## A judgment by its parts (decisions.md 236)
+
+A judgment's page (`/laws/case/`) shows a marked judgment's paragraphs coloured by part, as on Indian Kanoon: facts,
+issues, the two sides' arguments, the law, precedents, the court's reasoning, the conclusion; pressing a part shows
+it alone. The owner presses "রঙিন ভাগ করুন" once per judgment (Gemini, 40 paragraphs a call). A SCOB judgment's marks
+are kept in D1 (`scob_roles`) and read by everyone: `GET /law/case/roles?id=19-AD-125`; `POST /law/case/roles
+{ id, redo }` with the admin key marks it. The owner's own references keep theirs in `own_roles` (223), on the
+owner's device only.
+
 ## The Google Drive inbox (decisions.md 235)
 
 Judgments put in one Google Drive folder come into "Many judgments at once" (report shelf → "+ অনেক রায়" →

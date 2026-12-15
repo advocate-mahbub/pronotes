@@ -35,7 +35,7 @@ import { handle as speak } from './speak.js';
 import { handle as drafts } from './drafts.js';
 import { sendMail } from './mail.js';
 import { handle as lawSection, handleFull as lawFull } from './law-section.js';
-import { handleSearch as lawSearch, handleText as lawText, handleSum as lawSum, handleSums as lawSums, handleCase as lawCase } from './law-text.js';
+import { handleSearch as lawSearch, handleText as lawText, handleSum as lawSum, handleSums as lawSums, handleCase as lawCase, handleCaseRoles as lawCaseRoles } from './law-text.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** the news portal's trigger in wrangler.toml */
@@ -148,6 +148,13 @@ async function route(req, env, ctx, url) {
     }
     if (url.pathname === '/law/sums') {
       return lawSums(url, (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': status === 200 ? 'public, max-age=120' : 'no-store' }) }), env);
+    }
+    if (url.pathname === '/law/case/roles') {
+      // a judgment's parts (decisions.md 236): read by all, marked at the owner's press
+      const auth = req.headers.get('Authorization') ?? '';
+      const owner = !!env.ADMIN_KEY && auth.startsWith('Bearer ') && (await same(auth.slice(7), env.ADMIN_KEY));
+      const out = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: headers(req, { 'Cache-Control': req.method === 'GET' && body?.paras ? 'public, max-age=300' : 'no-store' }) });
+      try { return await lawCaseRoles(req, url, out, env, owner); } catch (e) { if (e instanceof LimitError) throw e; return out({ error: String(e?.message ?? e).slice(0, 200) }, 502); }
     }
     if (url.pathname === '/law/case') {
       // a judgment's text changes only when its volume is read again: a day's cache (decisions.md 232)

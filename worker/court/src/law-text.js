@@ -1,3 +1,6 @@
+/* global fetch -- a Cloudflare Worker: its built-in */
+import { rolesOf } from './own-refs.js';
+
 /**
  * Searching inside the laws (decisions.md 206): the laws' own text, section by section, kept in the owner's D1
  * database (binding LAWS_DB) by tools/build-law-text.mjs. Public laws only; nothing of the reader is kept.
@@ -99,4 +102,32 @@ export async function handleCase(url, json, env) {
   } catch {
     return json({ found: false, why: 'no judgment’s text is kept yet' }, 200);
   }
+}
+
+/**
+ * A SCOB judgment by its parts (decisions.md 236), as the owner's own references are (223): each paragraph marked
+ * facts, issues, the two sides' arguments, the law, precedents, the court's reasoning or the conclusion. Marked once,
+ * at the owner's press, and kept in D1 (scob_roles); everyone reads the marks.
+ *   GET  /law/case/roles?id=19-AD-125 → { paras: [{ r, t }] | null, model, at }
+ *   POST /law/case/roles { id, redo } (owner) → the same, marked now (or again)
+ */
+export async function handleCaseRoles(req, url, json, env, owner, get = fetch) {
+  const db = env.LAWS_DB;
+  const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+  const id = String(req.method === 'POST' ? b.id ?? '' : url.searchParams.get('id') ?? '');
+  if (!/^\d{1,3}-(AD|HCD)-\d{1,5}$/.test(id)) return json({ error: 'id is a SCOB case, as 19-AD-125' }, 400);
+  if (!db) return json({ paras: null }, 200);
+  let kept = null;
+  try { kept = await db.prepare('SELECT paras, model, at FROM scob_roles WHERE id = ?1').bind(id).first(); } catch { /* no marks kept yet */ }
+  const back = (k) => json(k ? { paras: JSON.parse(k.paras), model: k.model, at: k.at } : { paras: null });
+  if (req.method !== 'POST' || (kept && !b.redo)) return back(kept);
+  if (!owner) return json({ error: 'admin key needed' }, 401);
+  if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY is not set on the Worker' }, 503);
+  const r = await db.prepare('SELECT text FROM scob_text WHERE id = ?1').bind(id).first().catch(() => null);
+  if (!r || String(r.text ?? '').length < 300) return json({ error: 'this judgment’s text is not kept yet' }, 404);
+  const { paras, model } = await rolesOf(env, String(r.text), get);
+  const at = new Date().toISOString();
+  await db.prepare('CREATE TABLE IF NOT EXISTS scob_roles (id TEXT PRIMARY KEY, paras TEXT NOT NULL, model TEXT, at TEXT)').run();
+  await db.prepare('INSERT INTO scob_roles (id, paras, model, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET paras = excluded.paras, model = excluded.model, at = excluded.at').bind(id, JSON.stringify(paras), model, at).run();
+  return json({ paras, model, at });
 }
