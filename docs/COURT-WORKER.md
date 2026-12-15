@@ -366,6 +366,30 @@ Make it (Cloudflare → R2 → Create bucket, the same name) and run **Court wor
 * **The research words.** ProNotes → Dictionary → ⋯ → "Download research words" gives a JSON file of the owner's
   English ⇄ Bangla word pairs; the report shelf → "The research assistant's words" takes it (kept in D1, `own_kv`).
 
+## The Google Drive inbox (decisions.md 235)
+
+Judgments put in one Google Drive folder come into "Many judgments at once" (report shelf → "+ অনেক রায়" →
+"Google Drive inbox"). The Worker only lists the folder's new PDF and text files (`GET /refs/own/drive`, up to 50 a
+round) and hands each file to the owner's device (`GET /refs/own/drive/file?id=`); the device reads it, as with
+picked files. The ones kept are marked taken in D1 (`own_drive`), so nothing in Drive is moved or changed and a file
+not kept comes again next time. The Worker signs in as a Google **service account** with read-only Drive
+(`drive.readonly`), and sees only what is shared with that account.
+
+Setting it up, once:
+1. console.cloud.google.com → a new project (e.g. "pronotes-inbox") → APIs & Services → Library → **Google Drive
+   API** → Enable.
+2. IAM & Admin → Service Accounts → Create service account (e.g. "pronotes-inbox"); no roles, no users to add.
+3. The account → Keys → Add key → Create new key → JSON. A file downloads: this is the key. Keep it off GitHub.
+4. In Google Drive make a folder ("ProNotes Inbox") → Share → the service account's email
+   (…@….iam.gserviceaccount.com) → **Viewer**, without notifying.
+5. Cloudflare → Workers & Pages → pronotes-court → Settings → Variables and Secrets → add **secret**
+   `GOOGLE_SA_KEY` (the JSON file's whole text) and **secret** `DRIVE_INBOX_ID` (the folder's link or its id).
+   Then delete the downloaded JSON file from the device.
+
+Without the two secrets the button says which one is missing. If the folder is not shared, it says to share it with
+the service account's email. Google's Drive API has no charge at these numbers; the Worker makes one sign-in an hour,
+one list call a round and one call a file.
+
 ## Inside the free plan (decisions.md 228)
 
 `src/budget.js` counts every KV, D1 and R2 call and keeps the counts in D1 (`budget` table, in `LAWS_DB`). Against

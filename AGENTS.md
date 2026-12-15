@@ -103,7 +103,8 @@ These rules are critical; seemingly harmless text normalization can corrupt the 
 - Indian Kanoon (decision 221): only through its paid API with the owner's IK_API_TOKEN, never by reading indiankanoon.org's pages; what comes is the owner's own reference (D1), never published. The research words file holds word pairs only, never a dictionary's definitions.
 - Newspaper PDFs are for the owner's own collection, not for circulation. archive.org gets only public and government documents — never purchased law-report pages (DLR, BLR …) or client papers. SCOB data is the Supreme Court's public bulletin; the judgments stay on supremecourt.gov.bd.
 - Do not scrape ainjibi.bd, automate WhatsApp around its spam checks, build hidden WhatsApp checkers, or scrape Facebook/LinkedIn behind a login (decisions 161, 172, 173, 190).
-- Worker secrets (`ADMIN_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `NEWS_INBOX_KEY`, `IA_ACCESS_KEY`, `IA_SECRET_KEY`) are set in Cloudflare only; never in the repository, a workflow file or a chat.
+- Worker secrets (`ADMIN_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `NEWS_INBOX_KEY`, `IA_ACCESS_KEY`, `IA_SECRET_KEY`, `GOOGLE_SA_KEY`, `DRIVE_INBOX_ID`) are set in Cloudflare only; never in the repository, a workflow file or a chat.
+- The Google Drive inbox (decision 235): read only (`drive.readonly`) through a service account that sees only the one folder shared with it; nothing in Drive is moved or changed. No Google account detail, key or folder link goes into the repository; tests use a made-up key.
 
 ## 7. UI and accessibility rules
 

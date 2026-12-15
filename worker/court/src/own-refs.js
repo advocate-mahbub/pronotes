@@ -1,4 +1,4 @@
-/* global fetch -- a Cloudflare Worker: its built-in */
+/* global fetch, Response, Headers -- a Cloudflare Worker: its built-ins */
 /**
  * The owner's own references (decisions.md 209): law-report pages (DLR, MLR, BLD …), judgments and notes the owner
  * adds from copies they hold — a photo, a scan, a PDF, or pasted text. Gemini reads the page (OCR), fills in the
@@ -9,6 +9,8 @@
  *   POST   /refs/own        { id?, cite, title, div, year, date, bench, parties, secs, kw, src, text, sum }  → { id }
  *                                (a new one that is the same judgment as a kept one joins it: { id, merged, cite }; 233)
  *   POST   /refs/own/same   { cite, title, date, text } → { id, cite, title }: kept already? (adding many, 233)
+ *   GET    /refs/own/drive  → { on, email, total, files: [{ id, name, size, mime }] }: the Drive inbox's new files (235)
+ *   GET    /refs/own/drive/file?id=  → the file's bytes;  POST /refs/own/drive/done { files: [{ id, name, ref }] }: taken
  *   GET    /refs/own?m=<FTS match>&limit=  → the list (newest first without m), without the full text
  *   GET    /refs/own/one?id=               → one, with its text
  *   DELETE /refs/own?id=
@@ -30,6 +32,7 @@ import { volOf, citesOf, citeParts } from './reports.js';
 import { judgmentPrompt, usable, checkCited, JUDG_SHAPE, JUDG_FIELDS } from '../../../tools/summary-prompts.mjs';
 import { ikRun, ikState, ikSave, ikSer } from './ik.js';
 import { caseNosOf, sameAs, placesOf, setKeys, KEYS_SCHEMA } from './ref-keys.js';
+import { DRIVE_SCHEMA, inbox, file as driveFile, done as driveDone } from './drive.js';
 
 export { volOf, citesOf, caseNosOf, sameAs, placesOf };
 
@@ -38,6 +41,7 @@ const SCHEMA = [
      bench TEXT, parties TEXT, secs TEXT, kw TEXT, src TEXT, text TEXT, sum TEXT, at TEXT)`,
   `CREATE TABLE IF NOT EXISTS own_kv (k TEXT PRIMARY KEY, v TEXT)`,
   ...KEYS_SCHEMA,
+  ...DRIVE_SCHEMA,
   `CREATE TABLE IF NOT EXISTS own_roles (id INTEGER PRIMARY KEY, paras TEXT NOT NULL, model TEXT, at TEXT)`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS own_fts USING fts5(title, cite, kw, secs, text, content='own_refs', content_rowid='id', tokenize='trigram')`,
   `CREATE TRIGGER IF NOT EXISTS own_ai AFTER INSERT ON own_refs BEGIN INSERT INTO own_fts(rowid, title, cite, kw, secs, text) VALUES (new.id, new.title, new.cite, new.kw, new.secs, new.text); END`,
@@ -228,6 +232,14 @@ export async function handle(req, env, url, json, same, get = fetch) {
     }
     if (!db) return json({ error: 'the laws database is not set (LAWS_D1_ID)' }, 503);
     await ensure(db);
+    // the owner's Google Drive inbox (decisions.md 235): its new files, one file's bytes, the files taken
+    if (path === '/refs/own/drive' && req.method === 'GET') return json(await inbox(env, db, get));
+    if (path === '/refs/own/drive/file' && req.method === 'GET') {
+      const r = await driveFile(env, url.searchParams.get('id') ?? '', get);
+      const h = json(null)?.headers;
+      return new Response(r.body, { headers: { ...(h ? Object.fromEntries(new Headers(h)) : {}), 'Content-Type': r.headers.get('Content-Type') ?? 'application/octet-stream', 'Cache-Control': 'no-store' } });
+    }
+    if (path === '/refs/own/drive/done' && req.method === 'POST') return json({ n: await driveDone(db, (await req.json().catch(() => ({}))).files) });
     // adding many at once (decisions.md 233): is this one kept already? and its citations as they will be kept
     if (path === '/refs/own/same' && req.method === 'POST') {
       const c = clean(await req.json().catch(() => ({})));
@@ -403,6 +415,6 @@ export async function handle(req, env, url, json, same, get = fetch) {
     }
     return json({ error: 'not found' }, 404);
   } catch (e) {
-    return json({ error: String(e?.message ?? e).slice(0, 200) }, /fts5|MATCH/i.test(String(e?.message)) ? 400 : 500);
+    return json({ error: String(e?.message ?? e).slice(0, 200) }, e?.status ?? (/fts5|MATCH/i.test(String(e?.message)) ? 400 : 500));
   }
 }

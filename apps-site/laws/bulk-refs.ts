@@ -11,9 +11,13 @@ import { fixBrokenBangla } from '../../src/convert';
 import { pageJpeg } from './vol-import';
 import { parseRef, linesOf, type Parsed } from './ref-parse';
 import type { Words } from './refs-view';
+import { ownerKey } from './own-refs';
 
 type Call = (path: string, init?: RequestInit) => Promise<unknown>;
-interface Row { file: string; p: Parsed | null; err: string; same?: { id: number; cite: string; title: string }; done?: string }
+/** a file to read: picked on the device, or in the owner's Drive inbox (decisions.md 235) */
+interface Src { name: string; get: () => Promise<File>; drive?: string }
+interface Row { file: string; drive?: string; p: Parsed | null; err: string; same?: { id: number; cite: string; title: string }; done?: string; ref?: number }
+interface Inbox { on: boolean; email?: string; why?: string; error?: string; total?: number; files?: { id: string; name: string; size: number; mime: string }[] }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** a PDF's text, page by page, with a blank line between paragraphs; '' for a scanned one */
@@ -34,7 +38,14 @@ async function pdfText(f: File): Promise<{ text: string; pages: number; doc: Awa
   return { text: out.join('\n\n'), pages: doc.numPages, doc };
 }
 
-export function bulkRefs(o: { call: Call; w: Words; done: () => void }): void {
+/** a file's bytes from the Worker (the Drive inbox), with the owner's key */
+async function raw(api: string, path: string): Promise<Blob> {
+  const r = await fetch(api + path, { headers: { Authorization: 'Bearer ' + ownerKey() }, signal: AbortSignal.timeout(120000) });
+  if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error || `Worker ${r.status}`);
+  return r.blob();
+}
+
+export function bulkRefs(o: { call: Call; api: string; w: Words; done: () => void }): void {
   const { L, N, esc } = o.w;
   document.querySelector('.lb-bulk-dlg')?.remove();
   const d = document.createElement('dialog');
@@ -42,7 +53,9 @@ export function bulkRefs(o: { call: Call; w: Words; done: () => void }): void {
   d.dataset.testid = 'lb-bulk';
   d.innerHTML = `<form method="dialog" class="lb-own-form"><h3>${L('অনেক রায় একসাথে', 'Many judgments at once')}</h3>
     <p class="lb-src">${L('প্রতিটা PDF একটা রায়। Indian Kanoon, BD Law Reference বা সুপ্রিম কোর্টের সাইট থেকে নামানো PDF সরাসরি পড়া যায়; স্ক্যান করা হলে AI পড়বে। একই রায় আগে থাকলে নতুন সাইটেশন তার সাথে যোগ হয়, লেখা একবারই থাকে। সাইটেশন না থাকলে “Unreported” — পরে এডিট করে বসানো যাবে, বা সেই রায় কোনো রিপোর্ট থেকে এলে নিজেই বসে যাবে।', 'Each PDF is one judgment. PDFs saved from Indian Kanoon, BD Law Reference or the Supreme Court’s site are read directly; a scanned one is read by AI. A judgment kept already gets the new citations, its text kept once. Without a citation it is “Unreported” — edit it later, or it is filled in when the same judgment comes from a report.')}</p>
-    <input type="file" accept="application/pdf,.pdf,text/plain,.txt" multiple data-testid="lb-bulk-files">
+    <div class="lb-bulk-from"><input type="file" accept="application/pdf,.pdf,text/plain,.txt" multiple data-testid="lb-bulk-files">
+      <button type="button" class="lb-chip-btn" data-drive data-testid="lb-bulk-drive">Google Drive ${L('ইনবক্স', 'inbox')}</button></div>
+    <p class="lb-src" data-drive-say data-testid="lb-bulk-drive-say" hidden></p>
     <p class="lb-src" data-state data-testid="lb-bulk-state"></p>
     <ol class="lb-bulk-list" data-list data-testid="lb-bulk-list"></ol>
     <div class="lb-adv-go"><button type="button" class="lb-chip-btn" data-cancel>${L('বন্ধ', 'Close')}</button><button type="button" class="lb-chip-btn" data-save data-testid="lb-bulk-save" disabled>${L('সব সংরক্ষণ', 'Keep all')}</button></div></form>`;
@@ -65,15 +78,17 @@ export function bulkRefs(o: { call: Call; w: Words; done: () => void }): void {
     saveBtn.disabled = busy || !rows.some((r) => r.p && !r.done);
   };
   d.querySelector('[data-cancel]')!.addEventListener('click', () => { d.remove(); if (rows.some((r) => r.done)) o.done(); });
-  d.querySelector<HTMLInputElement>('[data-testid=lb-bulk-files]')!.addEventListener('change', async (e) => {
-    const files = [...((e.target as HTMLInputElement).files ?? [])];
-    rows = files.map((f) => ({ file: f.name, p: null, err: '' }));
+  /** the files read one by one, each checked against what is kept */
+  const run = async (srcs: Src[]) => {
+    if (busy) return;
+    rows = srcs.map((x) => ({ file: x.name, drive: x.drive, p: null, err: '' }));
     busy = true;
     paint();
-    for (const [i, f] of files.entries()) {
-      state.textContent = L(`পড়ছে ${N(i + 1)}/${N(files.length)}…`, `Reading ${i + 1}/${files.length}…`);
+    for (const [i, x] of srcs.entries()) {
+      state.textContent = L(`পড়ছে ${N(i + 1)}/${N(srcs.length)}…`, `Reading ${i + 1}/${srcs.length}…`);
       const r = rows[i];
       try {
+        const f = await x.get();
         let text = '';
         if (/\.txt$/i.test(f.name) || f.type === 'text/plain') text = await f.text();
         else {
@@ -102,7 +117,29 @@ export function bulkRefs(o: { call: Call; w: Words; done: () => void }): void {
     busy = false;
     state.textContent = L(`${N(rows.filter((r) => r.p).length)}টি পড়া হলো — সাইটেশন মিলিয়ে নিয়ে “সব সংরক্ষণ”।`, `${rows.filter((r) => r.p).length} read — check the citations, then “Keep all”.`);
     paint();
+  };
+  d.querySelector<HTMLInputElement>('[data-testid=lb-bulk-files]')!.addEventListener('change', (e) => {
+    void run([...((e.target as HTMLInputElement).files ?? [])].map((f) => ({ name: f.name, get: async () => f })));
   });
+  // the Drive inbox: its new files, through the Worker (decisions.md 235)
+  const say = d.querySelector<HTMLElement>('[data-drive-say]')!;
+  d.querySelector('[data-drive]')!.addEventListener('click', async () => {
+    if (busy) return;
+    say.hidden = false;
+    say.textContent = L('Drive দেখছে…', 'Looking in Drive…');
+    try {
+      const j = await o.call('/refs/own/drive') as Inbox;
+      if (!j.on) { say.textContent = L(`Drive সংযোগ এখনো সেট করা হয়নি (Worker-এ ${j.why ?? 'GOOGLE_SA_KEY'} নেই)।`, `The Drive link is not set up yet (the Worker has no ${j.why ?? 'GOOGLE_SA_KEY'}).`); return; }
+      if (j.error === 'folder') { say.textContent = L(`ফোল্ডারটা পাওয়া গেল না — ফোল্ডারটা ${j.email} ঠিকানার সাথে Viewer হিসেবে শেয়ার করুন, আর DRIVE_INBOX_ID মিলিয়ে দেখুন।`, `The folder was not found — share it with ${j.email} as Viewer, and check DRIVE_INBOX_ID.`); return; }
+      const files = j.files ?? [];
+      if (!files.length) { say.textContent = L('Drive ইনবক্সে নতুন কিছু নেই।', 'Nothing new in the Drive inbox.'); return; }
+      say.textContent = (j.total ?? 0) > files.length
+        ? L(`Drive-এ ${N(j.total!)}টি নতুন; এবার প্রথম ${N(files.length)}টি।`, `${j.total} new in Drive; the first ${files.length} now.`)
+        : L(`Drive-এ ${N(files.length)}টি নতুন।`, `${files.length} new in Drive.`);
+      void run(files.map((f) => ({ name: f.name, drive: f.id, get: async () => new File([await raw(o.api, `/refs/own/drive/file?id=${encodeURIComponent(f.id)}`)], f.name, { type: f.mime }) })));
+    } catch (err) { say.textContent = `⚠ ${(err as Error).message}`; }
+  });
+
   saveBtn.addEventListener('click', async () => {
     busy = true;
     paint();
@@ -112,11 +149,15 @@ export function bulkRefs(o: { call: Call; w: Words; done: () => void }): void {
       try {
         const p = r.p;
         const j = await o.call('/refs/own', { method: 'POST', body: JSON.stringify({ cite: p.cite, title: p.title, div: p.div, year: p.year, date: p.date, bench: p.bench, src: p.src, text: p.text, secs: [], kw: [], sum: null }) }) as { id: number; merged?: boolean };
+        r.ref = j.id;
         r.done = j.merged ? L('✓ আগেরটার সাথে যোগ হলো', '✓ Joined the kept one') : L('✓ রাখা হলো', '✓ Kept');
         n++;
       } catch (err) { r.err = (err as Error).message; }
       paint();
     }
+    // the Drive files kept are marked taken, so they do not come again; the ones not kept stay for next time
+    const taken = rows.filter((r) => r.drive && r.ref).map((r) => ({ id: r.drive, name: r.file, ref: r.ref }));
+    if (taken.length) await o.call('/refs/own/drive/done', { method: 'POST', body: JSON.stringify({ files: taken }) }).catch(() => undefined);
     busy = false;
     state.textContent = L(`✓ ${N(n)}টি রাখা হলো`, `✓ ${n} kept`);
     paint();

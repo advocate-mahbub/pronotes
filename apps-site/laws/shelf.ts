@@ -151,7 +151,7 @@ export function shelf(o: { api: string; owner: boolean; w: Words; scob: () => Re
     box.querySelector('[data-shelf-edit]')?.addEventListener('click', () => arrange(box));
     box.querySelector('[data-ser-set]')?.addEventListener('click', () => settings(box, cur));
     box.querySelector('[data-add-book]')?.addEventListener('click', () => addBook(box));
-    box.querySelector('[data-bulk]')?.addEventListener('click', () => { void import('./bulk-refs').then((m) => m.bulkRefs({ call: o.call, w: o.w, done: () => { refresh(); void loadOwner(() => { if (lastBox?.isConnected) draw(lastBox); }); } })); });
+    box.querySelector('[data-bulk]')?.addEventListener('click', () => { void import('./bulk-refs').then((m) => m.bulkRefs({ call: o.call, api: o.api, w: o.w, done: () => { refresh(); void loadOwner(() => { if (lastBox?.isConnected) draw(lastBox); }); } })); });
     box.querySelector('[data-add-vol]')?.addEventListener('click', () => { void save(list.filter((x) => x.id !== 'SCOB').map((x) => (x.id === cur.id ? { ...x, vols: Math.max(x.vols, ...Object.keys(counts[key] ?? {}).map(Number), 0) + 1 } : x)), box); });
 
     const out = box.querySelector<HTMLElement>('.lb-vol-list')!;
