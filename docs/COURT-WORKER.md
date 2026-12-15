@@ -286,6 +286,9 @@ Supreme Court's own PDFs). `POST /refs/own/same` says whether the judgment is ke
 new judgment that is the same as a kept one (a shared report place, or an "Unreported" one with the same case number
 and date) joins it: the citations are put together (`joinCites`), the text kept once, `{ id, merged: true }` back;
 `merge: false` keeps it as new. No summary is written while adding many; each has its own "write it now".
+Finding "the same judgment" reads only its keys (decisions.md 234): `own_keys` holds each reference's cited places
+("p:DLR|45|12") and case numbers ("n:civil revision 7 2020"), put with every save (`worker/court/src/ref-keys.js`). The
+keys of references kept before are made once, the first time, and marked done in `own_kv` (`keys`).
 
 Nothing to set up beyond what is already there: the Worker's `GEMINI_API_KEY` secret and the D1 binding
 (`LAWS_D1_ID`). On the law book the "Your references" part appears only on a device with the admin key

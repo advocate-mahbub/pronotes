@@ -94,3 +94,32 @@ describe('kept once', () => {
     expect(e.b.merged).toBeFalsy();
   });
 });
+
+describe('found by its keys, not by reading every kept one (decisions.md 234)', () => {
+  it('keys of references kept before are made once; then only the keys are read; a removed one goes with its keys', async () => {
+    const base = d1();
+    const asked: string[] = [];
+    const db = { ...base, prepare: (sql: string) => { asked.push(sql); return base.prepare(sql); } };
+    const env = { ADMIN_KEY: 'k', LAWS_DB: db, GEMINI_API_KEY: 'g' };
+    const call = async (method: string, path: string, b?: unknown) => {
+      const u = new URL('https://w.test' + path);
+      const r = new Request(u, { method, headers: { Authorization: 'Bearer k', 'Content-Type': 'application/json' }, ...(b ? { body: JSON.stringify(b) } : {}) });
+      return handle(r, env, u, json, same) as Promise<{ b: Record<string, unknown>; status: number }>;
+    };
+    // two kept the old way: no keys, no mark
+    await call('GET', '/refs/own');
+    await base.prepare("INSERT INTO own_refs (cite, title, src, text) VALUES ('45 DLR (AD) 12', 'Karim Vs. Rahim', 'DLR', 'Civil Appeal No. 3 of 1990'), ('Unreported: Writ Petition No. 9 of 2019, HCD, 01.01.2020', 'A Vs. B', 'UNREPORTED', 'Writ Petition No. 9 of 2019')").run();
+    await base.prepare("DELETE FROM own_keys").run();
+    await base.prepare("DELETE FROM own_kv WHERE k = 'keys'").run();
+    const at = asked.length;
+    const whole = () => asked.slice(at).filter((q) => /FROM own_refs\s*$/.test(q.trim())).length;
+    expect((await call('POST', '/refs/own/same', { cite: '45 DLR (AD) 12; 20 BLD 5' })).b.id).toBe(1);
+    expect(whole()).toBe(1);
+    expect((await call('POST', '/refs/own/same', { cite: '74 DLR 300', text: 'Writ Petition No. 9 of 2019', date: '01.01.2020' })).b.id).toBe(2);
+    expect((await call('POST', '/refs/own/same', { cite: '99 DLR 1' })).b.id).toBe(0);
+    expect(whole()).toBe(1);
+    await call('DELETE', '/refs/own?id=1');
+    expect((await base.prepare('SELECT COUNT(*) AS n FROM own_keys WHERE id = 1').first() as { n: number }).n).toBe(0);
+    expect((await call('POST', '/refs/own/same', { cite: '45 DLR (AD) 12' })).b.id).toBe(0);
+  });
+});

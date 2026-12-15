@@ -7,6 +7,8 @@
  * it lands on the report shelf by itself. Cost at the API's prices: a search ₹0.50, a judgment ₹0.20 — ten a day is
  * about ₹2.50. The owner turns it on and off, and changes the words and the number, on the shelf.
  */
+import { setKeys } from './ref-keys.js';
+
 const API = 'https://api.indiankanoon.org';
 /**
  * Each report its own fetch (decisions.md 230): ILR (kept under 'ik', as before) and AIR ('ik:AIR'), each with its
@@ -91,9 +93,11 @@ export async function ikRun(env, now, { get = fetch, force = false, ser = 'ILR' 
         const ilr = ilrCite(text) || ilrCite(d.headline);
         const air = airCite(text) || airCite(d.headline);
         const cite = (ser === 'AIR' ? [air, ilr] : [ilr, air]).filter(Boolean).join('; ') || `${ser} (Indian Kanoon ${tid})`;
-        await db.prepare('INSERT INTO own_refs (cite, title, div, year, date, bench, parties, secs, kw, src, text, sum, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)')
+        const kept = await db.prepare('INSERT INTO own_refs (cite, title, div, year, date, bench, parties, secs, kw, src, text, sum, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) RETURNING id')
           .bind(cite, title, '', year, date, '[]', '', '[]', '["Indian Kanoon"]', cite.startsWith('AIR') ? 'AIR' : cite.startsWith('ILR') ? 'ILR' : ser,
-            `Source: Indian Kanoon (indiankanoon.org/doc/${tid}/), ${String(doc.docsource ?? d.docsource ?? '').slice(0, 120)}\n\n${text}`.slice(0, 400000), null, new Date(now).toISOString()).run();
+            `Source: Indian Kanoon (indiankanoon.org/doc/${tid}/), ${String(doc.docsource ?? d.docsource ?? '').slice(0, 120)}\n\n${text}`.slice(0, 400000), null, new Date(now).toISOString()).first();
+        // its keys, so a judgment added later finds it (decisions.md 234)
+        if (kept?.id) await db.batch(setKeys(db, kept.id, { cite, title, text }));
         seen.add(tid);
         n++;
       }

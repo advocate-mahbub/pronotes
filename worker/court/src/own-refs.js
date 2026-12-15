@@ -26,16 +26,18 @@
  *   POST   /refs/own/vol/ocr   { files: [{ mime, data }] }          → each page picture's words (a scanned volume; 222)
  */
 import { MODELS } from './news/stories.js';
-import { volOf, citesOf, latinReports, citeParts } from './reports.js';
+import { volOf, citesOf, citeParts } from './reports.js';
 import { judgmentPrompt, usable, checkCited, JUDG_SHAPE, JUDG_FIELDS } from '../../../tools/summary-prompts.mjs';
 import { ikRun, ikState, ikSave, ikSer } from './ik.js';
+import { caseNosOf, sameAs, placesOf, setKeys, KEYS_SCHEMA } from './ref-keys.js';
 
-export { volOf, citesOf };
+export { volOf, citesOf, caseNosOf, sameAs, placesOf };
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS own_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, cite TEXT, title TEXT, div TEXT, year INTEGER, date TEXT,
      bench TEXT, parties TEXT, secs TEXT, kw TEXT, src TEXT, text TEXT, sum TEXT, at TEXT)`,
   `CREATE TABLE IF NOT EXISTS own_kv (k TEXT PRIMARY KEY, v TEXT)`,
+  ...KEYS_SCHEMA,
   `CREATE TABLE IF NOT EXISTS own_roles (id INTEGER PRIMARY KEY, paras TEXT NOT NULL, model TEXT, at TEXT)`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS own_fts USING fts5(title, cite, kw, secs, text, content='own_refs', content_rowid='id', tokenize='trigram')`,
   `CREATE TRIGGER IF NOT EXISTS own_ai AFTER INSERT ON own_refs BEGIN INSERT INTO own_fts(rowid, title, cite, kw, secs, text) VALUES (new.id, new.title, new.cite, new.kw, new.secs, new.text); END`,
@@ -169,45 +171,6 @@ export function joinCites(...cites) {
   const reported = out.filter((p) => !/^\s*unreported\b/i.test(p));
   return (reported.length ? reported : out).join('; ');
 }
-/** a case's numbers as written: "Civil Appeal No. 65-D of 1970" → "civil appeal 65-d 1970" */
-export function caseNosOf(t) {
-  const out = new Set();
-  const re = /\b((?:civil|criminal|crl\.?|writ|admiralty|company|jail|first|second|miscellaneous|misc\.?)?\s*(?:appeal|petition|revision|suit|reference|rule|case|matter)s?)\s*(?:no\.?|nos\.?|number)\s*([0-9][0-9A-Za-z-]*)\s*(?:,\s*[0-9][0-9A-Za-z-]*\s*)*of\s*((?:1[89]|20)\d\d)/gi;
-  for (const m of String(t ?? '').matchAll(re)) out.add(`${m[1].toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim()} ${m[2].toLowerCase()} ${m[3]}`);
-  return [...out];
-}
-const dayOf = (d) => { const m = /(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d\d)/.exec(d ?? '') ?? null; if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; const t = Date.parse(String(d ?? '').replace(/(\d+)(st|nd|rd|th)/, '$1')); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : ''; };
-/**
- * The same judgment kept already (decisions.md 233): a reported place in common, or (a judgment in no report yet)
- * the same case number with the same date. Then the new citations join the kept one, and its text stays once.
- */
-export async function sameAs(db, c) {
-  const mine = citesOf(c.cite).filter((x) => x.page != null && x.src !== 'UNREPORTED');
-  const nos = caseNosOf(`${c.cite} ${c.title} ${String(c.text ?? '').slice(0, 4000)}`);
-  const day = dayOf(c.date);
-  const { results } = await db.prepare('SELECT id, cite, src, date, title, substr(text, 1, 4000) AS head FROM own_refs').all();
-  for (const r of results ?? []) {
-    const theirs = placesOf(r);
-    if (mine.some((x) => theirs.some((y) => y.src === x.src && y.vol === x.vol && y.page === x.page))) return r.id;
-  }
-  if (!nos.length) return 0;
-  for (const r of results ?? []) {
-    const unrep = /^\s*unreported\b/i.test(r.cite ?? '') || /^\s*unreported\b/i.test(c.cite ?? '');
-    if (!unrep) continue;
-    const theirs = caseNosOf(`${r.cite} ${r.title} ${r.head ?? ''}`);
-    const d2 = dayOf(r.date);
-    if (theirs.some((n) => nos.includes(n)) && (!day || !d2 || day === d2)) return r.id;
-  }
-  return 0;
-}
-
-/** the places a reference is reported in: its citation's parts, or its report column with the volume in it */
-export function placesOf(r) {
-  const all = citesOf(r.cite);
-  const src = latinReports(String(r.src ?? '')).trim().toUpperCase();
-  if (src && !all.some((x) => x.src === src)) { const v = volOf(r.cite, src); if (v != null) all.push({ src, vol: v, page: null }); }
-  return all;
-}
 /** the owner's word pairs as kept: at most 20,000, each { en, bn } short */
 export function cleanPairs(v) {
   return (Array.isArray(v) ? v : []).slice(0, 20000).map((x) => ({ en: str(x?.en, 120), bn: str(x?.bn, 120) })).filter((x) => x.en && x.bn);
@@ -281,7 +244,7 @@ export async function handle(req, env, url, json, same, get = fetch) {
       if (id) {
         // its text changed: its parts are marked again when next asked (decisions.md 223)
         await db.prepare("DELETE FROM own_roles WHERE id = ?1 AND EXISTS (SELECT 1 FROM own_refs WHERE id = ?1 AND IFNULL(text, '') <> ?2)").bind(id, vals[10] ?? '').run();
-        await db.prepare('UPDATE own_refs SET cite=?1, title=?2, div=?3, year=?4, date=?5, bench=?6, parties=?7, secs=?8, kw=?9, src=?10, text=?11, sum=?12, at=?13 WHERE id=?14').bind(...vals, id).run();
+        await db.batch([db.prepare('UPDATE own_refs SET cite=?1, title=?2, div=?3, year=?4, date=?5, bench=?6, parties=?7, secs=?8, kw=?9, src=?10, text=?11, sum=?12, at=?13 WHERE id=?14').bind(...vals, id), ...setKeys(db, id, c)]);
         return json({ id });
       }
       // the same judgment kept already (another report's citation, or "Unreported" with the same case number and
@@ -296,9 +259,11 @@ export async function handle(req, env, url, json, same, get = fetch) {
           cite, pick(o.title, c.title), pick(o.div, c.div), o.year ?? c.year, pick(o.date, c.date), o.bench && o.bench !== '[]' ? o.bench : JSON.stringify(c.bench),
           pick(o.parties, c.parties), o.secs && o.secs !== '[]' ? o.secs : JSON.stringify(c.secs), o.kw && o.kw !== '[]' ? o.kw : JSON.stringify(c.kw),
           pick(o.src, c.src), text, o.sum ?? (c.sum ? JSON.stringify(c.sum) : null), new Date().toISOString(), was).run();
+        await db.batch(setKeys(db, was, { cite, title: pick(o.title, c.title), src: pick(o.src, c.src), text }));
         return json({ id: was, merged: true, cite });
       }
       const r = await db.prepare('INSERT INTO own_refs (cite, title, div, year, date, bench, parties, secs, kw, src, text, sum, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) RETURNING id').bind(...vals).first();
+      await db.batch(setKeys(db, r.id, c));
       return json({ id: r.id });
     }
     if (path === '/refs/own/shelf' && req.method === 'GET') {
