@@ -12,7 +12,6 @@ import { sumBox, wireSums, sumHtml } from './ai-sum';
 import { ownerKey, type Own } from './own-refs';
 import type { Ref, RefData } from './refs';
 import type { Words } from './refs-view';
-import { docxFileName } from '../../src/docx-export/name';
 import { rolesHtml, type Para } from './roles-view';
 
 const en = currentLang() === 'en';
@@ -101,7 +100,7 @@ ${paras(s.text).map((p) => `<p>${esc(p)}</p>`).join('\n')}
 
 /** Word: ProNotes' own .docx writer, as a plain note (decisions.md 232) */
 async function word(s: Shown): Promise<void> {
-  const { docxBlob } = await import('../../src/docx-export');
+  const [{ docxBlob }, { docxFileName }] = await Promise.all([import('../../src/docx-export'), import('../../src/docx-export/name')]);
   const t = (text: string, bold = false) => ({ type: 'text', text, ...(bold ? { marks: [{ type: 'bold' }] } : {}) });
   const doc = {
     type: 'doc',
@@ -142,6 +141,9 @@ function draw(s: Shown | string): void {
   root.querySelectorAll<HTMLButtonElement>('[data-save]').forEach((b) => (b.onclick = async () => {
     const k = b.dataset.save;
     try {
+      // the file names' helper, loaded when asked: a static import put it in this page's own chunk, which another app's
+      // Word export then loaded, running this page's code there (decisions.md 237)
+      const { docxFileName } = await import('../../src/docx-export/name');
       root.querySelector<HTMLDetailsElement>('.lb-dl')?.removeAttribute('open');
       if (k === 'pdf') {
         said.textContent = L('PDF বানাচ্ছে…', 'Making the PDF…');
