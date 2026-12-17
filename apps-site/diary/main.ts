@@ -938,10 +938,19 @@ async function wLoadNow(day?: string): Promise<void> {
   }
   if (st.view === 'lawyers') drawLawyers();
 }
+/** the lists as the server has them, before one is changed: a name added before the first load came back would
+ *  otherwise save a list of that name alone over the whole list (decisions.md 238) */
+const wReady = (): Promise<void> => (wst.loaded ? Promise.resolve() : wLoad());
+/** never a list saved that was not first read from the server */
+const notRead = () => (wst.loaded ? null : new Error(L('তালিকা সার্ভার থেকে আনা যায়নি, তাই কিছু সেভ করা হয়নি। আবার চেষ্টা করুন।', 'The list could not be read from the server, so nothing was saved. Try again.')));
+/** a form's typed words cleared, in the form as drawn now too (a draw while saving brings them back) */
+const clearForm = (e: Event, attr: string) => { (e.target as HTMLFormElement).reset(); root.querySelector<HTMLFormElement>(`[${attr}]`)?.reset(); };
 /** the list of a tab: the Supreme Court's, or the judge courts' own (decisions.md 146) */
 const listOf = (court: LwTab) => (court === 'judge' ? wst.jAdvocates : wst.advocates);
 async function wSave(list: Partial<Advocate>[], court: LwTab = 'supreme'): Promise<void> {
   try {
+    const no = notRead();
+    if (no) throw no;
     const saved = await wapi.save(list, court);
     if (court === 'judge') wst.jAdvocates = saved; else wst.advocates = saved;
     wst.error = '';
@@ -1082,18 +1091,21 @@ function drawLawyersNow(): void {
   root.querySelector<HTMLFormElement>('[data-w-new]')!.onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
+    await wReady();
     await wSave([...wst.advocates, { name: get(f, 'name'), memberId: get(f, 'memberId'), phone: get(f, 'phone'), email: get(f, 'email') }]);
-    (e.target as HTMLFormElement).reset(); // added: the typed words are not kept for the next draw
+    clearForm(e, 'data-w-new'); // added: the typed words are not kept for the next draw
     wst.note = L('যোগ হয়েছে। এই দিনের তালিকায় নতুন নামটা খুঁজতে “এখনই খুঁজুন” চাপুন।', 'Added. Tap “Search now” to look for the new name in this day’s lists.');
     wAgain = true;
     drawLawyers();
   };
   root.querySelector<HTMLFormElement>('[data-w-bulk]')!.onsubmit = async (e) => {
     e.preventDefault();
+    const typed = get(new FormData(e.target as HTMLFormElement), 'names');
+    await wReady();
     const have = new Set(wst.advocates.map((a) => a.name.toLowerCase()));
-    const add = namesFrom(get(new FormData(e.target as HTMLFormElement), 'names')).filter((n) => !have.has(n.toLowerCase()));
+    const add = namesFrom(typed).filter((n) => !have.has(n.toLowerCase()));
     await wSave([...wst.advocates, ...add.map((name) => ({ name }))]);
-    (e.target as HTMLFormElement).reset(); // added: the typed words are not kept for the next draw
+    clearForm(e, 'data-w-bulk'); // added: the typed words are not kept for the next draw
     wst.note = L(`${N(add.length)}টা নাম যোগ হয়েছে।`, `${add.length} names added.`);
     wAgain = true;
     drawLawyers();
@@ -1109,7 +1121,10 @@ function drawLawyersNow(): void {
   root.querySelectorAll<HTMLButtonElement>('[data-w-del]').forEach((b) => (b.onclick = async (e) => {
     e.preventDefault(); // in the row's summary: not to open or close it
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = L('নিশ্চিত? আবার চাপুন', 'Sure? Tap again'); return; }
+    await wReady();
     try {
+      const no = notRead();
+      if (no) throw no;
       wst.advocates = await wapi.save(wst.advocates.filter((a) => a.id !== b.dataset.wDel));
       if (rec) delete rec.hits[b.dataset.wDel!];
       wst.note = L('তালিকা থেকে সরানো হলো।', 'Removed from the list.');
@@ -1119,8 +1134,11 @@ function drawLawyersNow(): void {
   // "not theirs" (decisions.md 199): the case is left out for this advocate from now on, and from this day's finds
   root.querySelectorAll<HTMLButtonElement>('[data-w-not]').forEach((b) => (b.onclick = async () => {
     const id = b.dataset.wNot!, key = b.dataset.key!;
+    await wReady();
     const list = wst.advocates.map((a) => (a.id === id ? { ...a, not: [...new Set([...(a.not ?? []), key])] } : a));
     try {
+      const no = notRead();
+      if (no) throw no;
       wst.advocates = await wapi.save(list);
       if (rec?.hits[id]) rec.hits[id] = rec.hits[id].filter((f) => caseKey(f) !== key);
       wst.note = L('ঠিক আছে, এই মামলা আর এই নামে আসবে না।', 'Done: this case will not be found for this name again.');
@@ -1165,17 +1183,20 @@ function wireJudgeList(): void {
   root.querySelector<HTMLFormElement>('[data-wj-new]')!.onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
+    await wReady();
     await wSave([...wst.jAdvocates, { name: get(f, 'name'), phone: get(f, 'phone'), email: get(f, 'email'), note: get(f, 'note') }], 'judge');
-    (e.target as HTMLFormElement).reset(); // added: the typed words are not kept for the next draw
+    clearForm(e, 'data-wj-new'); // added: the typed words are not kept for the next draw
     wst.note = L('জজ কোর্টের তালিকায় যোগ হয়েছে।', 'Added to the district courts’ list.');
     drawLawyers();
   };
   root.querySelector<HTMLFormElement>('[data-wj-bulk]')!.onsubmit = async (e) => {
     e.preventDefault();
+    const typed = get(new FormData(e.target as HTMLFormElement), 'names');
+    await wReady();
     const have = new Set(wst.jAdvocates.map((a) => a.name.toLowerCase()));
-    const add = namesFrom(get(new FormData(e.target as HTMLFormElement), 'names')).filter((n) => !have.has(n.toLowerCase()));
+    const add = namesFrom(typed).filter((n) => !have.has(n.toLowerCase()));
     await wSave([...wst.jAdvocates, ...add.map((name) => ({ name }))], 'judge');
-    (e.target as HTMLFormElement).reset(); // added: the typed words are not kept for the next draw
+    clearForm(e, 'data-wj-bulk'); // added: the typed words are not kept for the next draw
     wst.note = L(`${N(add.length)}টা নাম যোগ হয়েছে।`, `${add.length} names added.`);
     drawLawyers();
   };
@@ -1465,8 +1486,10 @@ function wireDir(): void {
     const m = wst.found.find((x) => x.bar === bar && x.id === id);
     if (!m) return;
     b.disabled = true;
+    await wReady();
+    const advocate = await memberToAdvocate(m);
     // to the list of the tab it was added from (decisions.md 146)
-    await wSave([...listOf(wst.tab), await memberToAdvocate(m)], wst.tab);
+    await wSave([...listOf(wst.tab), advocate], wst.tab);
     wst.note = L('যোগ হয়েছে। এই দিনের তালিকায় নতুন নামটা খুঁজতে “এখনই খুঁজুন” চাপুন।', 'Added. Tap “Search now” to look for the new name in this day’s lists.');
     wAgain = true;
     drawLawyers();
@@ -1573,10 +1596,11 @@ function advocateForm(a: Advocate, court: LwTab): void {
     ${court === 'supreme' ? `<label class="chk"><input type="checkbox" name="notify" ${a.notify ? 'checked' : ''} data-testid="dy-wf-notify" /> ${L('রাজি হয়েছেন: তালিকা বের হলে সন্ধ্যায় তাঁর মামলাগুলো নিজে থেকে ইমেইলে যাবে (পরে SMS-এও)', 'Agreed: once the lists are out, their cases are e-mailed on their own in the evening (later by SMS too)')}</label>` : ''}
     ${buttons(`<button type="button" class="dy-btn warn left" data-del>${L('তালিকা থেকে সরান', 'Remove from the list')}</button>`)}`,
   async (f) => {
+    await wReady();
     await wSave(listOf(court).map((x) => (x.id === a.id ? { ...x, name: get(f, 'name'), alt: get(f, 'alt'), memberId: get(f, 'memberId'), phone: get(f, 'phone'), email: get(f, 'email'), note: get(f, 'note'), notify: f.get('notify') === 'on',
       phones: [0, 1, 2, 3].map((i) => ({ no: get(f, 'phone' + i), tag: (get(f, 'tag' + i) || '') as PhoneTag })).filter((p) => p.no), web: get(f, 'web') } : x)), court);
   },
-  (d) => twoStep(d, async () => { await wSave(listOf(court).filter((x) => x.id !== a.id), court); }));
+  (d) => twoStep(d, async () => { await wReady(); await wSave(listOf(court).filter((x) => x.id !== a.id), court); }));
 }
 
 // ── backup to a file (Drive backup comes next) ────────────────────────────────────────────────────────────────
