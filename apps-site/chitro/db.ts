@@ -9,7 +9,10 @@ export interface Paper { id: string; name: string; kind: Kind; pages: string[]; 
 export interface Ev { id: string; paper: string; date: string; prec: 'day' | 'month' | 'year'; approx: boolean; raw: string; text: string; page: number; at: number; mine?: boolean; hidden?: boolean }
 export interface Who { id: string; paper: string; name: string; rel: string; of: string; addr: string; side: Side; quote: string; page: number; mine?: boolean }
 export interface Ref { id: string; paper: string; kind: KeyKind; value: string; quote: string; page: number }
-export interface CaseRec { id: string; name: string; kind: 'civil'; papers: Paper[]; events: Ev[]; people: Who[]; keys: Ref[]; at: string; edited: string }
+/** an issue to be tried, and the papers each side proves it with (decisions.md 240): `p` the plaintiff's, `d` the
+ *  defendant's, by paper id; `para` the plaint paragraph it was drafted from, if any */
+export interface Issue { id: string; text: string; para?: string; mine?: boolean; p: string[]; d: string[] }
+export interface CaseRec { id: string; name: string; kind: 'civil'; papers: Paper[]; events: Ev[]; people: Who[]; keys: Ref[]; issues?: Issue[]; at: string; edited: string }
 
 const DB = 'pn-chitro';
 function open(): Promise<IDBDatabase> {

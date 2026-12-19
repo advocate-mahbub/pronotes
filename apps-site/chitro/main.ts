@@ -10,19 +10,22 @@ import { currentLang } from '../law/lang';
 import { drawTitleBar } from '../law/nav';
 import { KINDS, KEY_KINDS, kindOf, eventsOf, peopleOf, keysOf, datesIn, type KeyKind } from './extract';
 import { allCases, getCase, putCase, delCase, newId, lock, unlock, type CaseRec, type Ev, type Paper } from './db';
+import { vsHtml, issuesHtml, wireIssues, wordDoc, table, type Ctx } from './issues';
+import type { Stance } from './compare';
 
 const en = currentLang() === 'en';
 const L = (bn: string, e: string) => (en ? e : bn);
 const N = (x: number | string) => (en ? String(x) : String(x).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]));
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const ACCEPT = '.pdf,.docx,.doc,.odt,.rtf,.txt,.md,application/pdf,text/plain';
-const TABS = [['time', 'ঘটনাক্রম', 'Timeline'], ['who', 'পক্ষ', 'Parties'], ['refs', 'সূত্র', 'References'], ['papers', 'কাগজ', 'Papers']] as const;
+const TABS = [['time', 'ঘটনাক্রম', 'Timeline'], ['vs', 'আরজি-জবাব', 'Plaint v WS'], ['issues', 'বিচার্য ও প্রমাণ', 'Issues & proof'], ['who', 'পক্ষ', 'Parties'], ['refs', 'সূত্র', 'References'], ['papers', 'কাগজ', 'Papers']] as const;
 type Tab = (typeof TABS)[number][0];
 
 drawTitleBar('ঘটনাচিত্র', 'CaseMap');
 const root = document.getElementById('cm')!;
 const q = new URLSearchParams(location.search);
 let cur: CaseRec | null = null;
+let only: Stance | '' = '';
 let tab: Tab = (TABS.some((t) => t[0] === q.get('t')) ? q.get('t') : 'time') as Tab;
 
 const go = (id: string | null, t: Tab = tab) => {
@@ -130,8 +133,8 @@ function drawCase(): void {
       <button type="button" class="cm-btn" data-backup data-testid="cm-backup">${L('ব্যাকআপ', 'Backup')}</button>
       <button type="button" class="cm-btn cm-del" data-del data-testid="cm-del">${L('মামলা মুছুন', 'Delete case')}</button>
       <span class="cm-say" data-say data-testid="cm-say"></span></div>
-    <nav class="cm-tabs" role="tablist">${TABS.map(([k, bn, e]) => `<button type="button" role="tab" aria-selected="${tab === k}" data-tab="${k}" data-testid="cm-tab-${k}">${L(bn, e)} <span>${N(k === 'time' ? shown.length : k === 'who' ? groups(c).length : k === 'refs' ? new Set(c.keys.map((x) => x.kind + x.value)).size : c.papers.length)}</span></button>`).join('')}</nav>
-    <section class="cm-body" data-testid="cm-body">${tab === 'time' ? timeline(c) : tab === 'who' ? parties(c) : tab === 'refs' ? refs(c) : papers(c)}</section>
+    <nav class="cm-tabs" role="tablist">${TABS.map(([k, bn, e]) => `<button type="button" role="tab" aria-selected="${tab === k}" data-tab="${k}" data-testid="cm-tab-${k}">${L(bn, e)} <span>${N(k === 'time' ? shown.length : k === 'vs' ? (table(c).rows[0] ?? []).length : k === 'issues' ? (c.issues ?? []).length : k === 'who' ? groups(c).length : k === 'refs' ? new Set(c.keys.map((x) => x.kind + x.value)).size : c.papers.length)}</span></button>`).join('')}</nav>
+    <section class="cm-body" data-testid="cm-body">${tab === 'time' ? timeline(c) : tab === 'vs' ? vsHtml(c, ctx, only) : tab === 'issues' ? issuesHtml(c, ctx) : tab === 'who' ? parties(c) : tab === 'refs' ? refs(c) : papers(c)}</section>
     <p class="cm-src-note">${L('নিয়ম দিয়ে পড়া — ভুল বা বাদ পড়া থাকতে পারে। প্রতিটা লাইনের উৎস চেপে মূল কাগজের সাথে মিলিয়ে নিন।', 'Read by rules — there may be errors or omissions. Press each line’s source to check it against the paper.')}</p>`;
   wire(c);
 }
@@ -222,6 +225,11 @@ function listRows(c: CaseRec): [string, string, string][] {
     return [showDate(e.date), e.text, p ? `${L(KINDS[p.kind].bn, KINDS[p.kind].en)}${p.pages.length > 1 ? `, ${L('পাতা', 'p.')} ${N(e.page)}` : ''}` : L('নিজে যোগ', 'Added')];
   });
 }
+const ctx: Ctx = { en, L, N, esc, src: (c, paper, page, quote) => src(c, paper, page, quote) };
+async function saveWord(c: CaseRec, title: string, doc: object): Promise<void> {
+  const { docxBlob } = await import('../../src/docx-export');
+  save(fileName(`${c.name} — ${title}`, '.docx'), await docxBlob(doc as never, c.name, undefined, { kind: 'note' }));
+}
 async function word(c: CaseRec): Promise<void> {
   const { docxBlob } = await import('../../src/docx-export');
   const t = (text: string) => (text ? [{ type: 'text', text }] : []);
@@ -241,8 +249,13 @@ async function word(c: CaseRec): Promise<void> {
 function wire(c: CaseRec): void {
   const say = root.querySelector<HTMLElement>('[data-say]')!;
   const redraw = async () => { await putCase(c); drawCase(); };
+  wireIssues(root, c, ctx, {
+    save: () => void redraw(), toast, only: (s) => { only = s; drawCase(); },
+    go: (t) => { tab = t; go(c.id, tab); void redraw(); },
+    word: (k) => { const w = wordDoc(c, ctx, k); say.textContent = L('Word বানাচ্ছে…', 'Making the Word file…'); saveWord(c, w.title, w.doc).catch((e) => toast((e as Error).message)).finally(() => (say.textContent = '')); },
+  });
   root.querySelector<HTMLAnchorElement>('[data-back]')!.onclick = (e) => { e.preventDefault(); void drawList(); };
-  root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab as Tab; go(c.id, tab); drawCase(); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { only = ''; tab = b.dataset.tab as Tab; go(c.id, tab); drawCase(); }));
   root.querySelector<HTMLInputElement>('[data-testid=cm-add]')!.onchange = async (e) => {
     const files = [...((e.target as HTMLInputElement).files ?? [])];
     if (!files.length) return;

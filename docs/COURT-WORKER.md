@@ -372,7 +372,8 @@ A judgment's page (`/laws/case/`) shows a marked judgment's paragraphs coloured 
 issues, the two sides' arguments, the law, precedents, the court's reasoning, the conclusion; pressing a part shows
 it alone. The owner presses "রঙিন ভাগ করুন" once per judgment (Gemini, 40 paragraphs a call). A SCOB judgment's marks
 are kept in D1 (`scob_roles`) and read by everyone: `GET /law/case/roles?id=19-AD-125`; `POST /law/case/roles
-{ id, redo }` with the admin key marks it. The owner's own references keep theirs in `own_roles` (223), on the
+{ id, redo }` with the admin key marks it. Each night at 04:40 Dhaka time a few more are marked with nobody pressing (decisions.md 239): `ROLES_NIGHTLY` of the
+newest not marked (5 when not set, 0 stops it), at most 35 calls out a run, stopping at Gemini's first refusal. The owner's own references keep theirs in `own_roles` (223), on the
 owner's device only.
 
 ## The Google Drive inbox (decisions.md 235)

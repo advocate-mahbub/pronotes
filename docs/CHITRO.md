@@ -21,6 +21,12 @@ kind. The List of Dates goes out as a Word table (date, event, source) or copied
 (`pn-chitro`). A backup is a `.chitro` file locked with a password (PBKDF2 + AES-GCM); without the password it cannot
 be read, and a lost password cannot be recovered. A scanned PDF has no text to read here; it is said so.
 
-**Next (the plan on the owner's whiteboard).** The plaint against the written statement (admitted and denied facts,
-issues), the evidence grid, then a local AI on the owner's PC (Ollama) and audio, the people map and the land chain.
+**Step two (decisions.md 240).** "Plaint v WS": the plaint's numbered paragraphs (the cause title's numbered parties
+left out: of the runs that start again at 1, the longest), and what each written statement says of each — admitted,
+denied (also "সত্য নহে যে …"), not known, in part, or nothing (marked with Order VIII rule 5) — with its own words
+(`apps-site/chitro/compare.ts`). "Issues & proof": a draft of the usual five issues and one for each paragraph denied,
+not known or in part (Order XIV); the papers a paragraph names (deed, plot, khatian) are put as the plaintiff's proof
+to be checked; each issue takes each side's papers, and one with none is marked red. Both go to Word as tables.
+
+**Next (the plan on the owner's whiteboard).** A local AI on the owner's PC (Ollama) and audio, the people map and the land chain.
 Gemini's free key is never used for a client's papers: Google's terms ask that nothing confidential be sent to it.

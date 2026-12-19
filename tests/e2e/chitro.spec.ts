@@ -113,3 +113,80 @@ test('the English page has no Bangla letters of its own', async ({ page }) => {
   await expect(page.getByTestId('cm-safe')).toContainText('stays on this device');
   expect(await page.getByTestId('cm').innerText()).not.toMatch(/[ঀ-৿]/);
 });
+
+// decisions.md 240: step two — the plaint against the written statement, the issues drafted, each side's proof
+const PLAINT2 = `দেওয়ানী মোকদ্দমা নং ১২৩/২০২৪
+১। মোঃ আব্দুল করিম, পিতা- মৃত রহিম উদ্দিন
+..............বাদী।
+বনাম
+১। মোছাঃ রাশেদা বেগম, স্বামী- মোঃ কামাল হোসেন
+..............বিবাদী।
+১। বাদী নালিশী জমির মালিক।
+২। বাদী ইং ১২/০৩/১৯৯৫ তারিখে ৪৫৬৭ নং সাফ কবলা দলিল মূলে জমি খরিদ করেন।
+৩। গত ১৫ই জানুয়ারি ২০২৪ তারিখে বিবাদী জোরপূর্বক জমিতে প্রবেশ করে।
+৪। বাদী প্রতিকার প্রার্থনা করেন।`;
+const WS2 = `বিবাদী পক্ষের লিখিত জবাব
+১। আরজির ১ দফা সত্য।
+২। আরজির ২ দফা অসত্য; ৩ দফার বিষয় বিবাদীর জ্ঞাত নহে।`;
+
+test('step two: the plaint against the written statement, the issues and their proof, in Word', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.goto(APPS + '/chitro/');
+  await page.evaluate(() => new Promise((r) => { const q = indexedDB.deleteDatabase('pn-chitro'); q.onsuccess = q.onerror = q.onblocked = () => r(null); }));
+  await page.reload();
+  await page.getByTestId('cm-new-name').fill('Title Suit 123/2024');
+  await page.getByTestId('cm-new').click();
+  await page.getByTestId('cm-add').setInputFiles([
+    { name: 'arzi.txt', mimeType: 'text/plain', buffer: Buffer.from(PLAINT2) },
+    { name: 'jobab.txt', mimeType: 'text/plain', buffer: Buffer.from(WS2) },
+    { name: 'kobla-4567.txt', mimeType: 'text/plain', buffer: Buffer.from('সাফ কবলা দলিল নং ৪৫৬৭, তারিখ ১২/০৩/১৯৯৫।') },
+  ]);
+  await expect(page.getByTestId('cm-toast')).toContainText('৩টি কাগজ পড়া হলো');
+  await page.getByTestId('cm-tab-vs').click();
+  const rows = page.getByTestId('cm-vs-row');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0).getByTestId('cm-st')).toHaveText('স্বীকার');
+  await expect(rows.nth(1).getByTestId('cm-st')).toHaveText('অস্বীকার');
+  await expect(rows.nth(2).getByTestId('cm-st')).toHaveText('জ্ঞাত নহে');
+  await expect(rows.nth(3).getByTestId('cm-st')).toHaveText('কিছু বলা নেই');
+  await expect(rows.nth(3)).toContainText('আদেশ ৮ বিধি ৫');
+  // only the denied
+  await page.getByTestId('cm-only-denied').click();
+  await expect(rows).toHaveCount(1);
+  // the written statement's words, from the stance
+  await rows.nth(0).getByTestId('cm-src').nth(1).click();
+  await expect(page.getByTestId('cm-mark')).toContainText('আরজির ২ দফা অসত্য');
+  await page.getByTestId('cm-view-close').click();
+  const [vs] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByTestId('cm-vs-word').click()]);
+  expect(readFileSync((await vs.path())!).subarray(0, 2).toString()).toBe('PK');
+  // the issues: the usual five, then paragraphs 2 and 3; the deed it names as the plaintiff's proof
+  await page.getByTestId('cm-draft').click();
+  await expect(page.getByTestId('cm-toast')).toContainText('৭টি বিচার্য বিষয় যোগ হলো');
+  const issues = page.getByTestId('cm-issue');
+  await expect(issues).toHaveCount(7);
+  await expect(issues.nth(0)).toContainText('রক্ষণীয় কিনা');
+  await expect(issues.nth(5)).toContainText('আরজির ২ দফায় বর্ণিত');
+  await expect(issues.nth(5).getByTestId('cm-proof')).toContainText('kobla-4567.txt');
+  await expect(page.getByTestId('cm-gaps')).toContainText('৬টি');
+  // the defendant's proof added; an issue edited; one added; one deleted
+  await issues.nth(6).getByTestId('cm-proof-d').selectOption({ label: 'লিখিত জবাব · jobab.txt' });
+  await expect(issues.nth(6).getByTestId('cm-proof')).toContainText('jobab.txt');
+  await expect(page.getByTestId('cm-gaps')).toContainText('৫টি');
+  await issues.nth(2).getByTestId('cm-issue-edit').click();
+  await page.getByTestId('cm-issue-text').fill('মোকদ্দমাটি পক্ষদোষে (অপক্ষভুক্তি) দুষ্ট কিনা?');
+  await page.getByTestId('cm-issue-save').click();
+  await expect(issues.nth(2)).toContainText('অপক্ষভুক্তি');
+  await page.getByTestId('cm-issue-new').fill('বিবাদী নালিশী জমিতে দখলে আছেন কিনা?');
+  await page.getByTestId('cm-issue-add').click();
+  await expect(issues).toHaveCount(8);
+  await issues.nth(1).getByTestId('cm-issue-del').click();
+  await issues.nth(1).getByTestId('cm-issue-del').click();
+  await expect(issues).toHaveCount(7);
+  // kept; drafting again adds nothing
+  await page.reload();
+  await expect(page.getByTestId('cm-issue')).toHaveCount(7);
+  await page.getByTestId('cm-draft').click();
+  await expect(page.getByTestId('cm-toast')).toContainText('নতুন কিছু যোগ করার নেই');
+  const [is] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByTestId('cm-issues-word').click()]);
+  expect(readFileSync((await is.path())!).subarray(0, 2).toString()).toBe('PK');
+});

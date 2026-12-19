@@ -131,3 +131,28 @@ export async function handleCaseRoles(req, url, json, env, owner, get = fetch) {
   await db.prepare('INSERT INTO scob_roles (id, paras, model, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET paras = excluded.paras, model = excluded.model, at = excluded.at').bind(id, JSON.stringify(paras), model, at).run();
   return json({ paras, model, at });
 }
+
+/**
+ * Night by night, a few SCOB judgments marked by their parts with nobody pressing (decisions.md 239): the newest kept
+ * texts not marked yet, ROLES_NIGHTLY a night (5 when not set; 0 stops it). A night's run makes at most 35 calls out
+ * (the free plan allows 50 a run), and stops at the first refusal (Gemini's free quota spent for the day): what is not
+ * marked tonight is marked another night. Only SCOB's published judgments are sent; nothing of the owner's own.
+ */
+export async function rolesNight(env, get = fetch, now = Date.now()) {
+  const db = env.LAWS_DB;
+  const n = Math.max(0, Math.min(20, Number(env.ROLES_NIGHTLY ?? 5) || 0));
+  if (!db || !env.GEMINI_API_KEY || !n) return { marked: 0 };
+  await db.prepare('CREATE TABLE IF NOT EXISTS scob_roles (id TEXT PRIMARY KEY, paras TEXT NOT NULL, model TEXT, at TEXT)').run();
+  const { results } = await db.prepare('SELECT id, text FROM scob_text WHERE chars >= 300 AND id NOT IN (SELECT id FROM scob_roles) ORDER BY rowid DESC LIMIT ?1').bind(n).all();
+  let calls = 0;
+  const counted = (u, init) => { if (++calls > 35) throw new Error('enough calls for one run'); return get(u, init); };
+  let marked = 0;
+  for (const r of results ?? []) {
+    try {
+      const { paras, model } = await rolesOf(env, String(r.text), counted);
+      await db.prepare('INSERT INTO scob_roles (id, paras, model, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO NOTHING').bind(r.id, JSON.stringify(paras), model, new Date(now).toISOString()).run();
+      marked++;
+    } catch { break; }
+  }
+  return { marked };
+}

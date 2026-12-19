@@ -51,3 +51,30 @@
 .cm-page { margin: 0; padding: 14px; white-space: pre-wrap; word-break: break-word; font: inherit; line-height: 1.8; }
 .cm-page mark { background: color-mix(in srgb, var(--gold) 35%, transparent); color: inherit; border-radius: 3px; }
 .cm-toast { position: fixed; left: 50%; bottom: calc(20px + var(--safe-bottom)); transform: translateX(-50%); padding: 10px 16px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 14px; z-index: 50; max-width: 90vw; }
+/* step two (decisions.md 240): the plaint against the written statement; the issues and their proof */
+.cm-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.cm-chip { padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--sheet); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.cm-chip[aria-pressed="true"] { color: var(--fg); border-color: var(--gold); font-weight: 600; }
+.cm-vs, .cm-issues { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.cm-vs-row, .cm-issue { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); }
+.cm-vs-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cm-vs-text { margin: 6px 0 8px; line-height: 1.7; }
+.cm-vs-ws { margin-top: 4px; }
+.cm-muted { color: var(--muted); }
+.cm-st { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); }
+.cm-st-admitted { background: color-mix(in srgb, #2e7d32 16%, transparent); border-color: #2e7d32; }
+.cm-st-denied { background: color-mix(in srgb, #c62828 16%, transparent); border-color: #c62828; }
+.cm-st-unknown { background: color-mix(in srgb, #ef8f00 18%, transparent); border-color: #ef8f00; }
+.cm-st-mixed { background: color-mix(in srgb, var(--gold) 18%, transparent); border-color: var(--gold); }
+.cm-st-silent { border-style: dashed; color: var(--muted); }
+.cm-issue { position: relative; }
+.cm-issue.cm-gap { border-color: #c62828; }
+.cm-issue-text { margin: 0 0 8px; line-height: 1.7; font-weight: 600; }
+.cm-proofs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.cm-side { min-width: 110px; color: var(--muted); font-size: 13px; }
+.cm-pchip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; background: var(--bg); }
+.cm-pchip button { border: 0; background: none; color: var(--muted); font-size: 15px; cursor: pointer; padding: 0 6px; }
+.cm-proofs select { font: inherit; font-size: 13px; max-width: 220px; }
+.cm-gap-note { color: #c62828; font-size: 13.5px; }
+.cm-issue-add { display: flex; gap: 8px; margin-top: 12px; }
+.cm-issue-add input { flex: 1; min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }

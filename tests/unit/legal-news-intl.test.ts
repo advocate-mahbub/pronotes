@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error plain JS module of the Worker
 import { countryOf } from '../../worker/court/src/news/countries.js';
 // @ts-expect-error plain JS module of the Worker
@@ -33,6 +33,9 @@ describe('international legal news', () => {
     expect(parseGdelt('not json')).toEqual([]);
   });
   it('a run keeps GDELT’s legal headlines as international, by country; sport and markets stay out', async () => {
+    // the feed keeps recent items by today's clock: today is the test's day, or the test fails as days go by
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
     const m = new Map<string, string>();
     const kv = { get: async (k: string) => m.get(k) ?? null, put: async (k: string, v: string) => { m.set(k, v); } };
     const get = async (u: string) => { if (u.startsWith('https://api.gdeltproject.org/')) return GDELT; throw new Error('HTTP 404'); };
@@ -45,6 +48,7 @@ describe('international legal news', () => {
     const feed = await handle(new Request('https://k.test/news/feed'), { WATCH: kv }, new URL('https://k.test/news/feed'), json, json, async () => false);
     expect(feed.b.countries).toEqual({ IN: { bn: 'ভারত', en: 'India' }, US: { bn: 'যুক্তরাষ্ট্র', en: 'United States' } });
     expect(feed.b.sources.find((s: { id: string }) => s.id === 'gdelt').region).toBe('intl');
+    vi.useRealTimers();
   });
   it('the morning mail puts the world last, with the country', () => {
     const d = digestFor([

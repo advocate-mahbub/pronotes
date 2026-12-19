@@ -35,7 +35,7 @@ import { handle as speak } from './speak.js';
 import { handle as drafts } from './drafts.js';
 import { sendMail } from './mail.js';
 import { handle as lawSection, handleFull as lawFull } from './law-section.js';
-import { handleSearch as lawSearch, handleText as lawText, handleSum as lawSum, handleSums as lawSums, handleCase as lawCase, handleCaseRoles as lawCaseRoles } from './law-text.js';
+import { handleSearch as lawSearch, handleText as lawText, handleSum as lawSum, handleSums as lawSums, handleCase as lawCase, handleCaseRoles as lawCaseRoles, rolesNight } from './law-text.js';
 
 const SC = 'https://supremecourt.gov.bd/web/';
 /** the news portal's trigger in wrangler.toml */
@@ -96,6 +96,8 @@ export default {
         // ILR at 02:40 Dhaka time, AIR an hour later: each in a run of its own (decisions.md 230)
         const h = new Date().getUTCHours();
         if ((h === 20 || h === 21) && env.LAWS_DB) { await ensureOwn(env.LAWS_DB); await ikRun(env, Date.now(), { ser: h === 20 ? 'ILR' : 'AIR' }); }
+        // at 04:40 Dhaka time, a few SCOB judgments marked by their parts (decisions.md 239)
+        if (h === 22 && env.LAWS_DB) await rolesNight(env);
       }));
       return;
     }
