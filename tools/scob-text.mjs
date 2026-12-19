@@ -49,6 +49,10 @@ export function tidyJudgment(raw) {
     if (HEADER.test(l) || PAGE_NO.test(l)) continue;
     kept.push(l.replace(/\s+$/, ''));
   }
+  // a short line ends a paragraph; "short" by this text's own lines (a page set in a large type has short lines)
+  const lens = kept.map((l) => l.trim().length).filter((n) => n > 20).sort((a, b) => a - b);
+  const wide = lens.length ? lens[Math.floor(lens.length * 0.75)] : 90;
+  const SHORT = Math.min(60, Math.round(wide * 0.72));
   const paras = [];
   let cur = '';
   let prevLen = 0;
@@ -59,7 +63,7 @@ export function tidyJudgment(raw) {
     // a short line before (a heading, a name in a list, the end of a paragraph) or a line that starts one: apart
     // a word broken at the line's end ("plain-" / "tiff") is one word again, whatever the line's length
     if (/[a-z]-$/.test(cur) && /^[a-z]/.test(l)) { cur = cur.slice(0, -1) + l; prevLen = l0.trim().length; continue; }
-    if (cur && (STARTS.test(l) || prevLen < 60 || ENDS.test(cur))) flush();
+    if (cur && (STARTS.test(l) || prevLen < SHORT || ENDS.test(cur))) flush();
     cur = cur ? `${cur} ${l}` : l;
     prevLen = l0.trim().length;
   }

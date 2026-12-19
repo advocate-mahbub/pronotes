@@ -279,6 +279,17 @@ or a PDF (or pasted text) to Gemini, which returns a draft — the page's text, 
 key words and a summary — and saves nothing; `POST /refs/own` saves what the owner checked; `GET /refs/own?m=…`
 searches; `GET /refs/own/one?id=` gives one with its text; `DELETE /refs/own?id=` removes one. No file is kept.
 
+Many judgments at once (decisions.md 233): the owner picks many PDFs on the report shelf ("+ অনেক রায়"); each file is
+one judgment. The device reads each PDF's own text (a scanned one goes to `POST /refs/own/vol/ocr`), and rules find
+its citation, parties, court, date and bench (`apps-site/laws/ref-parse.ts`: Indian Kanoon, BD Law Reference, the
+Supreme Court's own PDFs). `POST /refs/own/same` says whether the judgment is kept already. `POST /refs/own` with a
+new judgment that is the same as a kept one (a shared report place, or an "Unreported" one with the same case number
+and date) joins it: the citations are put together (`joinCites`), the text kept once, `{ id, merged: true }` back;
+`merge: false` keeps it as new. No summary is written while adding many; each has its own "write it now".
+Finding "the same judgment" reads only its keys (decisions.md 234): `own_keys` holds each reference's cited places
+("p:DLR|45|12") and case numbers ("n:civil revision 7 2020"), put with every save (`worker/court/src/ref-keys.js`). The
+keys of references kept before are made once, the first time, and marked done in `own_kv` (`keys`).
+
 Nothing to set up beyond what is already there: the Worker's `GEMINI_API_KEY` secret and the D1 binding
 (`LAWS_D1_ID`). On the law book the "Your references" part appears only on a device with the admin key
 (the case diary's key, `pn-watch-key`).
@@ -354,6 +365,40 @@ Make it (Cloudflare → R2 → Create bucket, the same name) and run **Court wor
   references (report ILR).
 * **The research words.** ProNotes → Dictionary → ⋯ → "Download research words" gives a JSON file of the owner's
   English ⇄ Bangla word pairs; the report shelf → "The research assistant's words" takes it (kept in D1, `own_kv`).
+
+## A judgment by its parts (decisions.md 236)
+
+A judgment's page (`/laws/case/`) shows a marked judgment's paragraphs coloured by part, as on Indian Kanoon: facts,
+issues, the two sides' arguments, the law, precedents, the court's reasoning, the conclusion; pressing a part shows
+it alone. The owner presses "রঙিন ভাগ করুন" once per judgment (Gemini, 40 paragraphs a call). A SCOB judgment's marks
+are kept in D1 (`scob_roles`) and read by everyone: `GET /law/case/roles?id=19-AD-125`; `POST /law/case/roles
+{ id, redo }` with the admin key marks it. Each night at 04:40 Dhaka time a few more are marked with nobody pressing (decisions.md 239): `ROLES_NIGHTLY` of the
+newest not marked (5 when not set, 0 stops it), at most 35 calls out a run, stopping at Gemini's first refusal. The owner's own references keep theirs in `own_roles` (223), on the
+owner's device only.
+
+## The Google Drive inbox (decisions.md 235)
+
+Judgments put in one Google Drive folder come into "Many judgments at once" (report shelf → "+ অনেক রায়" →
+"Google Drive inbox"). The Worker only lists the folder's new PDF and text files (`GET /refs/own/drive`, up to 50 a
+round) and hands each file to the owner's device (`GET /refs/own/drive/file?id=`); the device reads it, as with
+picked files. The ones kept are marked taken in D1 (`own_drive`), so nothing in Drive is moved or changed and a file
+not kept comes again next time. The Worker signs in as a Google **service account** with read-only Drive
+(`drive.readonly`), and sees only what is shared with that account.
+
+Setting it up, once:
+1. console.cloud.google.com → a new project (e.g. "pronotes-inbox") → APIs & Services → Library → **Google Drive
+   API** → Enable.
+2. IAM & Admin → Service Accounts → Create service account (e.g. "pronotes-inbox"); no roles, no users to add.
+3. The account → Keys → Add key → Create new key → JSON. A file downloads: this is the key. Keep it off GitHub.
+4. In Google Drive make a folder ("ProNotes Inbox") → Share → the service account's email
+   (…@….iam.gserviceaccount.com) → **Viewer**, without notifying.
+5. Cloudflare → Workers & Pages → pronotes-court → Settings → Variables and Secrets → add **secret**
+   `GOOGLE_SA_KEY` (the JSON file's whole text) and **secret** `DRIVE_INBOX_ID` (the folder's link or its id).
+   Then delete the downloaded JSON file from the device.
+
+Without the two secrets the button says which one is missing. If the folder is not shared, it says to share it with
+the service account's email. Google's Drive API has no charge at these numbers; the Worker makes one sign-in an hour,
+one list call a round and one call a file.
 
 ## Inside the free plan (decisions.md 228)
 

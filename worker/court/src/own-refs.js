@@ -1,4 +1,4 @@
-/* global fetch -- a Cloudflare Worker: its built-in */
+/* global fetch, Response, Headers -- a Cloudflare Worker: its built-ins */
 /**
  * The owner's own references (decisions.md 209): law-report pages (DLR, MLR, BLD …), judgments and notes the owner
  * adds from copies they hold — a photo, a scan, a PDF, or pasted text. Gemini reads the page (OCR), fills in the
@@ -7,6 +7,10 @@
  * the admin key. No file is kept, only the text the owner saved.
  *   POST   /refs/own/read   { files: [{ mime, data(base64) }] } or { text }   → a draft to check (nothing is saved)
  *   POST   /refs/own        { id?, cite, title, div, year, date, bench, parties, secs, kw, src, text, sum }  → { id }
+ *                                (a new one that is the same judgment as a kept one joins it: { id, merged, cite }; 233)
+ *   POST   /refs/own/same   { cite, title, date, text } → { id, cite, title }: kept already? (adding many, 233)
+ *   GET    /refs/own/drive  → { on, email, total, files: [{ id, name, size, mime }] }: the Drive inbox's new files (235)
+ *   GET    /refs/own/drive/file?id=  → the file's bytes;  POST /refs/own/drive/done { files: [{ id, name, ref }] }: taken
  *   GET    /refs/own?m=<FTS match>&limit=  → the list (newest first without m), without the full text
  *   GET    /refs/own/one?id=               → one, with its text
  *   DELETE /refs/own?id=
@@ -24,16 +28,20 @@
  *   POST   /refs/own/vol/ocr   { files: [{ mime, data }] }          → each page picture's words (a scanned volume; 222)
  */
 import { MODELS } from './news/stories.js';
-import { volOf, citesOf, latinReports } from './reports.js';
+import { volOf, citesOf, citeParts } from './reports.js';
 import { judgmentPrompt, usable, checkCited, JUDG_SHAPE, JUDG_FIELDS } from '../../../tools/summary-prompts.mjs';
 import { ikRun, ikState, ikSave, ikSer } from './ik.js';
+import { caseNosOf, sameAs, placesOf, setKeys, KEYS_SCHEMA } from './ref-keys.js';
+import { DRIVE_SCHEMA, inbox, file as driveFile, done as driveDone } from './drive.js';
 
-export { volOf, citesOf };
+export { volOf, citesOf, caseNosOf, sameAs, placesOf };
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS own_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, cite TEXT, title TEXT, div TEXT, year INTEGER, date TEXT,
      bench TEXT, parties TEXT, secs TEXT, kw TEXT, src TEXT, text TEXT, sum TEXT, at TEXT)`,
   `CREATE TABLE IF NOT EXISTS own_kv (k TEXT PRIMARY KEY, v TEXT)`,
+  ...KEYS_SCHEMA,
+  ...DRIVE_SCHEMA,
   `CREATE TABLE IF NOT EXISTS own_roles (id INTEGER PRIMARY KEY, paras TEXT NOT NULL, model TEXT, at TEXT)`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS own_fts USING fts5(title, cite, kw, secs, text, content='own_refs', content_rowid='id', tokenize='trigram')`,
   `CREATE TRIGGER IF NOT EXISTS own_ai AFTER INSERT ON own_refs BEGIN INSERT INTO own_fts(rowid, title, cite, kw, secs, text) VALUES (new.id, new.title, new.cite, new.kw, new.secs, new.text); END`,
@@ -131,7 +139,7 @@ const str = (v, n = 400) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 export function clean(b) {
   const y = Number(b.year);
   return {
-    cite: str(b.cite, 120), title: str(b.title, 400), div: ['AD', 'HCD'].includes(b.div) ? b.div : '', year: y >= 1800 && y <= 2100 ? Math.trunc(y) : null,
+    cite: joinCites(str(b.cite, 600)).slice(0, 400), title: str(b.title, 400), div: ['AD', 'HCD'].includes(b.div) ? b.div : '', year: y >= 1800 && y <= 2100 ? Math.trunc(y) : null,
     date: str(b.date, 60), bench: arr(b.bench), parties: str(b.parties, 400), secs: arr(b.secs), kw: arr(b.kw), src: str(b.src, 30),
     text: typeof b.text === 'string' ? b.text.slice(0, 400000) : '', sum: b.sum && typeof b.sum === 'object' ? b.sum : null,
   };
@@ -147,12 +155,25 @@ export function cleanShelf(v) {
   })).filter((x) => x.id);
 }
 
-/** the places a reference is reported in: its citation's parts, or its report column with the volume in it */
-export function placesOf(r) {
-  const all = citesOf(r.cite);
-  const src = latinReports(String(r.src ?? '')).trim().toUpperCase();
-  if (src && !all.some((x) => x.src === src)) { const v = volOf(r.cite, src); if (v != null) all.push({ src, vol: v, page: null }); }
-  return all;
+/**
+ * Citations put together, each place once (decisions.md 233): "AIR1965AP81, AIR 1965 ANDHRA PRADESH 81" → one;
+ * "Unreported …" goes once the judgment has a report.
+ */
+export function joinCites(...cites) {
+  const parts = cites.flatMap((c) => (/^\s*unreported\b/i.test(String(c ?? '')) ? [String(c).trim()] : citeParts(c ?? ''))).filter(Boolean);
+  const seen = new Set();
+  const out = [];
+  for (const p of parts) {
+    const at = citesOf(p);
+    const key = at.length ? at.map((x) => `${x.src}|${x.vol}|${x.page ?? ''}`).join(',') : p.toLowerCase();
+    if (seen.has(key)) continue;
+    // a later part that only repeats places already named (one comma list holding several) is left out
+    if (at.length && at.every((x) => [...seen].some((k) => k.split(',').includes(`${x.src}|${x.vol}|${x.page ?? ''}`)))) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  const reported = out.filter((p) => !/^\s*unreported\b/i.test(p));
+  return (reported.length ? reported : out).join('; ');
 }
 /** the owner's word pairs as kept: at most 20,000, each { en, bn } short */
 export function cleanPairs(v) {
@@ -211,6 +232,21 @@ export async function handle(req, env, url, json, same, get = fetch) {
     }
     if (!db) return json({ error: 'the laws database is not set (LAWS_D1_ID)' }, 503);
     await ensure(db);
+    // the owner's Google Drive inbox (decisions.md 235): its new files, one file's bytes, the files taken
+    if (path === '/refs/own/drive' && req.method === 'GET') return json(await inbox(env, db, get));
+    if (path === '/refs/own/drive/file' && req.method === 'GET') {
+      const r = await driveFile(env, url.searchParams.get('id') ?? '', get);
+      const h = json(null)?.headers;
+      return new Response(r.body, { headers: { ...(h ? Object.fromEntries(new Headers(h)) : {}), 'Content-Type': r.headers.get('Content-Type') ?? 'application/octet-stream', 'Cache-Control': 'no-store' } });
+    }
+    if (path === '/refs/own/drive/done' && req.method === 'POST') return json({ n: await driveDone(db, (await req.json().catch(() => ({}))).files) });
+    // adding many at once (decisions.md 233): is this one kept already? and its citations as they will be kept
+    if (path === '/refs/own/same' && req.method === 'POST') {
+      const c = clean(await req.json().catch(() => ({})));
+      const id = await sameAs(db, c);
+      const was = id ? await db.prepare('SELECT cite, title FROM own_refs WHERE id = ?1').bind(id).first() : null;
+      return json({ id, cite: was ? joinCites(was.cite, c.cite) : c.cite, title: was?.title ?? '' });
+    }
     if (path === '/refs/own' && req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
       const c = clean(b);
@@ -220,10 +256,26 @@ export async function handle(req, env, url, json, same, get = fetch) {
       if (id) {
         // its text changed: its parts are marked again when next asked (decisions.md 223)
         await db.prepare("DELETE FROM own_roles WHERE id = ?1 AND EXISTS (SELECT 1 FROM own_refs WHERE id = ?1 AND IFNULL(text, '') <> ?2)").bind(id, vals[10] ?? '').run();
-        await db.prepare('UPDATE own_refs SET cite=?1, title=?2, div=?3, year=?4, date=?5, bench=?6, parties=?7, secs=?8, kw=?9, src=?10, text=?11, sum=?12, at=?13 WHERE id=?14').bind(...vals, id).run();
+        await db.batch([db.prepare('UPDATE own_refs SET cite=?1, title=?2, div=?3, year=?4, date=?5, bench=?6, parties=?7, secs=?8, kw=?9, src=?10, text=?11, sum=?12, at=?13 WHERE id=?14').bind(...vals, id), ...setKeys(db, id, c)]);
         return json({ id });
       }
+      // the same judgment kept already (another report's citation, or "Unreported" with the same case number and
+      // date): its citations joined, its text kept once, the empty fields filled (decisions.md 233)
+      const was = b.merge === false ? 0 : await sameAs(db, c);
+      if (was) {
+        const o = await db.prepare('SELECT * FROM own_refs WHERE id = ?1').bind(was).first();
+        const pick = (a, z) => (a && String(a).length ? a : z);
+        const cite = joinCites(o.cite, c.cite);
+        const text = String(o.text ?? '').length >= String(c.text ?? '').length * 0.6 ? o.text : c.text;
+        await db.prepare('UPDATE own_refs SET cite=?1, title=?2, div=?3, year=?4, date=?5, bench=?6, parties=?7, secs=?8, kw=?9, src=?10, text=?11, sum=?12, at=?13 WHERE id=?14').bind(
+          cite, pick(o.title, c.title), pick(o.div, c.div), o.year ?? c.year, pick(o.date, c.date), o.bench && o.bench !== '[]' ? o.bench : JSON.stringify(c.bench),
+          pick(o.parties, c.parties), o.secs && o.secs !== '[]' ? o.secs : JSON.stringify(c.secs), o.kw && o.kw !== '[]' ? o.kw : JSON.stringify(c.kw),
+          pick(o.src, c.src), text, o.sum ?? (c.sum ? JSON.stringify(c.sum) : null), new Date().toISOString(), was).run();
+        await db.batch(setKeys(db, was, { cite, title: pick(o.title, c.title), src: pick(o.src, c.src), text }));
+        return json({ id: was, merged: true, cite });
+      }
       const r = await db.prepare('INSERT INTO own_refs (cite, title, div, year, date, bench, parties, secs, kw, src, text, sum, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) RETURNING id').bind(...vals).first();
+      await db.batch(setKeys(db, r.id, c));
       return json({ id: r.id });
     }
     if (path === '/refs/own/shelf' && req.method === 'GET') {
@@ -363,6 +415,6 @@ export async function handle(req, env, url, json, same, get = fetch) {
     }
     return json({ error: 'not found' }, 404);
   } catch (e) {
-    return json({ error: String(e?.message ?? e).slice(0, 200) }, /fts5|MATCH/i.test(String(e?.message)) ? 400 : 500);
+    return json({ error: String(e?.message ?? e).slice(0, 200) }, e?.status ?? (/fts5|MATCH/i.test(String(e?.message)) ? 400 : 500));
   }
 }

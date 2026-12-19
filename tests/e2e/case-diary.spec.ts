@@ -489,6 +489,9 @@ test('case diary: advocates’ watch list — admin key, names collapsed with th
   await page.getByTestId('dy-tab-lawyers').click();
   await page.goto(APPS + '/diary/');
   await expect(page.getByTestId('dy-watch')).toBeVisible();
+  // the page is drawn once with the list and again with the day's finds; typing before the second draw would type into
+  // a box that is then replaced, so wait for the day (decisions.md 238)
+  await expect(page.getByTestId('dy-w-status')).toContainText('দেখা হয়েছে');
   // a new name at the blank row at the bottom; then the day is read again for it
   await page.getByTestId('dy-w-name').fill('Abul Kashem');
   await page.getByTestId('dy-w-add').click();
@@ -525,6 +528,28 @@ test('case diary: advocates’ watch list — admin key, names collapsed with th
   await page.goto(APPS + '/diary/?view=lawyers&lang=en');
   await expect(page.getByTestId('dy-w-adv').first()).toBeVisible();
   expect(await page.locator('#dy').innerText()).not.toMatch(/[\u0980-\u09ff]/);
+});
+
+// decisions.md 238: a list that could not be read is never saved over: adding a name then saves nothing
+test('case diary: advocates’ watch list — the list not read from the server, a name added saves nothing', async ({ page }) => {
+  const puts: unknown[] = [];
+  await page.route('http://court.test/**', async (route) => {
+    const r = route.request();
+    const u = new URL(r.url());
+    const h = { 'Access-Control-Allow-Origin': '*' };
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...h, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, PUT, POST' } });
+    if (u.pathname === '/watch/list' && r.method() === 'PUT') { puts.push(r.postDataJSON()); return route.fulfill({ json: { advocates: [] }, headers: h }); }
+    if (u.pathname === '/watch/list') return route.fulfill({ status: 500, json: { error: 'down for a moment' }, headers: h });
+    return route.fulfill({ status: 404, json: {}, headers: h });
+  });
+  await page.goto(APPS + '/diary/');
+  await page.evaluate(() => { localStorage.setItem('pn-court-api', 'http://court.test'); localStorage.setItem('pn-watch-key', 'test-key'); localStorage.setItem('pn-diary-view', 'lawyers'); });
+  await page.goto(APPS + '/diary/?view=lawyers');
+  await expect(page.getByTestId('dy-w-error')).toBeVisible();
+  await page.getByTestId('dy-w-name').fill('Abul Kashem');
+  await page.getByTestId('dy-w-add').click();
+  await expect(page.getByTestId('dy-w-error')).toContainText('কিছু সেভ করা হয়নি');
+  expect(puts).toEqual([]);
 });
 
 // decisions.md 136: the bar directory — a folder per bar; brought to the device; found by ID, name or phone; added

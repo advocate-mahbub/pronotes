@@ -198,6 +198,8 @@
 .lb-part span { opacity: .7; font-size: 12px; }
 .lb-part[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
 .lb-judg { max-height: 70vh; overflow: auto; padding-right: 4px; }
+.lb-case-roles .lb-judg { max-height: none; overflow: visible; padding-right: 0; }
+.lb-case-roles .lb-parts { position: sticky; top: 0; z-index: 5; padding: 6px 0; background: var(--bg, #fff); }
 .lb-para { margin: 0 0 8px; padding: 6px 9px; border-radius: 6px; line-height: 1.75; text-align: justify; }
 .p-F { background: #fdf0b6; } .p-I { background: #f6c3c0; } .p-P { background: #d6f5c4; } .p-R { background: #dedbb0; }
 .p-L { background: #cfe3f5; } .p-C { background: #c6dbe6; } .p-J { background: #f8dfe0; } .p-O { background: #d9d6d2; } .p-X { background: transparent; border: 1px dashed var(--line); }
@@ -220,6 +222,16 @@
 .lb-case-title { font-size: 1.35em; line-height: 1.35; margin: 0 0 6px; }
 .lb-case-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0; }
 .lb-case-acts a.lb-chip-btn { text-decoration: none; }
+.lb-dl { position: relative; }
+.lb-dl > summary { list-style: none; cursor: pointer; }
+.lb-dl > summary::-webkit-details-marker { display: none; }
+.lb-dl-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; display: flex; flex-direction: column; min-width: 140px; padding: 4px; border: 1px solid var(--line, #ccd); border-radius: 10px; background: var(--bg, #fff); box-shadow: 0 6px 20px rgb(0 0 0 / 0.14); }
+.lb-dl-menu button { text-align: left; padding: 9px 12px; border: 0; border-radius: 7px; background: none; font: inherit; color: inherit; cursor: pointer; }
+.lb-dl-menu button:hover, .lb-dl-menu button:focus-visible { background: var(--hover, rgb(0 0 0 / 0.06)); }
+.lb-bulk-list { padding-left: 20px; max-height: 50vh; overflow: auto; }
+.lb-bulk-list li { margin: 0 0 10px; }
+.lb-bulk-cite { display: block; margin: 4px 0; font-size: 0.9em; }
+.lb-bulk-cite input { width: 100%; }
 .lb-case-text { margin-top: 14px; font-family: "Times New Roman", Georgia, serif; font-size: 1.05em; line-height: 1.7; }
 .lb-case-text p { margin: 0 0 10px; text-align: justify; hyphens: auto; }
 .lb-case-text p:target { background: color-mix(in srgb, var(--gold, #b8913f) 18%, transparent); border-radius: 6px; }

@@ -52,9 +52,12 @@ describe('ILR from Indian Kanoon', () => {
     const kv = new Map<string, string>([['ik', JSON.stringify({ on: true, q: 'ILR Cal', daily: 2 })]]);
     // own_kv by its key ('ik' for ILR, 'ik:AIR' for AIR: decisions.md 230)
     const db = { prepare: (sql: string) => ({ bind: (...a: unknown[]) => ({
-      first: async () => (sql.includes('own_kv') && sql.startsWith('SELECT') ? (kv.has(a[0] as string) ? { v: kv.get(a[0] as string) } : null) : null),
+      first: async () => {
+        if (sql.startsWith('INSERT INTO own_refs')) { rows.push(a); return { id: rows.length }; }
+        return sql.includes('own_kv') && sql.startsWith('SELECT') ? (kv.has(a[0] as string) ? { v: kv.get(a[0] as string) } : null) : null;
+      },
       run: async () => { if (sql.startsWith('INSERT INTO own_kv')) kv.set(a[0] as string, a[1] as string); if (sql.startsWith('INSERT INTO own_refs')) rows.push(a); return {}; },
-    }) }) };
+    }) }), batch: async () => [] };
     const asked: string[] = [];
     const get = async (u: string, init: { headers: Record<string, string> }) => {
       asked.push(u.replace('https://api.indiankanoon.org', ''));
@@ -78,9 +81,12 @@ describe('ILR from Indian Kanoon', () => {
     const rows: unknown[][] = [];
     const kv = new Map<string, string>([['ik', JSON.stringify({ on: true, q: 'ILR Cal', daily: 2, seen: ['21'] })], ['ik:AIR', JSON.stringify({ on: true, q: 'AIR Cal', daily: 1 })]]);
     const db = { prepare: (sql: string) => ({ bind: (...a: unknown[]) => ({
-      first: async () => (sql.includes('own_kv') && sql.startsWith('SELECT') ? (kv.has(a[0] as string) ? { v: kv.get(a[0] as string) } : null) : null),
+      first: async () => {
+        if (sql.startsWith('INSERT INTO own_refs')) { rows.push(a); return { id: rows.length }; }
+        return sql.includes('own_kv') && sql.startsWith('SELECT') ? (kv.has(a[0] as string) ? { v: kv.get(a[0] as string) } : null) : null;
+      },
       run: async () => { if (sql.startsWith('INSERT INTO own_kv')) kv.set(a[0] as string, a[1] as string); if (sql.startsWith('INSERT INTO own_refs')) rows.push(a); return {}; },
-    }) }) };
+    }) }), batch: async () => [] };
     const asked: string[] = [];
     const get = async (u: string) => {
       asked.push(u.replace('https://api.indiankanoon.org', ''));
