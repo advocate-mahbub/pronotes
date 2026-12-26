@@ -126,10 +126,13 @@ test('one toggle in the bar: English ⇄ বাংলা, the form kept, the cho
   await expect(page.getByTestId('law-tab-hissa')).toHaveText('Hissa');
   await page.getByTestId('lang-toggle').click();
   await expect(page.getByTestId('law-tab-hissa')).toHaveText('হিস্যা ভাগ');
-  // the toggle stays at the bar's right end on a phone, the tabs scrolling under it
+  // on a phone the tools fold under Aa at the bar's right end, the tabs scrolling under it (decisions.md 241)
   await page.setViewportSize({ width: 390, height: 800 });
-  const b = (await page.getByTestId('lang-toggle').boundingBox())!;
-  expect(b.x + b.width).toBeGreaterThan(370);
+  await expect(page.getByTestId('lang-toggle')).toBeHidden();
+  const b = (await page.getByTestId('aa-btn').boundingBox())!;
+  expect(b.x + b.width).toBeGreaterThan(330);
+  await page.getByTestId('aa-btn').click();
+  await expect(page.getByTestId('lang-toggle')).toBeInViewport();
 });
 
 test('text size: A− A+ beside the language toggle, the choice kept across pages (decisions.md 118)', async ({ page }) => {
@@ -149,12 +152,12 @@ test('text size: A− A+ beside the language toggle, the choice kept across page
   await expect(page.getByTestId('size-down')).toBeDisabled();
   await page.reload();
   expect(await zoom()).toBe('0.9');
-  // on a phone the buttons and the toggle stay at the bar's right end
+  // on a phone the buttons and the toggle open from Aa, all in view (decisions.md 241)
   await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByTestId('aa-btn').click();
   await page.getByTestId('size-up').click();
-  const b = (await page.getByTestId('lang-toggle').boundingBox())!;
-  const u = (await page.getByTestId('size-up').boundingBox())!;
-  expect(u.x + u.width).toBeLessThanOrEqual(b.x + 1);
+  expect(await zoom()).toBe('1');
+  await expect(page.getByTestId('size-up')).toBeInViewport();
   await expect(page.getByTestId('lang-toggle')).toBeInViewport();
 });
 

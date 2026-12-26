@@ -3,9 +3,9 @@
  * শরীয়াহ (হানাফি) · বাংলাদেশের আইন · হিন্দু · খ্রিস্টান · হিস্যা ভাগ. The query (lang, host) goes along.
  * The law book has a bar of its own (decisions.md 125): it is not an inheritance tool.
  */
-import { currentLang, langButton } from './lang';
-import { applySize, sizeButtons } from './size';
-import { themeButton } from './theme';
+import { currentLang } from './lang';
+import { applySize } from './size';
+import { barTools } from './bar-tools';
 
 // the chosen text size first, before the page is drawn (decisions.md 118)
 applySize();
@@ -98,12 +98,7 @@ export function drawTitleBar(bn: string, english: string): void {
   title.textContent = en ? english : bn;
   nav.replaceChildren(title, tools());
 }
-/** the bar's right end: text size, day/night (decisions.md 184), then the language toggle, staying there while the tabs scroll */
-function tools(): HTMLSpanElement {
-  const box = document.createElement('span');
-  box.className = 'law-tools';
-  box.append(sizeButtons(), themeButton(), langButton());
-  return box;
-}
+/** the bar's right end: the apps menu and the settings (decisions.md 241) */
+const tools = barTools;
 const nav = document.getElementById('law-tabs');
 if (nav?.dataset.active) drawTabs(nav.dataset.active);

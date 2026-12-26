@@ -35,3 +35,8 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .editing .icon .img { animation: jiggle .28s ease-in-out infinite alternate; }
 @keyframes jiggle { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
 @media (prefers-reduced-motion: reduce) { .editing .icon .img { animation: none; } }
+/* ProNotes' own tools, when the page is opened on its own (decisions.md 241) */
+.hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; padding: 12px; }
+.hub-tile { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; color: inherit; text-decoration: none; font-size: 15px; }
+.hub-tile:hover, .hub-tile:focus-visible { border-color: currentColor; }
+.hub-ico { font-size: 22px; }

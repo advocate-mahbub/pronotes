@@ -236,3 +236,6 @@
 .lb-case-text p { margin: 0 0 10px; text-align: justify; hyphens: auto; }
 .lb-case-text p:target { background: color-mix(in srgb, var(--gold, #b8913f) 18%, transparent); border-radius: 6px; }
 .lb-case-back a { color: var(--gold, #b8913f); text-decoration: none; }
+/* a finger-sized target for the law and case links on a touch screen (decisions.md 241) */
+@media (pointer: coarse) { .lb-title, .lb-ref-t { display: inline-block; padding: 8px 0; } .lb-select { min-height: 44px; } }
+.lb-select { vertical-align: middle; }

@@ -5,9 +5,9 @@
  * Everything can be edited or deleted later. Client data stays here (and in the owner's own backup file).
  * The law paths (আইনের পথ) come later, for permitted users only, from a server — never from this public code.
  */
-import { currentLang, langButton } from '../law/lang';
-import { applySize, sizeButtons } from '../law/size';
-import { themeButton } from '../law/theme';
+import { currentLang } from '../law/lang';
+import { applySize } from '../law/size';
+import { barTools } from '../law/bar-tools';
 import { addDays, bnNum, heads, short, today } from './dates';
 import { closedOn, deadline, type Forum } from './deadline';
 import { ORDER_KINDS, endOf, mergeTasks, monthMarks, monthWeeks, nextMonth, runningOut, todosFor, warnLevel, type Order, type OrderKind, type Todo } from './tasks';
@@ -65,10 +65,7 @@ function drawBar(): void {
   bar.innerHTML = tab('day', 'ডায়েরি', 'Diary') + tab('month', 'ক্যালেন্ডার', 'Calendar') + tab('cases', 'মামলা', 'Cases') + tab('count', 'সময় গণনা', 'Time limits')
     // the advocates' watch list (decisions.md 135): the admin's, shown only on a device that holds the admin key
     + (COURT_API && (watchKey() || st.view === 'lawyers') ? tab('lawyers', 'আইনজীবী', 'Advocates') : '');
-  const tools = document.createElement('span');
-  tools.className = 'law-tools';
-  tools.append(sizeButtons(), themeButton(), langButton());
-  bar.append(tools);
+  bar.append(barTools());
   bar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => {
     st.view = b.dataset.tab as View;
     try { localStorage.setItem('pn-diary-tab', st.view); } catch { /* storage off */ }
@@ -106,7 +103,7 @@ function drawDay(): void {
   root.innerHTML = `
     <div class="dy-row dy-nav">
       <button class="dy-btn" data-go="-1" aria-label="${L('আগের দিন', 'Previous day')}">◀</button>
-      <input type="date" value="${st.day}" data-testid="dy-date" aria-label="${L('তারিখ', 'Date')}" />
+      <label class="dy-pick" title="${L('তারিখ বাছুন', 'Pick a date')}">📅 <span>${esc(h.weekday)}, ${esc(h.english)}</span><input type="date" value="${st.day}" data-testid="dy-date" aria-label="${L('তারিখ', 'Date')}" /></label>
       <button class="dy-btn" data-go="1" aria-label="${L('পরের দিন', 'Next day')}">▶</button>
       ${isToday ? '' : `<button class="dy-btn" data-today>${L('আজ', 'Today')}</button>`}
       <span style="flex:1"></span>
@@ -141,6 +138,9 @@ function drawDay(): void {
   root.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => (b.onclick = () => { st.day = addDays(st.day, +b.dataset.go!); draw(); }));
   root.querySelector<HTMLButtonElement>('[data-today]')?.addEventListener('click', () => { st.day = today(); draw(); });
   root.querySelector<HTMLInputElement>('input[type=date]')!.onchange = (e) => { const v = (e.target as HTMLInputElement).value; if (v) { st.day = v; draw(); } };
+  // the date box shows the day in words; a press anywhere on it opens the calendar (decisions.md 241)
+  const pick = root.querySelector<HTMLInputElement>('.dy-pick input')!;
+  pick.onclick = () => { try { pick.showPicker?.(); } catch { /* not every browser lets a page open it */ } };
   root.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((b) => (b.onclick = () => { st.day = b.dataset.day!; draw(); }));
   root.querySelector<HTMLButtonElement>('[data-new]')!.onclick = () => caseForm();
   root.querySelector<HTMLButtonElement>('[data-print]')!.onclick = () => window.print();

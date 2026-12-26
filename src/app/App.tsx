@@ -1229,6 +1229,8 @@ export function App() {
   return (
     <I18nContext.Provider value={i18n}>
     <div className={'app' + (!lawDictionaryOpen && !craftOpen && showSide && wide ? ' with-side' : '')}>
+      {/* a heading for screen readers, which jump by headings (decisions.md 241) */}
+      <h1 className="sr-only">ProNotes</h1>
       <header className="top" hidden={appFullscreen || topMin}>
         <div className="brand" id="title-slot">
           {!current && <picture className="brand-picture">

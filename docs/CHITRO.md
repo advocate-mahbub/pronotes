@@ -21,6 +21,10 @@ kind. The List of Dates goes out as a Word table (date, event, source) or copied
 (`pn-chitro`). A backup is a `.chitro` file locked with a password (PBKDF2 + AES-GCM); without the password it cannot
 be read, and a lost password cannot be recovered. A scanned PDF has no text to read here; it is said so.
 
+The password is typed in the page's own box, hidden, and twice for a new backup. A case with papers and no backup
+in the last 7 days shows a reminder above it, and a new case asks the browser to keep the site's data
+(`navigator.storage.persist()`) (decisions.md 241).
+
 **Step two (decisions.md 240).** "Plaint v WS": the plaint's numbered paragraphs (the cause title's numbered parties
 left out: of the runs that start again at 1, the longest), and what each written statement says of each — admitted,
 denied (also "সত্য নহে যে …"), not known, in part, or nothing (marked with Order VIII rule 5) — with its own words

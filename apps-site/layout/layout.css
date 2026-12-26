@@ -1,6 +1,8 @@
 /* the Custom Layout Generator (decisions.md 107) */
 .lg { max-width: 1180px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; }
 .lg h1 { font-size: 20px; margin: 4px 0 0; }
+.lg-head { display: flex; align-items: center; gap: 8px; }
+.lg-head .law-tools { margin-right: 0; padding-right: 0; box-shadow: none; }
 .lg .lead { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
 .lg .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .lg select, .lg input[type=text], .lg textarea { min-height: 38px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 15px; padding: 0 10px; box-sizing: border-box; }
@@ -65,3 +67,6 @@
 .tedit .cell input { font-size: 20px; }
 .tedit .cell input::placeholder { color: var(--muted); opacity: .7; }
 .tedit .cell input { width: 100%; min-width: 0; box-sizing: border-box; }
+/* the keyboard scrolls inside its own box; the page itself never goes wider than the phone (decisions.md 241) */
+.kbd { max-width: 100%; min-width: 0; box-sizing: border-box; }
+html, body { overflow-x: clip; }

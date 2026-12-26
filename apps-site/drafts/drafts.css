@@ -143,3 +143,6 @@
 @media (max-width: 520px) { .dl-hero { padding: 28px 14px 20px; } .dl-tiles { grid-template-columns: 1fr 1fr; } .dl-tile { padding: 12px 36px 12px 12px; } .dl-plans { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .dl-card, .dl-tile, .dl-search { transition: none; } .dl-card:hover, .dl-tile:hover { transform: none; } }
 @media print { .dl-paper { box-shadow: none; } .dl-bar, .dl-actions, .dl-back { display: none; } }
+/* long names wrap instead of running under the count (decisions.md 241) */
+.dl-tile-name, .dl-card-title { overflow-wrap: anywhere; }
+.dl-card-top > :first-child { min-width: 0; }
