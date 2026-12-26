@@ -84,6 +84,40 @@ async function addPapers(c: CaseRec, files: File[], say: (s: string) => void): P
   say('');
 }
 
+/**
+ * a backup's password, in a box of the page's own (decisions.md 241): typed hidden, and for a new backup typed twice,
+ * since a password mistyped once would lock the backup for good. Resolves to the password, or null if cancelled.
+ */
+function askPassword(fresh: boolean): Promise<string | null> {
+  return new Promise((done) => {
+    document.querySelector('.cm-pw')?.remove();
+    const d = document.createElement('dialog');
+    d.className = 'cm-view cm-pw';
+    d.dataset.testid = 'cm-pw';
+    d.innerHTML = `<form class="cm-pw-form"><h3>${fresh ? L('ব্যাকআপের পাসওয়ার্ড', 'A password for the backup') : L('ব্যাকআপ খুলুন', 'Open the backup')}</h3>
+      <p class="cm-src">${fresh ? L('পাসওয়ার্ড ভুলে গেলে ব্যাকআপ আর খোলা যাবে না — কেউই খুলতে পারবে না। কোথাও লিখে রাখুন।', 'Without the password nobody can open the backup, you included. Keep it written somewhere.') : L('যে পাসওয়ার্ড দিয়ে ব্যাকআপ বানিয়েছিলেন।', 'The password the backup was made with.')}</p>
+      <label>${L('পাসওয়ার্ড', 'Password')}<input type="password" name="pw" autocomplete="${fresh ? 'new-password' : 'current-password'}" required data-testid="cm-pw-1"></label>
+      ${fresh ? `<label>${L('আবার লিখুন', 'Type it again')}<input type="password" name="pw2" autocomplete="new-password" required data-testid="cm-pw-2"></label>` : ''}
+      <p class="cm-warn" data-err data-testid="cm-pw-err" role="alert" hidden></p>
+      <div class="cm-acts"><button type="button" class="cm-btn" data-cancel data-testid="cm-pw-cancel">${L('বাতিল', 'Cancel')}</button><button class="cm-btn cm-primary" data-testid="cm-pw-ok">${fresh ? L('ব্যাকআপ নামান', 'Download the backup') : L('খুলুন', 'Open')}</button></div></form>`;
+    document.body.append(d);
+    const f = d.querySelector('form')!;
+    const err = d.querySelector<HTMLElement>('[data-err]')!;
+    const end = (v: string | null) => { d.close(); d.remove(); done(v); };
+    d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick = () => end(null);
+    d.addEventListener('cancel', (e) => { e.preventDefault(); end(null); });
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const a = String(new FormData(f).get('pw') ?? ''), b = String(new FormData(f).get('pw2') ?? '');
+      if (fresh && a.length < 6) { err.hidden = false; err.textContent = L('পাসওয়ার্ড অন্তত ৬ অক্ষর', 'At least 6 characters'); return; }
+      if (fresh && a !== b) { err.hidden = false; err.textContent = L('দুইবার একই লেখা হয়নি', 'The two do not match'); return; }
+      end(a);
+    };
+    d.showModal();
+  });
+}
+/** days since the case was last backed up (Infinity if never) */
+const sinceBackup = (c: CaseRec) => (c.backup ? (Date.now() - Date.parse(c.backup)) / 864e5 : Infinity);
 // ---------- the list of cases ----------
 async function drawList(): Promise<void> {
   cur = null;
@@ -91,7 +125,7 @@ async function drawList(): Promise<void> {
   const cases = (await allCases()).sort((a, b) => b.edited.localeCompare(a.edited));
   root.innerHTML = `<p class="cm-safe" data-testid="cm-safe">🔒 ${L('সব তথ্য শুধু এই ডিভাইসে থাকে; কোথাও পাঠানো হয় না, কোনো AI নেই।', 'Everything stays on this device; nothing is sent anywhere, and no AI is used.')}</p>
     <form class="cm-new" data-new><input name="name" required placeholder="${L('মামলার নাম, যেমন দেওয়ানী ১২৩/২০২৪ — করিম বনাম রাশেদা', 'Case name, e.g. Title Suit 123/2024 — Karim v Rasheda')}" data-testid="cm-new-name">
-      <button class="cm-btn" data-testid="cm-new">${L('নতুন মামলা', 'New case')}</button></form>
+      <button class="cm-btn cm-primary" data-testid="cm-new">${L('নতুন মামলা', 'New case')}</button></form>
     <ul class="cm-cases" data-testid="cm-cases">${cases.map((c) => `<li><a href="?c=${esc(c.id)}" data-case="${esc(c.id)}" data-testid="cm-case">${esc(c.name)}</a> <small>${L('কাগজ', 'papers')} ${N(c.papers.length)} · ${L('ঘটনা', 'events')} ${N(c.events.filter((e) => !e.hidden).length)}</small></li>`).join('') || `<li class="cm-none">${L('এখনো কোনো মামলা নেই।', 'No cases yet.')}</li>`}</ul>
     <p><label class="cm-btn cm-file">${L('ব্যাকআপ খুলুন', 'Open a backup')}<input type="file" accept=".chitro,application/json" hidden data-testid="cm-restore"></label></p>`;
   root.querySelector<HTMLFormElement>('[data-new]')!.onsubmit = async (e) => {
@@ -99,6 +133,8 @@ async function drawList(): Promise<void> {
     const name = (new FormData(e.target as HTMLFormElement).get('name') as string).trim();
     if (!name) return;
     const c: CaseRec = { id: newId(), name, kind: 'civil', papers: [], events: [], people: [], keys: [], at: new Date().toISOString(), edited: '' };
+    // the browser is asked to keep this site's data, so it is not cleared to make room (decisions.md 241)
+    void navigator.storage?.persist?.().catch(() => false);
     await putCase(c);
     void openCase(c.id, 'papers');
   };
@@ -106,7 +142,9 @@ async function drawList(): Promise<void> {
   root.querySelector<HTMLInputElement>('[data-testid=cm-restore]')!.onchange = async (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
-    const pw = prompt(L('ব্যাকআপের পাসওয়ার্ড', 'The backup’s password')) ?? '';
+    const pw = await askPassword(false);
+    (e.target as HTMLInputElement).value = '';
+    if (pw === null) return;
     try { const c = await unlock(await f.text(), pw); await putCase(c); toast(L('✓ ব্যাকআপ থেকে মামলা খোলা হলো', '✓ The case was restored')); void openCase(c.id, 'time'); } catch { toast(L('পাসওয়ার্ড ভুল, অথবা এটা ঘটনাচিত্রের ব্যাকআপ না', 'Wrong password, or not a CaseMap backup')); }
   };
 }
@@ -126,6 +164,7 @@ function drawCase(): void {
   const shown = c.events.filter((e) => !e.hidden);
   root.innerHTML = `<p class="cm-back"><a href="./" data-back data-testid="cm-back">← ${L('সব মামলা', 'All cases')}</a></p>
     <h2 class="cm-title" data-testid="cm-title">${esc(c.name)}</h2>
+    ${c.papers.length && sinceBackup(c) > 7 ? `<p class="cm-remind" data-testid="cm-remind">⚠ ${c.backup ? L(`শেষ ব্যাকআপ ${N(Math.floor(sinceBackup(c)))} দিন আগে।`, `Last backup ${Math.floor(sinceBackup(c))} days ago.`) : L('এই মামলার এখনো কোনো ব্যাকআপ নেই।', 'This case has no backup yet.')} ${L('তথ্য শুধু এই ডিভাইসে আছে — ব্রাউজারের ডেটা মুছলে হারাবে।', 'It lives only on this device — clearing the browser’s data loses it.')} <button type="button" class="cm-btn" data-backup2 data-testid="cm-remind-backup">${L('এখনই ব্যাকআপ', 'Back up now')}</button></p>` : ''}
     <div class="cm-acts">
       <label class="cm-btn cm-file">+ ${L('কাগজ যোগ', 'Add papers')}<input type="file" multiple accept="${ACCEPT}" hidden data-testid="cm-add"></label>
       <button type="button" class="cm-btn" data-word data-testid="cm-word" ${shown.length ? '' : 'disabled'}>${L('List of Dates (Word)', 'List of Dates (Word)')}</button>
@@ -312,11 +351,15 @@ function wire(c: CaseRec): void {
     await navigator.clipboard.writeText([c.name, '', ...listRows(c).map((r) => `${r[0]} — ${r[1]} (${r[2]})`)].join('\n'));
     toast(L('✓ কপি হলো', '✓ Copied'));
   };
-  root.querySelector<HTMLButtonElement>('[data-backup]')!.onclick = async () => {
-    const pw = prompt(L('ব্যাকআপের জন্য একটা পাসওয়ার্ড দিন (ভুলে গেলে ব্যাকআপ খোলা যাবে না)', 'A password for the backup (without it the backup cannot be opened)')) ?? '';
-    if (pw.length < 6) { if (pw) toast(L('পাসওয়ার্ড অন্তত ৬ অক্ষর', 'At least 6 characters')); return; }
+  const backup = async () => {
+    const pw = await askPassword(true);
+    if (!pw) return;
     save(fileName(c.name, '.chitro'), new Blob([await lock(c, pw)], { type: 'application/json' }));
+    c.backup = new Date().toISOString();
+    await redraw();
   };
+  root.querySelector<HTMLButtonElement>('[data-backup]')!.onclick = backup;
+  root.querySelector<HTMLButtonElement>('[data-backup2]')?.addEventListener('click', backup);
 }
 
 const start = q.get('c');

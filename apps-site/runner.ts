@@ -66,6 +66,16 @@ export async function install(file: File): Promise<AppInfo> {
   return info;
 }
 
+const HUB: [string, string, string, string][] = [
+  ['https://notes.mahbuburrahman.bd/', '✍', 'ProNotes এডিটর', 'ProNotes editor'],
+  ['/diary/', '📅', 'কেস ডায়েরি', 'Case diary'],
+  ['/laws/', '⚖', 'রিসার্চ', 'Research'],
+  ['/chitro/', '🗂', 'ঘটনাচিত্র', 'CaseMap'],
+  ['/drafts/', '📄', 'ড্রাফট', 'Drafts'],
+  ['/legal-news/', '📰', 'লিগাল নিউজ', 'Legal news'],
+  ['/inheritance/', '👪', 'উত্তরাধিকার', 'Inheritance'],
+  ['/hissa/', '📐', 'হিস্যা', 'Hissa'],
+];
 let message = '';
 let editing = false;
 const hue = (s: string) => [...s].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 360, 7);
@@ -106,7 +116,11 @@ async function showList() {
     del.onclick = async () => { if (confirm(T(`"${a.name}" এই ডিভাইস থেকে মুছে ফেলবেন?`, `Delete "${a.name}" from this device?`))) { await removeApp(a.id); void showList(); } };
     list.append(h('li', { class: 'icon', 'data-testid': 'apps-card' }, open, ...(editing ? [del] : [])));
   }
+  // opened on its own (not inside ProNotes' ▦), the page also lists ProNotes' own tools, so the address is not a dead end (decisions.md 241)
+  const hub = window.top === window ? h('nav', { class: 'hub', 'data-testid': 'apps-hub', 'aria-label': T('ProNotes-এর অ্যাপ', 'ProNotes apps') },
+    ...HUB.map(([href, icon, bn, en]) => h('a', { class: 'hub-tile', href, 'data-testid': 'apps-hub-' + (href.replace(/\W+/g, '') || 'pronotes') }, h('span', { class: 'hub-ico', 'aria-hidden': 'true' }, icon), h('span', {}, T(bn, en))))) : null;
   root.replaceChildren(
+    ...(hub ? [h('div', { class: 'bar' }, h('strong', {}, 'ProNotes')), hub] : []),
     h('div', { class: 'bar' }, h('strong', {}, T('আমার অ্যাপ', 'My apps')), h('span', { class: 'sp' }), ...(apps.length ? [edit] : []), add, input),
     ...(message ? [h('p', { class: message.startsWith('⚠') ? 'err' : 'note', role: 'status', 'data-testid': 'apps-msg' }, message)] : []),
     apps.length ? list : h('p', { class: 'empty', 'data-testid': 'apps-empty' }, T('এখনো কোনো অ্যাপ নেই। ওয়েব অ্যাপের .zip যোগ করুন (ভেতরে index.html থাকতে হবে)।', 'No apps yet. Add a web app as a .zip (with an index.html inside).')),

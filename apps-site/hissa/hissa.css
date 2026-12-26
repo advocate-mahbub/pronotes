@@ -318,7 +318,7 @@ button {
     var(--hissa-gold-600);
 
   font-family: Inter, system-ui, sans-serif;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 
   letter-spacing: 0.08em;
@@ -2021,7 +2021,7 @@ button {
 
     max-height: 44px !important;
 
-    font-size: 11.5px !important;
+    font-size: 12px !important;
   }
 }
 
@@ -2283,7 +2283,7 @@ button {
 
     padding-right: 4px !important;
 
-    font-size: 11.5px !important;
+    font-size: 12px !important;
 
     border-radius: 9px !important;
   }
@@ -2568,7 +2568,7 @@ button {
 
     max-height: 46px !important;
 
-    font-size: 11.5px !important;
+    font-size: 12px !important;
   }
 }
 
@@ -2851,7 +2851,7 @@ button {
 
     max-height: 46px !important;
 
-    font-size: 11.5px !important;
+    font-size: 12px !important;
   }
 }
 
@@ -3143,7 +3143,7 @@ button {
 
     padding-right: 4px !important;
 
-    font-size: 11.5px !important;
+    font-size: 12px !important;
   }
 }
 
@@ -3305,7 +3305,7 @@ button {
     padding-left: 4px !important;
     padding-right: 4px !important;
 
-    font-size: 11.5px !important;
+    font-size: 12px !important;
 
     border-radius: 8px !important;
   }
@@ -3333,7 +3333,7 @@ button {
     padding-left: 3px !important;
     padding-right: 3px !important;
 
-    font-size: 10.5px !important;
+    font-size: 12px !important;
   }
 }
 
@@ -3575,7 +3575,7 @@ button {
 
     padding-right: 4px !important;
 
-    font-size: 11.5px !important;
+    font-size: 12px !important;
   }
 }
 
@@ -3815,7 +3815,7 @@ button {
     padding-left: 4px !important;
     padding-right: 4px !important;
 
-    font-size: 11.5px !important;
+    font-size: 12px !important;
   }
 }
 
@@ -4650,7 +4650,7 @@ button {
   .hissa-mode-badge {
     align-self: start !important;
     padding: 7px 9px !important;
-    font-size: 10px !important;
+    font-size: 12px !important;
     white-space: nowrap !important;
   }
 
@@ -4839,7 +4839,7 @@ button {
     min-height: 43px !important;
     padding-left: 4px !important;
     padding-right: 4px !important;
-    font-size: 11.5px !important;
+    font-size: 12px !important;
   }
 
   .hissa-card-header {
@@ -4851,7 +4851,7 @@ button {
 
   .hissa-mode-badge {
     padding: 6px 8px !important;
-    font-size: 9px !important;
+    font-size: 12px !important;
   }
 
   .hissa-row { padding: 13px !important; }
@@ -4883,7 +4883,7 @@ button {
     min-height: 42px !important;
     padding-left: 2px !important;
     padding-right: 2px !important;
-    font-size: 10.5px !important;
+    font-size: 12px !important;
   }
 
   .hissa-card-header h2 { font-size: 20px !important; }
@@ -5045,7 +5045,7 @@ button {
   .hissa-action-calculate,
   .hissa-action-reset {
     padding-inline: 3px;
-    font-size: 9px;
+    font-size: 12px;
   }
 }
 
@@ -5415,7 +5415,7 @@ button {
     min-height: 35px !important;
     height: 35px !important;
     padding-inline: 5px !important;
-    font-size: 10px !important;
+    font-size: 12px !important;
   }
 
   .hissa-unit-grid {
@@ -5432,7 +5432,7 @@ button {
     height: 29px !important;
     min-height: 29px !important;
     padding-inline: 1px !important;
-    font-size: 9px !important;
+    font-size: 12px !important;
   }
 
   .hissa-actions {
@@ -5584,3 +5584,5 @@ button {
 .hissa-reset-button {
   font-weight: 700;
 }
+/* text no smaller than 12px, and inputs a finger can hit on a touch screen (decisions.md 241) */
+@media (pointer: coarse) { .hissa-page input:not([type=checkbox]):not([type=radio]), .hissa-page select { min-height: 44px; } }

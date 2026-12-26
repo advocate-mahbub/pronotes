@@ -16,7 +16,7 @@ const SHELL = 'pn-apps-shell-v1';
 const LAW_PAGES = ['/inheritance/', '/hissa/', '/laws/', '/diary/', '/legal-news/', '/drafts/', '/chitro/'];
 async function keepLaw(): Promise<void> {
   const cache = await caches.open(SHELL);
-  const urls = new Set<string>(['/kalpurush.woff2', '/law.webmanifest', '/law-icon-180.png', '/law-icon-192.png']);
+  const urls = new Set<string>(['/kalpurush.woff2', '/law.webmanifest', '/laws.webmanifest', '/chitro.webmanifest', '/news.webmanifest', '/drafts.webmanifest', '/diary.webmanifest', '/law-icon-180.png', '/law-icon-192.png']);
   for (const page of LAW_PAGES) {
     const r = await fetch(page, { cache: 'no-cache' });
     if (!r.ok) continue;

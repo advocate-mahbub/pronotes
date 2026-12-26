@@ -1973,3 +1973,15 @@ body:has([data-testid="settings-panel"]) .contacts-edge { display: none; }
 .cs-import label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .cs-import input.sel { width: 100%; box-sizing: border-box; min-height: 44px; font-size: 16px; color: var(--fg); padding: 6px 10px; }
 .cs-import .row .btn { min-height: 44px; padding: 0 20px; }
+
+/* the tab row's hidden ends (decisions.md 241): a fade where more tabs wait past the edge */
+.ribbon-tabs.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+.ribbon-tabs.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.ribbon-tabs.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 36px), transparent); }
+/* a passing word stays clear of the title bar's buttons: it rests at the foot of the screen (decisions.md 241) */
+.toast:not(.acts) { top: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+/* the zoom buttons and other small tool buttons big enough for a finger on a touch screen (decisions.md 241) */
+@media (pointer: coarse) { .zoom-bar button { min-width: 36px; min-height: 36px; } }
+
+/* seen only by screen readers (decisions.md 241) */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

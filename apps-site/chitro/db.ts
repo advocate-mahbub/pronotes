@@ -12,7 +12,7 @@ export interface Ref { id: string; paper: string; kind: KeyKind; value: string; 
 /** an issue to be tried, and the papers each side proves it with (decisions.md 240): `p` the plaintiff's, `d` the
  *  defendant's, by paper id; `para` the plaint paragraph it was drafted from, if any */
 export interface Issue { id: string; text: string; para?: string; mine?: boolean; p: string[]; d: string[] }
-export interface CaseRec { id: string; name: string; kind: 'civil'; papers: Paper[]; events: Ev[]; people: Who[]; keys: Ref[]; issues?: Issue[]; at: string; edited: string }
+export interface CaseRec { id: string; name: string; kind: 'civil'; papers: Paper[]; events: Ev[]; people: Who[]; keys: Ref[]; issues?: Issue[]; backup?: string; at: string; edited: string }
 
 const DB = 'pn-chitro';
 function open(): Promise<IDBDatabase> {

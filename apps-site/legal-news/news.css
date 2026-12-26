@@ -104,3 +104,6 @@ a.nw-act { text-decoration: none; }
 
 /* the card's top: the picture floats in its corner, the words go round it (decisions.md 231) */
 .nw-item > div:first-child { display: flow-root; }
+
+/* a kind with no news yet (decisions.md 241) */
+.nw-chip.zero { opacity: .55; }

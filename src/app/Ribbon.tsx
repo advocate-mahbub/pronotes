@@ -152,6 +152,24 @@ export function Ribbon(p: Props) {
   const onPicture = ed.isActive('image');
   // a note opens on Mailings, so its send buttons are in front (decisions.md 151)
   const [tab, setTab] = useState<RibbonTab>(() => (p.kind === 'note' && p.mailings ? 'mailings' : 'home'));
+  // the tab row's hidden ends shown as a fade (decisions.md 241): on an iPhone half the tabs are past the edge, and on
+  // an iPad the last one was cut at ⌨ with nothing to say the row goes on
+  const tabRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = tabRow.current;
+    if (!row) return;
+    const mark = () => {
+      const max = row.scrollWidth - row.clientWidth;
+      row.classList.toggle('more-l', row.scrollLeft > 4);
+      row.classList.toggle('more-r', row.scrollLeft < max - 4);
+    };
+    mark();
+    row.addEventListener('scroll', mark, { passive: true });
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(mark) : null;
+    ro?.observe(row);
+    void document.fonts?.ready.then(mark);
+    return () => { row.removeEventListener('scroll', mark); ro?.disconnect(); };
+  }, []);
   const vs = useViewState();
   // Insert → হেডার / ফুটার (decisions.md 175): the editing panel; a double tap on the paper's header or footer opens it
   const [hfOpen, setHfOpen] = useState<'header' | 'footer' | null>(null);
@@ -974,7 +992,7 @@ export function Ribbon(p: Props) {
       <div className="ribbon-tabbar">
       {/* ☰ sits outside the sideways-scrolling tab row, so it needs no cover of its own (decisions.md 82, 85) */}
       {p.start && <span className="tab-start" data-testid="tab-start">{p.start}</span>}
-      <div className="ribbon-tabs" role="tablist">
+      <div className="ribbon-tabs" role="tablist" ref={tabRow}>
         {p.onFile && (
           <button type="button" className="rtab file" data-testid="tab-file" aria-haspopup="dialog" onPointerDown={(e) => e.preventDefault()} onClick={p.onFile}>{t('ফাইল')}</button>
         )}

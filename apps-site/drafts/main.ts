@@ -97,7 +97,8 @@ function shelf(title: string, items: Named[], key: 'court' | 'area' | 'kind', co
       const b = el('button', { type: 'button', cls: key === 'court' ? 'dl-tile' : 'dl-chip', testid: `dl-${key}-${x.id}` },
         el('span', { cls: 'dl-tile-name', textContent: en ? x.en : x.bn }),
         x.hint && key === 'court' ? el('span', { cls: 'dl-tile-hint', textContent: en ? x.hint.en : x.hint.bn }) : null,
-        el('span', { cls: 'dl-count', textContent: N(n) }));
+        // a count of nothing is not shown: a wall of ০ read as broken (decisions.md 241)
+        n ? el('span', { cls: 'dl-count', textContent: N(n) }) : null);
       b.setAttribute('aria-pressed', String(on));
       if (!n && !on) b.classList.add('zero');
       b.onclick = () => { state[key] = on ? '' : x.id; void loadList(true); };

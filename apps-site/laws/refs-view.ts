@@ -70,7 +70,7 @@ export function refItem(r: Ref, w: Words): string {
   const names = r.bench.filter(isName);
   const bench = names.length ? names.join(', ') : isName(r.judge) ? r.judge : '';
   return `<li class="lb-ref" data-testid="lb-ref">
-    <a class="lb-ref-t" href="${esc(r.url)}" target="_blank" rel="noopener" data-testid="lb-ref-title">${esc(r.title || r.cite)}&nbsp;<span class="lb-out" aria-hidden="true">↗</span></a>
+    <a class="lb-ref-t" href="${esc(r.url)}" target="_blank" rel="noopener" data-testid="lb-ref-title">${esc(r.title || r.cite)}&nbsp;<span class="lb-out" aria-hidden="true">↗</span><span class="sr-only">${w.L('(নতুন ট্যাবে খোলে)', '(opens in a new tab)')}</span></a>
     <div class="lb-ref-meta"><b>${esc(r.cite)}</b> · ${r.div === 'AD' ? L('আপিল বিভাগ', 'Appellate Division') : L('হাইকোর্ট বিভাগ', 'High Court Division')}${r.no ? ' · ' + esc(r.no) : ''}${r.date ? ' · ' + esc(r.date) : ''}</div>
     ${bench ? `<div class="lb-ref-meta" data-testid="lb-ref-bench">${L('বিচারপতি', 'Bench')}: ${esc(bench)}</div>` : ''}
     <div class="lb-ref-tags">${res ? `<span class="lb-ref-res" data-res="${esc(r.res)}" data-testid="lb-ref-res">${L(res[0], res[1])}</span>` : ''}${r.secs.slice(0, 4).map((x) => `<span class="lb-ref-sec">${esc(x)}</span>`).join('')}${r.kw.slice(0, 5).map((k) => `<span class="lb-ref-kw">${esc(k)}</span>`).join('')}</div>

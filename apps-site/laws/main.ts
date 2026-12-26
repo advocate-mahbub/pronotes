@@ -296,7 +296,7 @@ function item(l: Law): string {
   const latest = am.length ? am[0] : undefined;
   return `
     <li class="lb-item ${l.r ? 'off' : ''}" data-testid="lb-item">
-      <a class="lb-title" href="${link(l)}" target="_blank" rel="noopener" data-testid="lb-link">${esc(l.t)}&nbsp;<span class="lb-out" aria-hidden="true">↗</span></a>
+      <a class="lb-title" href="${link(l)}" target="_blank" rel="noopener" data-testid="lb-link">${esc(l.t)}&nbsp;<span class="lb-out" aria-hidden="true">↗</span><span class="sr-only">${L('(নতুন ট্যাবে খোলে)', '(opens in a new tab)')}</span></a>
       <div class="lb-acts">
         <a class="lb-pdf" href="${printPage(l)}" target="_blank" rel="noopener" data-testid="lb-pdf" title="${L('bdlaws-এর প্রিন্ট পাতা: প্রিন্ট → Save as PDF', 'bdlaws’ print page: Print → Save as PDF')}" aria-label="${L('এই আইনের PDF (প্রিন্ট পাতা)', 'This law as PDF (print page)')}">PDF</a>
         <button type="button" class="lb-star" data-star="${l.id}" aria-pressed="${stars.has(l.id)}" aria-label="${L('আমার আইনে রাখুন', 'Keep in my laws')}" data-testid="lb-star">${stars.has(l.id) ? '★' : '☆'}</button>
@@ -474,7 +474,7 @@ function drawInside(m: string): void {
       const mark = (t: string) => esc(t).replace(/«/g, '<mark>').replace(/»/g, '</mark>');
       const sec = (h: { act: number; no: string }) => { const l = BYID.get(h.act); return `${l && isConstitution(l) ? L('অনুচ্ছেদ', 'Article') : L('ধারা', 'Section')} ${en ? h.no : N(h.no)}`; };
       inside.innerHTML = `<div class="lb-peek-head" data-testid="lb-inside-head">${hits.length ? L(`আইনের ভেতরের লেখায় পাওয়া গেছে${hits.length >= insideShown ? ` (প্রথম ${N(hits.length)}টি)` : ` (${N(hits.length)}টি)`}`, `Found inside the laws’ text${hits.length >= insideShown ? ` (first ${hits.length})` : ` (${hits.length})`}`) : L('আইনের ভেতরের লেখায় পাওয়া যায়নি', 'Not found inside the laws’ text')}</div>
-        <ul class="lb-ref-list">${hits.map((h) => `<li class="lb-ref" data-testid="lb-inside-hit"><a class="lb-ref-t" href="${esc(h.url)}" target="_blank" rel="noopener">${esc(BYID.get(h.act)?.t ?? `#${h.act}`)} — ${sec(h)}${h.head ? `: ${esc(h.head)}` : ''}&nbsp;<span class="lb-out" aria-hidden="true">↗</span></a>
+        <ul class="lb-ref-list">${hits.map((h) => `<li class="lb-ref" data-testid="lb-inside-hit"><a class="lb-ref-t" href="${esc(h.url)}" target="_blank" rel="noopener">${esc(BYID.get(h.act)?.t ?? `#${h.act}`)} — ${sec(h)}${h.head ? `: ${esc(h.head)}` : ''}&nbsp;<span class="lb-out" aria-hidden="true">↗</span><span class="sr-only">${L('(নতুন ট্যাবে খোলে)', '(opens in a new tab)')}</span></a>
           <p class="lb-ref-sum">${mark(h.snip)}</p></li>`).join('')}</ul>
         ${hits.length >= insideShown && insideShown < 50 ? `<button type="button" class="lb-chip-btn" data-inside-more data-testid="lb-inside-more">${L('আরও দেখুন', 'Show more')}</button>` : ''}
         ${j.laws && j.laws < LAWS.length ? `<p class="lb-src" data-testid="lb-inside-cover">${L(`এখন পর্যন্ত ${N(j.laws)}/${N(LAWS.length)}টি আইনের লেখা আনা হয়েছে; বাকিগুলো প্রতি রাতে আসছে।`, `${j.laws} of ${LAWS.length} laws’ text read so far; the rest come night by night.`)}</p>` : ''}`;

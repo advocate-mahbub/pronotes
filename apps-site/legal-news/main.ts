@@ -274,7 +274,8 @@ function card(x: Item): HTMLLIElement {
 function chips<T extends { id: string; bn: string; en: string }>(list: T[], current: string, set: (id: string) => void, testid: string, counts?: (id: string) => number): HTMLDivElement {
   return el('div', { className: 'nw-chips', testid }, ...list.map((c) => {
     const b = el('button', { type: 'button', className: 'nw-chip', testid: testid + '-' + (c.id || 'all') }, L(c.bn, c.en));
-    if (counts) { const n = counts(c.id); b.append(' ', el('span', { textContent: N(n) })); }
+    // no ০ on a chip: an empty kind is shown faint instead (decisions.md 241)
+    if (counts) { const n = counts(c.id); if (n) b.append(' ', el('span', { textContent: N(n) })); else if (c.id) b.classList.add('zero'); }
     b.setAttribute('aria-pressed', String(current === c.id));
     b.onclick = () => { set(current === c.id && c.id ? '' : c.id); state.shown = 40; draw(); };
     return b;

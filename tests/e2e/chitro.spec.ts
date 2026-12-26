@@ -88,20 +88,31 @@ test('a civil case: papers in, the timeline with its sources, edits, parties, re
   // a Bangla file name; a headless Chromium without a UTF-8 locale names any non-ASCII download "download"
   expect(doc.suggestedFilename()).toMatch(/List of Dates\.docx$|^download$/);
   expect(readFileSync((await doc.path())!).subarray(0, 2).toString()).toBe('PK');
-  // a locked backup; the case removed; brought back with the password
-  page.once('dialog', (d) => d.accept('secret-123'));
-  const [bk] = await Promise.all([page.waitForEvent('download'), page.getByTestId('cm-backup').click()]);
+  // no backup yet: a reminder above the case (decisions.md 241)
+  await expect(page.getByTestId('cm-remind')).toBeVisible();
+  // a locked backup, its password typed twice in the page's own box; a mismatch is caught first
+  await page.getByTestId('cm-backup').click();
+  await page.getByTestId('cm-pw-1').fill('secret-123');
+  await page.getByTestId('cm-pw-2').fill('secret-124');
+  await page.getByTestId('cm-pw-ok').click();
+  await expect(page.getByTestId('cm-pw-err')).toBeVisible();
+  await expect(page.getByTestId('cm-pw-1')).toHaveAttribute('type', 'password');
+  await page.getByTestId('cm-pw-2').fill('secret-123');
+  const [bk] = await Promise.all([page.waitForEvent('download'), page.getByTestId('cm-pw-ok').click()]);
   const locked = readFileSync((await bk.path())!, 'utf8');
   expect(locked).toContain('pronotes-chitro');
   expect(locked).not.toContain('করিম');
+  await expect(page.getByTestId('cm-remind')).toHaveCount(0);
   await page.getByTestId('cm-del').click();
   await page.getByTestId('cm-del').click();
   await expect(page.getByTestId('cm-cases')).toContainText('এখনো কোনো মামলা নেই');
-  page.once('dialog', (d) => d.accept('wrong-pass'));
   await page.getByTestId('cm-restore').setInputFiles({ name: 'case.chitro', mimeType: 'application/json', buffer: Buffer.from(locked) });
+  await page.getByTestId('cm-pw-1').fill('wrong-pass');
+  await page.getByTestId('cm-pw-ok').click();
   await expect(page.getByTestId('cm-toast')).toContainText('পাসওয়ার্ড ভুল');
-  page.once('dialog', (d) => d.accept('secret-123'));
   await page.getByTestId('cm-restore').setInputFiles({ name: 'case2.chitro', mimeType: 'application/json', buffer: Buffer.from(locked) });
+  await page.getByTestId('cm-pw-1').fill('secret-123');
+  await page.getByTestId('cm-pw-ok').click();
   await expect(page.getByTestId('cm-title')).toContainText('করিম বনাম রাশেদা');
   await expect(page.getByTestId('cm-date')).toHaveCount(5);
 });

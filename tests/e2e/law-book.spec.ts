@@ -7,7 +7,8 @@ test('law book: opens on the practice laws; search finds the family courts law w
   await page.goto(APPS + '/laws/');
   // its own bar: no inheritance tabs (decisions.md 125)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('রিসার্চ');
-  await expect(page.locator('#law-tabs a')).toHaveCount(0);
+  // no inheritance tabs; the apps menu (decisions.md 241) holds the only links
+  await expect(page.locator('#law-tabs > a')).toHaveCount(0);
   await page.getByTestId('lb-search').fill('পারিবারিক আদালত');
   const item = page.getByTestId('lb-item').filter({ hasText: 'পারিবারিক আদালত আইন, ২০২৩' });
   await expect(item).toContainText('বলবৎ');
